@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 620" width="1180" height="620" style="color-scheme: light">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<defs>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6675"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f9e5b"/></marker>
+<pattern id="cells" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16,0 L0,0 0,16" fill="none" stroke="#efcf9c" stroke-width="0.8"/></pattern>
+</defs>
+<g font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<text x="24" y="36" font-size="21" font-weight="700" fill="#1f2933">The imaginary model used in the next picture</text>
+<text x="24" y="62" font-size="13.5" fill="#5b6675">A prompt passes through 4 layers in order, L1 to L4. Each layer is a grid of learned numbers (weights) plus the maths that applies them.</text>
+
+<!-- ============ the model, layer by layer ============ -->
+<rect x="24" y="100" width="130" height="70" rx="10" fill="#f8fafc" stroke="#5b6675" stroke-width="1.4"/>
+<text x="89" y="130" font-size="13" font-weight="700" fill="#1f2933" text-anchor="middle">Input</text>
+<text x="89" y="150" font-size="11.5" fill="#5b6675" text-anchor="middle">the prompt's tokens</text>
+
+<g font-weight="700" fill="#1f2933" text-anchor="middle">
+<rect x="194" y="100" width="170" height="70" rx="8" fill="#fff7ec" stroke="#d48a1c" stroke-width="1.6"/><text x="279" y="132" font-size="16">L1</text>
+<rect x="404" y="100" width="170" height="70" rx="8" fill="#fff7ec" stroke="#d48a1c" stroke-width="1.6"/><text x="489" y="132" font-size="16">L2</text>
+<rect x="614" y="100" width="170" height="70" rx="8" fill="#fff7ec" stroke="#d48a1c" stroke-width="1.6"/><text x="699" y="132" font-size="16">L3</text>
+<rect x="824" y="100" width="170" height="70" rx="8" fill="#fff7ec" stroke="#d48a1c" stroke-width="1.6"/><text x="909" y="132" font-size="16">L4</text>
+</g>
+<g font-size="11.5" fill="#5b6675" text-anchor="middle">
+<text x="279" y="153">layer 1: weight grid</text>
+<text x="489" y="153">layer 2: weight grid</text>
+<text x="699" y="153">layer 3: weight grid</text>
+<text x="909" y="153">layer 4: weight grid</text>
+</g>
+
+<rect x="1034" y="100" width="122" height="70" rx="10" fill="#f8fafc" stroke="#5b6675" stroke-width="1.4"/>
+<text x="1095" y="130" font-size="13" font-weight="700" fill="#1f2933" text-anchor="middle">Output</text>
+<text x="1095" y="150" font-size="11.5" fill="#5b6675" text-anchor="middle">the next token</text>
+
+<g stroke="#5b6675" stroke-width="2" fill="none">
+<path d="M156,135 L190,135" marker-end="url(#ak)"/>
+<path d="M366,135 L400,135" marker-end="url(#ak)"/>
+<path d="M576,135 L610,135" marker-end="url(#ak)"/>
+<path d="M786,135 L820,135" marker-end="url(#ak)"/>
+<path d="M996,135 L1030,135" marker-end="url(#ak)"/>
+</g>
+
+<!-- stage brackets for the pipeline picture -->
+<g stroke="#1e4fb8" stroke-width="2" fill="none">
+<path d="M196,180 L196,190 L572,190 L572,180"/>
+<path d="M616,180 L616,190 L992,190 L992,180"/>
+</g>
+<g font-size="12" font-weight="700" fill="#1e4fb8" text-anchor="middle">
+<text x="384" y="210">stage 1 = L1 + L2 (Node A in the pipeline picture)</text>
+<text x="804" y="210">stage 2 = L3 + L4 (Node B in the pipeline picture)</text>
+</g>
+
+<!-- ============ zoom into one layer ============ -->
+<rect x="24" y="236" width="1132" height="354" rx="14" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="44" y="262" font-size="14" font-weight="700" fill="#3e4c59">Zoom into L1 and L2: what the boxes in the next picture mean</text>
+<text x="60" y="286" font-size="11.5" fill="#5b6675">1. each GPU calculates its own L1 neurons, alone</text>
+<g stroke="#d48a1c" stroke-width="1.6"><rect x="60" y="294" width="80" height="72" fill="#fff7ec"/><rect x="140" y="294" width="80" height="72" fill="#fff7ec"/><rect x="220" y="294" width="80" height="72" fill="#fff7ec"/><rect x="300" y="294" width="80" height="72" fill="#fff7ec"/></g>
+<rect x="60" y="294" width="320" height="72" fill="url(#cells)"/>
+<g fill="none" stroke="#d48a1c" stroke-width="1.6"><rect x="60" y="294" width="80" height="72"/><rect x="140" y="294" width="80" height="72"/><rect x="220" y="294" width="80" height="72"/><rect x="300" y="294" width="80" height="72"/></g>
+<g font-size="11" fill="#5b6675" text-anchor="middle"><text x="100" y="309">GPU 0</text><text x="180" y="309">GPU 1</text><text x="260" y="309">GPU 2</text><text x="340" y="309">GPU 3</text></g>
+<g font-size="12" font-weight="700" fill="#1f2933" text-anchor="middle"><rect x="72" y="320" width="56" height="24" rx="5" fill="#ffffff" stroke="#d48a1c"/><text x="100" y="337">L1, ¼</text><rect x="152" y="320" width="56" height="24" rx="5" fill="#ffffff" stroke="#d48a1c"/><text x="180" y="337">L1, ¼</text><rect x="232" y="320" width="56" height="24" rx="5" fill="#ffffff" stroke="#d48a1c"/><text x="260" y="337">L1, ¼</text><rect x="312" y="320" width="56" height="24" rx="5" fill="#ffffff" stroke="#d48a1c"/><text x="340" y="337">L1, ¼</text></g>
+<g stroke="#5b6675" stroke-width="1.8" fill="none"><path d="M100,368 L100,384" marker-end="url(#ak)"/><path d="M180,368 L180,384" marker-end="url(#ak)"/><path d="M260,368 L260,384" marker-end="url(#ak)"/><path d="M340,368 L340,384" marker-end="url(#ak)"/></g>
+<g font-size="12" font-weight="700" fill="#1f2933" text-anchor="middle"><rect x="68" y="388" width="64" height="24" rx="5" fill="#f8fafc" stroke="#5b6675"/><text x="100" y="405">out A</text><rect x="148" y="388" width="64" height="24" rx="5" fill="#f8fafc" stroke="#5b6675"/><text x="180" y="405">out B</text><rect x="228" y="388" width="64" height="24" rx="5" fill="#f8fafc" stroke="#5b6675"/><text x="260" y="405">out C</text><rect x="308" y="388" width="64" height="24" rx="5" fill="#f8fafc" stroke="#5b6675"/><text x="340" y="405">out D</text></g>
+<g stroke="#2f9e5b" stroke-width="1.3" fill="none">
+<path d="M79.0,412 L79.0,474" marker-end="url(#ag)"/>
+<path d="M93.0,412 L159.0,474" marker-end="url(#ag)"/>
+<path d="M107.0,412 L239.0,474" marker-end="url(#ag)"/>
+<path d="M121.0,412 L319.0,474" marker-end="url(#ag)"/>
+<path d="M159.0,412 L93.0,474" marker-end="url(#ag)"/>
+<path d="M173.0,412 L173.0,474" marker-end="url(#ag)"/>
+<path d="M187.0,412 L253.0,474" marker-end="url(#ag)"/>
+<path d="M201.0,412 L333.0,474" marker-end="url(#ag)"/>
+<path d="M239.0,412 L107.0,474" marker-end="url(#ag)"/>
+<path d="M253.0,412 L187.0,474" marker-end="url(#ag)"/>
+<path d="M267.0,412 L267.0,474" marker-end="url(#ag)"/>
+<path d="M281.0,412 L347.0,474" marker-end="url(#ag)"/>
+<path d="M319.0,412 L121.0,474" marker-end="url(#ag)"/>
+<path d="M333.0,412 L201.0,474" marker-end="url(#ag)"/>
+<path d="M347.0,412 L281.0,474" marker-end="url(#ag)"/>
+<path d="M361.0,412 L361.0,474" marker-end="url(#ag)"/>
+</g>
+<g font-size="12" font-weight="700" fill="#1f2933" text-anchor="middle"><rect x="64" y="478" width="72" height="30" rx="6" fill="#fff7ec" stroke="#d48a1c" stroke-width="1.6"/><text x="100" y="498">L2, ¼</text><rect x="144" y="478" width="72" height="30" rx="6" fill="#fff7ec" stroke="#d48a1c" stroke-width="1.6"/><text x="180" y="498">L2, ¼</text><rect x="224" y="478" width="72" height="30" rx="6" fill="#fff7ec" stroke="#d48a1c" stroke-width="1.6"/><text x="260" y="498">L2, ¼</text><rect x="304" y="478" width="72" height="30" rx="6" fill="#fff7ec" stroke="#d48a1c" stroke-width="1.6"/><text x="340" y="498">L2, ¼</text></g>
+<g font-size="11" fill="#5b6675" text-anchor="middle"><text x="100" y="526">GPU 0</text><text x="180" y="526">GPU 1</text><text x="260" y="526">GPU 2</text><text x="340" y="526">GPU 3</text></g>
+<text x="60" y="552" font-size="11.5" fill="#2f6f4a">2. each GPU sends its output to all 4 GPUs (green arrows),</text>
+<text x="60" y="568" font-size="11.5" fill="#2f6f4a">because every L2 neuron needs all of L1's outputs</text>
+<g font-size="13" fill="#1f2933">
+<text x="430" y="298" font-weight="700" fill="#2f6f4a">Tensor parallelism cuts every layer.</text>
+<text x="430" y="320">Each layer's neurons are split into groups, one group per GPU. Here L1 and L2 are both</text>
+<text x="430" y="340">split over the same 4 GPUs. Each group is one "L1, ¼" or "L2, ¼" box.</text>
+<text x="430" y="368">1. Each GPU calculates the outputs of its own L1 neurons. Neurons in the same layer</text>
+<text x="430" y="388">    never use each other's outputs, so the GPUs do not talk to each other here.</text>
+<text x="430" y="416">2. Every L2 neuron needs all of L1's outputs, but each GPU holds only a quarter.</text>
+<text x="430" y="436">    So each GPU sends its output on to the GPUs that run L2 (the green arrows).</text>
+<text x="430" y="456">    Only then can L2 start. This is the normal hand-off to the next layer.</text>
+<text x="430" y="496" font-weight="700" fill="#1e4fb8">Pipeline parallelism keeps every layer whole.</text>
+<text x="430" y="518">"L1 (whole)" is this full grid on one GPU. L1 and L2 form stage 1, L3 and L4 stage 2,</text>
+<text x="430" y="538">and only the output of L2 is handed on to stage 2 (the blue arrow).</text>
+<text x="430" y="570" font-weight="700">Hybrid does both: L1 and L2 are cut into strips on Node A, L3 and L4 on Node B.</text>
+</g>
+<text x="24" y="612" font-size="12.5" fill="#5b6675">Imaginary and tiny on purpose. Real models have many more layers, and each layer holds several weight grids.</text>
+</g>
+</svg>

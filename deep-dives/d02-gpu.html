@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>How GPUs become schedulable · Kubernetes deep dives</title>
+<meta name="description" content="A team adds GPU nodes to their Kubernetes cluster and deploys a pod that requests nvidia.com/gpu: 1.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
+   scenario entries on the right; every diagram sits on a white "sheet". */
+:root {
+  --paper: #f3f5f7;
+  --sheet: #ffffff;
+  --ink: #141a22;
+  --muted: #56606d;
+  --line: #d5dbe2;
+  --accent: #1d4ed8;
+  --accent-soft: #e3eafc;
+  --mark: #b45309;
+  --mark-soft: #fdf0dc;
+  --tool: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+    --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+  --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px;
+  border-right: 1px solid var(--line); }
+.rail .brand { font: 600 18px/1.25 var(--font-display); margin: 0 0 18px; }
+.rail h3 { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 22px 0 8px; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+  font-size: 14px; line-height: 1.35; }
+.rail a b { font: 500 12px var(--font-mono); color: var(--accent); margin-right: 6px; }
+.rail a:hover, .rail a.current { background: var(--accent-soft); }
+
+main { padding: 48px clamp(16px, 4vw, 56px) 80px; max-width: 1560px; min-width: 0; }
+.hero h1 { font: 700 clamp(32px, 4.4vw, 52px)/1.05 var(--font-display); margin: 0 0 14px; text-wrap: balance; }
+.hero .sub { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
+.hero .prose { max-width: 70ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.stats li { font: 500 13px var(--font-mono); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums; }
+
+.part { margin: 64px 0 8px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.part h2 { font: 700 30px/1.15 var(--font-display); margin: 0 0 6px; }
+.part p { color: var(--muted); margin: 0; max-width: 70ch; }
+
+.entry { margin: 40px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+.entry-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.tag { font: 500 13px var(--font-mono); color: var(--accent); }
+.deep .tag { color: var(--mark); }
+.entry h2 { font: 600 clamp(24px, 2.6vw, 32px)/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12px var(--font-mono); background: var(--accent-soft); color: var(--accent);
+  padding: 3px 8px; border-radius: 4px; }
+
+.diagram { margin: 0 0 22px; position: relative; }
+.diagram .open { position: relative; display: block; width: 100%; padding: 14px; border: 1px solid var(--line);
+  background: var(--sheet); border-radius: 10px; cursor: zoom-in; }
+.diagram .open { overflow-x: auto; overflow-y: hidden; }
+.diagram img { display: block; height: auto; max-width: none; }
+.diagram .scrollnote { display: block; margin-top: 6px; font: 500 12px var(--font-mono); color: var(--muted); }
+.diagram .hint { position: absolute; right: 12px; bottom: 12px; font: 500 12px var(--font-mono);
+  background: #141a22; color: #fff; padding: 5px 9px; border-radius: 5px; opacity: .85; }
+
+.prose { max-width: 72ch; }
+.prose h3x { font: 600 19px/1.3 var(--font-display); margin: 26px 0 6px; letter-spacing: .01em; }
+.prose p, .prose li { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 22px; margin: 0 0 12px; }
+.prose code { font: 14px var(--font-mono); background: var(--mark-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.related { font-size: 14px; color: var(--muted); }
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+
+.byline { font: 500 14px var(--font-mono); color: var(--muted); margin: -8px 0 18px; }
+.railnote { margin-top: 22px; font-size: 13px; }
+.rail li.notes a b { color: var(--mark); }
+.toc { margin: 0 0 22px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-soft, transparent); max-width: 72ch; }
+.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 28px; font-size: 14px; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+.prose h3 { font: 600 22px/1.25 var(--font-display); margin: 44px 0 8px; padding-top: 14px; border-top: 1px dashed var(--line); text-wrap: balance; }
+.prose h3:first-child { margin-top: 8px; }
+.prose figure.diagram { margin: 16px 0 16px; max-width: none; }
+.prose { max-width: 980px; }
+.prose > p, .prose > ul, .prose > ol, .prose > blockquote { max-width: 72ch; }
+.prose blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--mark); background: var(--mark-soft); border-radius: 0 6px 6px 0; }
+.prose blockquote p { margin: 0; }
+.prose pre { max-width: 88ch; margin: 8px 0 14px 22px; padding: 12px 14px; background: #0f1720; color: #e6edf3; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--font-mono); }
+.prose pre code { background: none; padding: 0; font: inherit; color: inherit; }
+.prose mark.kw-tool { background: none; color: var(--tool); font-weight: 600; }
+.prose pre.snippet .ln { display: block; min-height: 1.55em; white-space: pre; }
+.prose pre.snippet .tk { color: #7dd3fc; }
+.prose pre.snippet .tc { color: #8b949e; font-style: italic; }
+.prose pre.snippet .kl { background: rgba(250, 204, 21, .16); box-shadow: inset 3px 0 #facc15; margin: 0 -14px; padding: 0 14px; color: #fff3c4; }
+.prose pre.snippet .kl .tk { color: #fde68a; font-weight: 600; }
+.prose pre.snippet .kl .tc { color: #e5c76b; }
+.prose pre.snippet.numbered { counter-reset: kl; }
+.prose pre.snippet.numbered .ln { padding-left: 26px; }
+.prose pre.snippet.numbered .kl { position: relative; padding-left: 40px; }
+.prose pre.snippet.numbered .kl::before { counter-increment: kl; content: counter(kl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #facc15; color: #1e293b; font: 700 10px/16px var(--font-mono); text-align: center; }
+.legend mark { margin-right: 2px; }
+.prose table code { white-space: nowrap; }
+.prose table { border-collapse: collapse; margin: 10px 0 14px; font-size: 14.5px; max-width: 100%; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose thead th { background: var(--accent-soft); font-weight: 600; }
+/* colour-coded plugin tables: a row has the colour of the pod-spec field that triggers it */
+.prose table.plugmap td:first-child { padding-left: 16px; }
+.prose table.plugmap tr.g1 td { background: hsla(2, 80%, 55%, 0.18); }
+.prose table.plugmap tr.g1 td:first-child { box-shadow: inset 6px 0 0 hsl(2, 70%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g2 td { background: hsla(28, 90%, 55%, 0.2); }
+.prose table.plugmap tr.g2 td:first-child { box-shadow: inset 6px 0 0 hsl(28, 80%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g3 td { background: hsla(52, 95%, 50%, 0.24); }
+.prose table.plugmap tr.g3 td:first-child { box-shadow: inset 6px 0 0 hsl(52, 85%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g4 td { background: hsla(85, 70%, 50%, 0.22); }
+.prose table.plugmap tr.g4 td:first-child { box-shadow: inset 6px 0 0 hsl(85, 60%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g5 td { background: hsla(140, 60%, 45%, 0.2); }
+.prose table.plugmap tr.g5 td:first-child { box-shadow: inset 6px 0 0 hsl(140, 50%, 33%); padding-left: 16px; }
+.prose table.plugmap tr.g6 td { background: hsla(172, 70%, 42%, 0.2); }
+.prose table.plugmap tr.g6 td:first-child { box-shadow: inset 6px 0 0 hsl(172, 60%, 30%); padding-left: 16px; }
+.prose table.plugmap tr.g7 td { background: hsla(195, 85%, 50%, 0.2); }
+.prose table.plugmap tr.g7 td:first-child { box-shadow: inset 6px 0 0 hsl(195, 75%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g8 td { background: hsla(220, 80%, 58%, 0.2); }
+.prose table.plugmap tr.g8 td:first-child { box-shadow: inset 6px 0 0 hsl(220, 70%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g9 td { background: hsla(258, 65%, 62%, 0.2); }
+.prose table.plugmap tr.g9 td:first-child { box-shadow: inset 6px 0 0 hsl(258, 55%, 50%); padding-left: 16px; }
+.prose table.plugmap tr.g10 td { background: hsla(295, 65%, 58%, 0.2); }
+.prose table.plugmap tr.g10 td:first-child { box-shadow: inset 6px 0 0 hsl(295, 55%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g11 td { background: hsla(328, 85%, 58%, 0.2); }
+.prose table.plugmap tr.g11 td:first-child { box-shadow: inset 6px 0 0 hsl(328, 75%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g12 td { background: hsla(210, 12%, 50%, 0.24); }
+.prose table.plugmap tr.g12 td:first-child { box-shadow: inset 6px 0 0 hsl(210, 10%, 38%); padding-left: 16px; }
+.prose table.mini td:not(:first-child), .prose table.mini th:not(:first-child) { text-align: center; }
+.prose table.mini tr.sum td { font-weight: 600; background: rgba(127,127,127,.06); }
+.prose table.mini td.no { color: #b91c1c; font-weight: 600; }
+.prose table.mini td.yes { color: #15803d; font-weight: 600; }
+.prose div.anchor { scroll-margin-top: 80px; }
+.prose .acc-region { margin: 6px 0 14px; }
+.prose .acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+.prose .acc-tools button { font: 500 12.5px var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); cursor: pointer; }
+.prose .acc-tools button:hover { background: var(--accent-soft); }
+.prose details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: rgba(127,127,127,.03); }
+.prose details.acc[open] { background: transparent; box-shadow: 0 1px 0 var(--line); }
+.prose details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; }
+.prose details.acc > summary::-webkit-details-marker { display: none; }
+.prose details.acc > summary::after { content: "▸"; margin-left: auto; color: var(--accent); transition: transform .15s; }
+.prose details.acc[open] > summary::after { transform: rotate(90deg); }
+.prose details.acc > summary:hover { color: var(--accent); }
+.prose .acc-num { flex: none; min-width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.prose details.acc.gd { margin-top: 18px; border-style: dashed; }
+.prose details.acc.gd > summary .acc-title { text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; color: var(--accent); }
+.prose .acc-count { font-weight: 400; font-size: 13px; color: var(--muted); }
+.prose details.acc.gd .acc-body { padding-left: 16px; }
+.prose .acc-body { padding: 0 16px 10px 48px; }
+.prose details.acc.step .acc-body { padding-left: 16px; }
+.prose details.acc.step > summary .acc-title { font-weight: 600; }
+.prose .acc-body > p:first-child { margin-top: 0; }
+.prose mark.kw { background: none; color: var(--accent); font-weight: 600; }
+.prose mark.kw-act { background: var(--mark-soft); color: var(--mark); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+.prose > p > strong:first-child, .prose blockquote > p > strong:first-child { font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-right: 4px; }
+.prose strong { color: var(--ink); }
+.key-legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+.post .tag { color: var(--mark); }
+.design .tag { color: var(--tool); }
+.rail li.design a b { color: var(--tool); }
+@media (max-width: 700px) { .toc ol { columns: 1; } }
+
+/* Full-screen viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; background: rgba(12,15,20,.94); }
+.viewer.on { display: flex; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; flex-wrap: wrap; }
+.vbar .vt { flex: 1; min-width: 0; font: 600 16px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar button, .vbar a { font: 500 13px var(--font-mono); color: #fff; background: #2a3340; border: 1px solid #3c4756;
+  border-radius: 6px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+.vbar button:hover, .vbar a:hover { background: #3a4656; }
+.stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: #fff; margin: 0 14px 14px; border-radius: 8px; }
+.stage.drag { cursor: grabbing; }
+.stage img { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-drag: none; max-width: none; max-height: none; }
+.vhelp { color: #c9d1db; font: 12px var(--font-mono); padding: 0 14px 10px; }
+
+/* one page per entry */
+.entry-head .home { font: 500 13px var(--font-mono); text-decoration: none; }
+.entry-head h1 { font: 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+.entry { margin-top: 0; padding-top: 0; border-top: 0; }
+.toc .toc-h { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+.toc ol { columns: 1; }
+.toc ol.sub { columns: 1; list-style: none; padding: 0; margin: 3px 0 8px; display: flex; flex-wrap: wrap; gap: 3px 0; font-size: 13.5px; }
+.toc ol.sub li { margin: 0; }
+.toc ol.sub li:not(:last-child)::after { content: "·"; color: var(--muted); margin: 0 8px; }
+.toc > ol > li { margin-top: 6px; font-weight: 600; }
+.toc ol.sub li { font-weight: 400; }
+.prose h4 { font: 600 18px/1.3 var(--font-display); margin: 30px 0 6px; text-wrap: balance; }
+.prose h4 + pre, .prose h4 + figure { margin-top: 8px; }
+.open-layout .prose pre { margin-left: 0; }
+.open-layout .prose blockquote { max-width: 72ch; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin: 56px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-weight: 600; }
+.rail .rail-toc { list-style: none; margin: 2px 0 8px 10px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-soft); }
+.rail .rail-toc a { font-size: 13px; padding: 3px 6px; color: var(--muted); }
+.rail .rail-toc a:hover { color: var(--ink); }
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; background: rgba(127,127,127,.03); }
+.card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.card .cnum { font: 500 12px var(--font-mono); color: var(--accent); }
+.card .ct { font: 600 18px/1.25 var(--font-display); }
+.card .cd { font-size: 14px; color: var(--muted); }
+.card .cm { font: 500 12px var(--font-mono); color: var(--muted); }
+#designs .card .cnum { color: var(--tool); }
+
+/* Reading companion: the empty right margin of an entry page. It fills in as you read:
+   a section map that lights up, and the key terms you scroll past "fly" over into it. */
+.companion { display: none; }
+@media (min-width: 1360px) {
+  .read-grid { display: grid; grid-template-columns: minmax(0, 980px) 280px; gap: 0 44px; align-items: start; }
+  .read-main { min-width: 0; }
+  .companion { display: block; position: sticky; top: 20px; }
+}
+.cmp { --tool-soft: color-mix(in srgb, var(--tool) 14%, transparent); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 40px); font-size: 13px; line-height: 1.4; }
+.cmp-reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+  transition-delay: calc(var(--k, 0) * 140ms); }
+.companion.awake .cmp-reveal { opacity: 1; transform: none; }
+.cmp-card { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--accent-soft) 22%, transparent); }
+.cmp-label { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cmp-count { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cmp-meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--tool)); transition: transform .35s ease-out; }
+.cmp-stats { margin: 8px 0 0; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-stats b { color: var(--ink); }
+.cmp-map { flex: 0 1 auto; min-height: 96px; overflow-y: auto; position: relative; scrollbar-width: thin; overscroll-behavior: contain; }
+.cmp-map ol { list-style: none; margin: 0; padding: 0; }
+.cmp-sec { position: relative; padding: 0 0 10px 24px; }
+.cmp-sec::before, .cmp-sec::after { content: ""; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 2px; border-radius: 2px; }
+.cmp-sec::before { background: var(--line); }
+.cmp-sec::after { background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); transition: transform .3s ease-out; }
+.cmp-sec:last-child::before, .cmp-sec:last-child::after { display: none; }
+.cmp-sec > a { display: block; color: var(--muted); text-decoration: none; font-weight: 500; opacity: .55; transition: opacity .5s, color .5s; }
+.cmp-sec > a::before { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--paper); transition: background .4s, border-color .4s, box-shadow .4s; }
+.cmp-sec.seen > a { opacity: 1; }
+.cmp-sec.done > a::before { background: var(--accent); border-color: var(--accent); }
+.cmp-sec.current > a { color: var(--ink); opacity: 1; font-weight: 600; }
+.cmp-sec.current > a::before { border-color: var(--accent); background: var(--sheet); animation: cmpPulse 2.2s ease-out infinite; }
+.cmp-sec > a:hover { color: var(--accent); opacity: 1; }
+.cmp-subwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.2,.8,.2,1); }
+.cmp-sec.current .cmp-subwrap { grid-template-rows: 1fr; }
+.cmp-sub { position: relative; min-height: 0; overflow: hidden auto; max-height: 30vh; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
+.cmp-sec.current .cmp-sub { padding-top: 6px; }
+.cmp-sub li { opacity: 0; }
+.cmp-sec.current .cmp-sub li { animation: cmpIn .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--k, 0) * 40ms); }
+.cmp-sub a { display: flex; gap: 6px; padding: 2px 4px; border-radius: 5px; color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.cmp-sub a::before { content: "○"; flex: none; width: 1em; color: var(--line); transition: color .3s; }
+.cmp-sub a.done::before { content: "✓"; color: var(--tool); }
+.cmp-sub a.here { color: var(--ink); background: var(--accent-soft); }
+.cmp-sub a.here::before { content: "●"; color: var(--accent); }
+.cmp-sub a:hover { color: var(--accent); }
+.cmp-terms { display: flex; flex-direction: column; flex: 1 1 200px; min-height: 200px; }
+.cmp-empty { margin: 0; color: var(--muted); font-style: italic; }
+.cmp-chips { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; min-height: 0;
+  scrollbar-width: thin; }
+.cmp-chip, .cmp-ghost { font: 500 12px/1.2 var(--font-body); padding: 3px 8px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.cmp-chip { cursor: pointer; background: var(--accent-soft); color: var(--accent); }
+.cmp-chip.act, .cmp-ghost.act { background: var(--mark-soft); color: var(--mark); }
+.cmp-chip.tool, .cmp-ghost.tool { background: var(--tool-soft, rgba(15,118,110,.14)); color: var(--tool); }
+.cmp-ghost { background: var(--accent-soft); color: var(--accent); }
+.cmp-chip:hover { border-color: currentColor; }
+.cmp-chips li.wait { visibility: hidden; }
+.cmp-chips li.pop .cmp-chip { animation: cmpPop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.cmp-legend { display: flex; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 11.5px; }
+.cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: var(--accent); }
+.cmp-legend i.act { background: var(--mark); }
+.cmp-legend i.tool { background: var(--tool); }
+.cmp-ghost { position: fixed; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 6px 18px rgba(20,26,34,.18); will-change: transform; }
+.prose mark.cmp-absorb { animation: cmpGlow 1s ease-out; border-radius: 3px; }
+.prose mark.cmp-flash { animation: cmpGlow 1.6s ease-out 2; border-radius: 3px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cmpPop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes cmpGlow { 0% { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-reveal, .cmp-sec::after, .cmp-meter span, .cmp-subwrap { transition: none; }
+  .cmp-sec.current .cmp-sub li, .cmp-chips li.pop .cmp-chip, .cmp-sec.current > a::before { animation: none; }
+  .cmp-sub li { opacity: 1; }
+}
+@media print { .companion { display: none !important; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+  .rail nav { max-height: 40vh; overflow-y: auto; }
+  main { padding-top: 28px; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="rail">
+    <p class="brand"><a href="index.html" style="color:inherit;text-decoration:none">Kubernetes deep dives</a></p>
+    <nav aria-label="Contents">
+      <h3>Deep dives</h3><ul><li class=""><a href="deep-dives/d01-scheduler.html"><b>01</b> Kubernetes Scheduler</a></li><li class=""><a href="deep-dives/d02-gpu.html" class="current" aria-current="page"><b>02</b> Kubernetes and GPU</a><ol class="rail-toc"><li><a href="deep-dives/d02-gpu.html#d06-1">The NVIDIA device plugin</a></li><li><a href="deep-dives/d02-gpu.html#d06-2">How GPUs are advertised</a></li><li><a href="deep-dives/d02-gpu.html#d06-3">Steering pods to the right GPU</a></li><li><a href="deep-dives/d02-gpu.html#d06-4">Dynamic Resource Allocation</a></li><li><a href="deep-dives/d02-gpu.html#d06-5">Different GPUs in one server, and MIG</a></li></ol></li><li class=""><a href="deep-dives/d03-multischeduler.html"><b>03</b> Kubernetes Multi-Scheduler</a></li><li class=""><a href="deep-dives/d04-batch-realtime.html"><b>04</b> Batch and real-time: sharing a cluster</a></li><li class=""><a href="deep-dives/d05-cgroups.html"><b>05</b> cgroups</a></li><li class=""><a href="deep-dives/d06-challenges-1.html"><b>06</b> Challenges 1</a></li><li class=""><a href="deep-dives/d07-multitenancy.html"><b>07</b> Kubernetes Multi-tenancy</a></li><li class=""><a href="deep-dives/d08-stateful.html"><b>08</b> Kubernetes Stateful workloads</a></li><li class=""><a href="deep-dives/d09-pod-networking.html"><b>09</b> EKS Pod Networking</a></li><li class=""><a href="deep-dives/d10-networking.html"><b>10</b> Kubernetes Networking</a></li><li class=""><a href="deep-dives/d11-challenges-2.html"><b>11</b> Challenges 2</a></li><li class=""><a href="deep-dives/d12-optimization.html"><b>12</b> EKS Optimization</a></li><li class=""><a href="deep-dives/d13-security.html"><b>13</b> Kubernetes Security</a></li><li class=""><a href="deep-dives/d14-storage-basics.html"><b>14</b> StorageClass, PV and PVC</a></li><li class=""><a href="deep-dives/d15-ai-hardware-network.html"><b>15</b> AI hardware and network path</a></li><li class=""><a href="deep-dives/d16-data-and-model-loading.html"><b>16</b> Training data and model loading</a></li><li class=""><a href="deep-dives/d17-finetune-examples.html"><b>17</b> Fine-tuning and worked examples</a></li><li class=""><a href="deep-dives/d18-data-pipeline-platforms.html"><b>18</b> Data and pipeline platforms</a></li></ul>
+<h3>Designs</h3><ul><li class="design"><a href="designs/ds01-sandboxing.html"><b>01</b> Sandboxing and secure execution</a></li><li class="design"><a href="designs/ds02-multicluster-compute.html"><b>02</b> Multi-cluster CPU and GPU platform</a></li><li class="design"><a href="designs/ds05-networking.html"><b>05</b> Networking across clouds and clusters</a></li><li class="design"><a href="designs/ds07-scaling-rl.html"><b>07</b> Scaling RL</a></li><li class="design"><a href="designs/ds08-long-horizon.html"><b>08</b> Long-horizon reasoning</a></li><li class="design"><a href="designs/ds40-inference-engine-comparison.html"><b>40</b> Comparing inference engines</a></li></ul>
+<h3>Further research</h3><ul><li class="notes"><a href="notes/p01-serving-llms.html">Serving LLMs on Kubernetes</a></li><li class="notes"><a href="notes/p02-model-data.html">Getting model weights into pods</a></li><li class="notes"><a href="notes/p03-running-in-production.html">Running LLMs in production</a></li><li class="notes"><a href="notes/p04-observing-llms.html">Observing LLMs</a></li><li class="notes"><a href="notes/p05-customizing-models.html">Customizing models</a></li><li class="notes"><a href="notes/p06-ai-applications.html">RAG and agents on Kubernetes</a></li><li class="notes"><a href="notes/p07-agents-in-production.html">Running agents in production</a></li></ul>
+    </nav>
+  </aside>
+  <main>
+    
+<article class="entry tab open-layout" id="d-gpu" aria-labelledby="d-gpu-h">
+  <header class="entry-head">
+    <a class="home" href="index.html">← Kubernetes deep dives</a>
+    <span class="tag">Deep dive 02 · 5 sections</span>
+    <h1 id="d-gpu-h">How GPUs become schedulable</h1>
+  </header>
+  <div class="read-grid">
+    <div class="read-main">
+      <nav class="toc" aria-label="Sections on this page"><p class="toc-h">On this page</p><ol><li><a href="deep-dives/d02-gpu.html#d06-1">The NVIDIA device plugin</a></li><li><a href="deep-dives/d02-gpu.html#d06-2">How GPUs are advertised</a></li><li><a href="deep-dives/d02-gpu.html#d06-3">Steering pods to the right GPU</a></li><li><a href="deep-dives/d02-gpu.html#d06-4">Dynamic Resource Allocation</a></li><li><a href="deep-dives/d02-gpu.html#d06-5">Different GPUs in one server, and MIG</a></li></ol></nav>
+      <div class="prose"><h3 id="d06-1">The NVIDIA device plugin</h3>
+<p><strong>Scenario.</strong> A team adds GPU nodes to their Kubernetes cluster and deploys a pod that requests <code>nvidia.com/gpu: 1</code>. The pod stays <code>Pending</code> with "Insufficient nvidia.com/gpu", even though the nodes clearly have GPUs installed. Kubernetes can't see them yet.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d06-1.svg" data-title="The NVIDIA device plugin" aria-label="Open diagram full screen: The NVIDIA device plugin"><img src="diagrams/sections/d06-1.svg" alt="Diagram: The NVIDIA device plugin" width="1180" height="808" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> How the NVIDIA <mark class="kw">device plugin</mark> turns physical GPUs into a count the scheduler can use, in numbered steps.</p>
+<ul>
+<li><strong>AWS cloud and the GPU instance:</strong> an EC2 GPU instance (here a p4d.24xlarge with 8 A100s) gives the worker node its physical GPUs. The NVIDIA driver must already be on the node; the EKS-optimized accelerated AMIs include it.</li>
+<li><strong>Control plane:</strong> the API server stores each node's status, including its GPU count; <mark class="kw-tool">kube-scheduler</mark> checks that count the same way it checks CPU and memory.</li>
+<li><strong>Step 1, the plugin registers:</strong> the device plugin runs on every GPU node as a DaemonSet. It finds the node's GPUs and registers with the <mark class="kw-tool">kubelet</mark> over a local socket.</li>
+<li><strong>Step 2, the kubelet reports the count:</strong> the kubelet adds <code>nvidia.com/gpu: 8</code> to the node's capacity and allocatable. From then on GPUs are a countable resource. This is the missing piece in the scenario: without the plugin the node never reports any <code>nvidia.com/gpu</code>, so every node fails the fit check.</li>
+<li><strong>Step 3, a pod asks for a GPU:</strong> the user or CI deploys a pod with <code>nvidia.com/gpu: 1</code> under <code>resources.limits</code>.</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: inference</span><span class="ln">    <span class="tk">image</span>: vllm/vllm-openai:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">limits</span>:</span><span class="ln kl">        <span class="tk">nvidia.com/gpu</span>: 1    <span class="tc"># schedulable only after the device plugin registers GPUs</span></span></code></pre>
+<ul>
+<li><strong>Step 4, the scheduler subtracts and binds:</strong> a node fits if enough of its GPUs are still unreserved. The scheduler picks one and <mark class="kw-act">binds</mark> the pod to it.</li>
+<li><strong>Step 5, the kubelet asks for a device:</strong> on that node, the kubelet asks the plugin to allocate one GPU. This happens on the node, not in the control plane.</li>
+<li><strong>Step 6, the container gets the GPU:</strong> the plugin returns the device files and <code>NVIDIA_VISIBLE_DEVICES</code>, and the container starts with exactly that GPU. The scheduler never knew which GPU it would be, only that one was free.</li>
+</ul>
+<p><strong>Going deeper.</strong></p>
+<blockquote>
+<p><strong>Installing it.</strong> Each GPU node first needs the NVIDIA driver and container toolkit; the EKS-optimized accelerated AMIs already include them. Then install the plugin with Helm:</p>
+<pre class="snippet"><code class="language-bash"><span class="ln">helm repo add nvdp https://nvidia.github.io/k8s-device-plugin</span><span class="ln">helm repo update</span><span class="ln">helm upgrade -i nvdp nvdp/nvidia-device-plugin \</span><span class="ln">  --namespace nvidia-device-plugin --create-namespace</span></code></pre>
+<p>On EKS Auto Mode the plugin is already built in. The NVIDIA <mark class="kw-tool">GPU Operator</mark> is the all-in-one alternative: it installs the driver, toolkit, <mark class="kw">device plugin</mark>, NFD and <mark class="kw-tool">GPU Feature Discovery</mark> together.</p>
+<p><strong>Check (device plugin):</strong> <code>kubectl get nodes -o custom-columns=NAME:.metadata.name,GPUS:.status.allocatable.nvidia\.com/gpu</code></p>
+</blockquote>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># What the NODE shows (written by the kubelet; see it with kubectl get node -o yaml)</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Node</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-1</span><span class="ln"><span class="tk">status</span>:</span><span class="ln">  <span class="tk">capacity</span>:</span><span class="ln kl">    <span class="tk">nvidia.com/gpu</span>: &quot;8&quot;              <span class="tc"># reported by the device plugin</span></span><span class="ln">  <span class="tk">allocatable</span>:</span><span class="ln">    <span class="tk">nvidia.com/gpu</span>: &quot;8&quot;              <span class="tc"># what the scheduler counts against</span></span><span class="ln">---</span><span class="ln"><span class="tc"># What the POD writes: just a number</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: train</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: trainer</span><span class="ln">    <span class="tk">image</span>: my-company/trainer:2.0</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">limits</span>:</span><span class="ln kl">        <span class="tk">nvidia.com/gpu</span>: 1            <span class="tc"># &quot;any one free GPU on the node&quot;</span></span></code></pre>
+<ul>
+<li>The device plugin does four jobs:<ul>
+<li>it discovers the devices;</li>
+<li>it advertises them as <code>nvidia.com/gpu</code> for scheduling;</li>
+<li>it allocates them exclusively to containers;</li>
+<li>it monitors their health, and an unhealthy GPU is taken out of the node's allocatable count.</li>
+</ul>
+</li>
+<li><strong>Two labeling tools usually run next to it:</strong> on a typical GPU node there are three separate NVIDIA-related pods. All three are DaemonSets (one pod per GPU node), and the NVIDIA GPU Operator usually installs them together:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>What it produces</th>
+<th>Do you need it?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Device plugin</strong></td>
+<td>Counts the GPUs, and <strong>gives one to a container</strong> when a pod asks</td>
+<td>A count in the node's capacity (<code>nvidia.com/gpu: 8</code>), plus the actual GPU device inside the container</td>
+<td><strong>Always.</strong> It's the only one that hands out GPUs; without it pods can't get one at all.</td>
+</tr>
+<tr>
+<td><strong>Node Feature Discovery</strong></td>
+<td>Scans the hardware</td>
+<td>Generic labels such as <code>feature.node.kubernetes.io/pci-10de.present=true</code> ("an NVIDIA card is here")</td>
+<td><strong>Only as a helper:</strong> GPU Feature Discovery needs it to write its labels, and the GPU Operator uses it to find which nodes need the GPU driver and plugin.</td>
+</tr>
+<tr>
+<td><strong>GPU Feature Discovery</strong></td>
+<td>Reads the GPU details</td>
+<td>Labels such as <code>nvidia.com/gpu.product=…A100…</code> and <code>nvidia.com/gpu.memory=81920</code></td>
+<td><strong>Only when your GPUs differ</strong> and pods must pick a model or size, <em>and</em> nothing else describes the GPU already. Often unnecessary on EKS (see below).</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>They describe the GPUs; only the device plugin hands them out:</strong> <mark class="kw-tool">Node Feature Discovery</mark> and GPU Feature Discovery only write <em>information</em> onto the Node object as labels, like a sign on the door saying "this room has A100s with 80 GB". The device plugin is the only one that <em>gives</em> a GPU to a container: when a pod asks for <code>nvidia.com/gpu: 1</code>, the <mark class="kw-tool">kubelet</mark> asks the device plugin for a GPU, and the plugin hands one over.</li>
+<li><strong>Why it matters:</strong> a pod that only uses the labels (<code>nodeSelector: nvidia.com/gpu.product: …A100…</code>) lands on an A100 node but <strong>gets no GPU</strong>. It still needs <code>nvidia.com/gpu: 1</code> so the device plugin hands one over. Labels choose the node; the device plugin gives the GPU. More on the labels in <a href="deep-dives/d02-gpu.html#d06-2">How GPUs are advertised</a>.</li>
+<li><strong>Why not just the device plugin?</strong> Its count treats every GPU the same: a 16 GB T4 and an 80 GB H100 are both "1". So with the device plugin alone, a pod can ask for "one GPU" but not "an A100" or "at least 40 GB". That's the gap the labels fill.</li>
+<li><strong>What you actually need:</strong><ul>
+<li><strong>one GPU type everywhere:</strong> the device plugin alone; every GPU is the same, so "one GPU" is all a pod needs to say;</li>
+<li><strong>several GPU types:</strong> the device plugin plus a way to label the model, either GPU Feature Discovery (which brings Node Feature Discovery) or labels you already have;</li>
+<li><strong>with the GPU Operator:</strong> you get all three by default, whether you need them or not.</li>
+</ul>
+</li>
+<li><strong>On EKS you may not need GPU Feature Discovery:</strong> every node already has <code>node.kubernetes.io/instance-type</code>, and on AWS the instance type tells you the GPU (a p4de.24xlarge has 8 × A100 80 GB, a g5 has A10Gs). With <mark class="kw-tool">Karpenter</mark> you also get <code>karpenter.k8s.aws/instance-gpu-name</code> and <code>instance-gpu-memory</code>. A <code>nodeSelector</code> or <mark class="kw">affinity</mark> on those picks the GPU model without GFD. GFD earns its place on on-prem or mixed hardware, where nothing else describes the GPU.</li>
+<li><strong>Match on Karpenter's labels, not guessed names:</strong> Karpenter enforces only its <a href="https://karpenter.sh/docs/concepts/scheduling/">well-known labels</a>. A label it doesn't know, such as <code>nvidia.com/gpu.product</code>, written into a NodePool requirement is treated as a custom label: Karpenter stamps it on the node and selects no hardware by it. Family names are also less obvious than they look. Karpenter takes the family from the instance-type name before the dot, so the B200 instance <code>p6-b200.48xlarge</code> has family <code>p6-b200</code>, and <code>instance-family: p6</code> matches nothing. <code>instance-gpu-name: b200</code> avoids both traps.</li>
+<li>A minimal <mark class="kw-tool">vLLM</mark> Deployment on such a node still needs a GPU limit, a <mark class="kw">toleration</mark> for the GPU <mark class="kw">taint</mark>, and a <mark class="kw">PVC</mark> as a model cache, so restarts don't re-download the weights. The <code>Recreate</code> strategy matters too: the cache is a single-node volume, so a rolling update would start the new pod while the old one still holds it, and the new pod would wait.</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># 1. The model cache: survives pod restarts, so weights aren't re-downloaded</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: PersistentVolumeClaim</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: model-cache</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">accessModes</span>: [&quot;ReadWriteOnce&quot;]           <span class="tc"># one node at a time (an EBS volume on EKS)</span></span><span class="ln">  <span class="tk">storageClassName</span>: gp3</span><span class="ln">  <span class="tk">resources</span>:</span><span class="ln">    <span class="tk">requests</span>:</span><span class="ln">      <span class="tk">storage</span>: 100Gi</span><span class="ln">---</span><span class="ln"><span class="tc"># 2. The inference server</span></span><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: Deployment</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: vllm</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">replicas</span>: 1</span><span class="ln">  <span class="tk">strategy</span>:</span><span class="ln">    <span class="tk">type</span>: Recreate                         <span class="tc"># RWO volume: the old pod must let go first</span></span><span class="ln">  <span class="tk">selector</span>:</span><span class="ln">    <span class="tk">matchLabels</span>: {app: vllm}</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">labels</span>: {app: vllm}</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln">      <span class="tk">tolerations</span>:</span><span class="ln kl">      - <span class="tk">key</span>: nvidia.com/gpu                <span class="tc"># allowed onto the tainted GPU nodes</span></span><span class="ln">        <span class="tk">operator</span>: Exists</span><span class="ln">        <span class="tk">effect</span>: NoSchedule</span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: server</span><span class="ln">        <span class="tk">image</span>: vllm/vllm-openai:latest      <span class="tc"># pin a version in production</span></span><span class="ln">        <span class="tk">args</span>: [&quot;--model&quot;, &quot;Qwen/Qwen2.5-7B-Instruct&quot;, &quot;--port&quot;, &quot;8000&quot;]</span><span class="ln">        <span class="tk">env</span>:</span><span class="ln">        - <span class="tk">name</span>: HF_HOME                    <span class="tc"># Hugging Face downloads go to the cache volume</span></span><span class="ln kl">          <span class="tk">value</span>: /models</span><span class="ln">        <span class="tk">ports</span>:</span><span class="ln">        - <span class="tk">containerPort</span>: 8000</span><span class="ln">        <span class="tk">resources</span>:</span><span class="ln">          <span class="tk">limits</span>:</span><span class="ln kl">            <span class="tk">nvidia.com/gpu</span>: 1              <span class="tc"># the device plugin hands over one GPU</span></span><span class="ln">          <span class="tk">requests</span>:</span><span class="ln">            <span class="tk">cpu</span>: &quot;4&quot;</span><span class="ln">            <span class="tk">memory</span>: 24Gi</span><span class="ln">        <span class="tk">volumeMounts</span>:</span><span class="ln">        - <span class="tk">name</span>: model-cache</span><span class="ln">          <span class="tk">mountPath</span>: /models</span><span class="ln">        - <span class="tk">name</span>: shm                        <span class="tc"># vLLM uses shared memory between processes</span></span><span class="ln">          <span class="tk">mountPath</span>: /dev/shm</span><span class="ln">        <span class="tk">readinessProbe</span>:                    <span class="tc"># no traffic until the model is loaded</span></span><span class="ln">          <span class="tk">httpGet</span>: {path: /health, port: 8000}</span><span class="ln">          <span class="tk">initialDelaySeconds</span>: 60</span><span class="ln">          <span class="tk">periodSeconds</span>: 10</span><span class="ln">      <span class="tk">volumes</span>:</span><span class="ln">      - <span class="tk">name</span>: model-cache</span><span class="ln">        <span class="tk">persistentVolumeClaim</span>:</span><span class="ln kl">          <span class="tk">claimName</span>: model-cache</span><span class="ln">      - <span class="tk">name</span>: shm</span><span class="ln">        <span class="tk">emptyDir</span>:</span><span class="ln">          <span class="tk">medium</span>: Memory</span><span class="ln">          <span class="tk">sizeLimit</span>: 8Gi</span></code></pre>
+<ul>
+<li>Plugins expose counts, not topology: the scheduler doesn't know which GPUs share an <mark class="kw">NVLink</mark> or a PCIe switch. That gap is why topology labels, <a href="deep-dives/d02-gpu.html#d06-4">Dynamic Resource Allocation</a> and <mark class="kw">topology-aware</mark> schedulers (<a href="deep-dives/d03-multischeduler.html#d02-3">topology bin-packing</a>) exist.</li>
+</ul>
+<h3 id="d06-2">How GPUs are advertised</h3>
+<p><strong>Scenario.</strong> A platform team must make sure a new inference service lands only on GPUs with at least 40 GB of memory. Reading the docs, they find five things that all seem to "advertise GPUs" to Kubernetes: the <mark class="kw">device plugin</mark>, <mark class="kw-tool">Node Feature Discovery</mark>, <mark class="kw-tool">GPU Feature Discovery</mark>, <mark class="kw-tool">Karpenter</mark>'s labels and <mark class="kw">DRA</mark>. Which one does what, which ones do they actually need, and which one decides the GPU a pod gets?</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d06-2.svg" data-title="How GPUs are advertised" aria-label="Open diagram full screen: How GPUs are advertised"><img src="diagrams/sections/d06-2.svg" alt="Diagram: How GPUs are advertised" width="1180" height="618" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> The three kinds of advertising side by side, and what each one lets the scheduler do.</p>
+<ul>
+<li><strong>Labels (left column):</strong> <mark class="kw-tool">Node Feature Discovery</mark>, <mark class="kw-tool">GPU Feature Discovery</mark> and the cloud/Karpenter labels write facts about the GPUs on the <strong>Node</strong> object. Pods match them with a <code>nodeSelector</code> or <mark class="kw">node affinity</mark>. They only help choose a node; nothing is reserved.</li>
+<li><strong>Count (middle column):</strong> the <mark class="kw">device plugin</mark> publishes <code>nvidia.com/gpu: 8</code> in the node's capacity. Pods ask for a number, and the scheduler reserves against that count like CPU or memory.</li>
+<li><strong>DRA (right column):</strong> a <mark class="kw">DRA</mark> driver publishes every device as its own entry in a ResourceSlice, with its attributes. Pods bring a ResourceClaim that describes the device they need, and the scheduler matches it against individual devices.</li>
+<li><strong>Bottom row, who picks the exact GPU:</strong> with labels, nobody; with a count, the device plugin picks one when the container starts; with DRA, the scheduler picks it and records it in the claim.</li>
+<li><strong>The classic setup uses two of them together:</strong> labels to choose the node, plus the count to reserve a GPU on it. DRA replaces both with one mechanism.</li>
+</ul>
+<p><strong>Going deeper.</strong></p>
+<ul>
+<li>How a node tells Kubernetes about its GPUs is the main thing that sets <mark class="kw">DRA</mark> apart. There are two kinds of advertising, and before DRA they came from different tools:<ul>
+<li><strong>Labels</strong> are information about the node ("this node has A100s with 80 GB"). They only help you <em>choose a node</em>, with a <code>nodeSelector</code> or <mark class="kw">node affinity</mark>.</li>
+<li><strong>A count</strong> is something the scheduler reserves ("this node has 8 GPUs, 3 are free"). The <strong>device plugin</strong> publishes it, and a pod asks for it with <code>nvidia.com/gpu: 1</code>. The scheduler only picks the node; the <mark class="kw">device plugin</mark> then hands over <em>any</em> free GPU on it.</li>
+<li><strong>DRA</strong> replaces both with one entry per <strong>device</strong> (a ResourceSlice) that carries that device's own attributes. The scheduler matches a claim against individual GPUs and records exactly which one the pod gets.</li>
+</ul>
+</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Kind</th>
+<th>What it publishes</th>
+<th>How a pod uses it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Device plugin</strong> (NVIDIA; also AMD <code>amd.com/gpu</code>, AWS Neuron <code>aws.amazon.com/neuron</code>)</td>
+<td><strong>Count</strong></td>
+<td>A count in the node's capacity, e.g. <code>nvidia.com/gpu: 8</code></td>
+<td><code>resources.limits</code></td>
+</tr>
+<tr>
+<td><strong>Node Feature Discovery</strong></td>
+<td><strong>Label</strong></td>
+<td>Generic hardware labels, e.g. <code>feature.node.kubernetes.io/pci-10de.present</code> (10de = NVIDIA)</td>
+<td><code>nodeSelector</code> / node affinity</td>
+</tr>
+<tr>
+<td><strong>GPU Feature Discovery</strong> (NVIDIA, installed with the GPU Operator; needs NFD running)</td>
+<td><strong>Label</strong></td>
+<td>Node labels with GPU details: model, memory, count</td>
+<td><code>nodeSelector</code> / node affinity</td>
+</tr>
+<tr>
+<td><strong>Cloud and Karpenter labels</strong></td>
+<td><strong>Label</strong></td>
+<td>Labels from the instance type: <code>node.kubernetes.io/instance-type</code>, <code>karpenter.k8s.aws/instance-gpu-name</code>, <code>instance-gpu-memory</code>, <code>instance-gpu-count</code></td>
+<td>Node affinity, or NodePool requirements</td>
+</tr>
+<tr>
+<td><strong>DRA driver</strong></td>
+<td><strong>DRA</strong> (per device)</td>
+<td>One ResourceSlice entry per device, with its attributes</td>
+<td>A <code>ResourceClaim</code> with CEL selectors</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A few things follow from that table. <mark class="kw-tool">GPU Feature Discovery</mark>'s <code>nvidia.com/gpu.count</code> label is still only a label: the scheduler reserves against the device plugin's <code>nvidia.com/gpu</code> count, never against it. GPU Feature Discovery builds on <mark class="kw-tool">Node Feature Discovery</mark>, adding GPU details to its generic "there's an NVIDIA card" label. <mark class="kw-tool">Karpenter</mark>'s labels are known <em>before</em> a node exists, so they can make Karpenter launch the right instance; GPU Feature Discovery can only label a node once it's running. DRA doesn't need any of these labels, though they can still be used alongside it (for example to keep a node pool for one GPU model). And NVIDIA's <mark class="kw-tool">DCGM exporter</mark>, often seen next to these, only reports GPU usage and health for monitoring; the scheduler never reads it.</li>
+</ul>
+<p><strong>How each mechanism works, step by step.</strong> The same cluster in each picture: a control plane on the left, a GPU node on the right, numbered arrows explained underneath. Picture 1, the device plugin, is the <a href="deep-dives/d02-gpu.html#d06-1">previous section</a>.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/adv-nfd.svg" data-title="2. Node Feature Discovery: generic hardware labels" aria-label="Open diagram full screen: 2. Node Feature Discovery: generic hardware labels"><img src="diagrams/extra/adv-nfd.svg" alt="Diagram: 2. Node Feature Discovery: generic hardware labels" width="1180" height="774" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<blockquote>
+<p><strong>Installing it.</strong> NFD has its own Helm chart:</p>
+<pre class="snippet"><code class="language-bash"><span class="ln">helm install nfd oci://registry.k8s.io/nfd/charts/node-feature-discovery \</span><span class="ln">  --namespace node-feature-discovery --create-namespace</span></code></pre>
+<p>Skip this if you use the <mark class="kw-tool">GPU Operator</mark>, or the device plugin chart with <code>gfd.enabled=true</code>: both install NFD for you.</p>
+<p><strong>Check (NFD):</strong> <code>kubectl get node gpu-node-1 --show-labels | tr ',' '\n' | grep feature.node</code></p>
+</blockquote>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># What the NODE shows (labels written by the NFD master)</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Node</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-1</span><span class="ln">  <span class="tk">labels</span>:</span><span class="ln">    <span class="tc"># The GPU Operator configures NFD to label by vendor only:</span></span><span class="ln kl">    <span class="tk">feature.node.kubernetes.io/pci-10de.present</span>: &quot;true&quot;</span><span class="ln">    <span class="tc"># NFD's own default labels by class + vendor (0302 = 3D controller):</span></span><span class="ln">    <span class="tc"># feature.node.kubernetes.io/pci-0302_10de.present: &quot;true&quot;</span></span><span class="ln">---</span><span class="ln"><span class="tc"># What the POD writes: &quot;any node with an NVIDIA card&quot;</span></span><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: DaemonSet                      <span class="tc"># a typical user: per-GPU-node agents</span></span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-monitor</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">selector</span>:</span><span class="ln">    <span class="tk">matchLabels</span>: {app: gpu-monitor}</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">labels</span>: {app: gpu-monitor}</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln kl">      <span class="tk">nodeSelector</span>:</span><span class="ln kl">        <span class="tk">feature.node.kubernetes.io/pci-10de.present</span>: &quot;true&quot;</span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: exporter</span><span class="ln">        <span class="tk">image</span>: my-company/gpu-monitor:1.0</span></code></pre>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/adv-gfd.svg" data-title="3. GPU Feature Discovery: GPU details as node labels" aria-label="Open diagram full screen: 3. GPU Feature Discovery: GPU details as node labels"><img src="diagrams/extra/adv-gfd.svg" alt="Diagram: 3. GPU Feature Discovery: GPU details as node labels" width="1180" height="774" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<blockquote>
+<p><strong>Installing it.</strong> GPU Feature Discovery now ships in the same repository and Helm chart as the device plugin, so you turn it on there. The chart also installs NFD for you unless you say you already have it:</p>
+<pre class="snippet"><code class="language-bash"><span class="ln">helm upgrade -i nvdp nvdp/nvidia-device-plugin \</span><span class="ln">  --namespace nvidia-device-plugin --create-namespace \</span><span class="ln">  --set gfd.enabled=true</span><span class="ln"><span class="tc"># NFD already installed separately? add: --set nfd.enabled=false</span></span></code></pre>
+<p>With the GPU Operator, GPU Feature Discovery is on by default.</p>
+<p><strong>Check (GFD):</strong> <code>kubectl get node gpu-node-1 --show-labels | tr ',' '\n' | grep nvidia.com/gpu</code></p>
+</blockquote>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># What the NODE shows (labels written by GPU Feature Discovery via NFD)</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Node</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-1</span><span class="ln">  <span class="tk">labels</span>:</span><span class="ln">    <span class="tk">nvidia.com/gpu.product</span>: NVIDIA-A100-SXM4-80GB</span><span class="ln kl">    <span class="tk">nvidia.com/gpu.memory</span>: &quot;81920&quot;   <span class="tc"># per-GPU memory, in MiB</span></span><span class="ln">    <span class="tk">nvidia.com/gpu.family</span>: ampere</span><span class="ln">    <span class="tk">nvidia.com/gpu.count</span>: &quot;8&quot;        <span class="tc"># only a label: nothing counts against it</span></span><span class="ln">---</span><span class="ln"><span class="tc"># What the POD writes: pick a node by label, then still ask for a GPU</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">affinity</span>:</span><span class="ln">    <span class="tk">nodeAffinity</span>:</span><span class="ln">      <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">        <span class="tk">nodeSelectorTerms</span>:</span><span class="ln">        - <span class="tk">matchExpressions</span>:</span><span class="ln kl">          - <span class="tk">key</span>: nvidia.com/gpu.memory</span><span class="ln kl">            <span class="tk">operator</span>: Gt</span><span class="ln">            <span class="tk">values</span>: [&quot;40000&quot;]</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: server</span><span class="ln">    <span class="tk">image</span>: vllm/vllm-openai:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">limits</span>:</span><span class="ln">        <span class="tk">nvidia.com/gpu</span>: 1            <span class="tc"># the device plugin still allocates the GPU</span></span></code></pre>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/adv-karpenter.svg" data-title="4. Cloud and Karpenter labels: known before the node exists" aria-label="Open diagram full screen: 4. Cloud and Karpenter labels: known before the node exists"><img src="diagrams/extra/adv-karpenter.svg" alt="Diagram: 4. Cloud and Karpenter labels: known before the node exists" width="1180" height="835" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<blockquote>
+<p><strong>Installing it.</strong> <code>node.kubernetes.io/instance-type</code> needs nothing: the <mark class="kw-tool">kubelet</mark> sets it on every node. The <code>karpenter.k8s.aws/...</code> labels come from Karpenter, which you install with Helm once its IAM role and interruption queue exist (Karpenter's getting-started guide creates them):</p>
+<pre class="snippet"><code class="language-bash"><span class="ln">helm upgrade --install karpenter oci://public.ecr.aws/karpenter/karpenter \</span><span class="ln">  --version "${KARPENTER_VERSION}" --namespace kube-system \</span><span class="ln">  --set settings.clusterName="${CLUSTER_NAME}" \</span><span class="ln">  --set settings.interruptionQueue="${CLUSTER_NAME}" \</span><span class="ln">  --wait</span></code></pre>
+<p>Then apply an <code>EC2NodeClass</code> and a <code>NodePool</code> like the one below. On EKS Auto Mode, Karpenter is built in and run by AWS, and the same labels use the <code>eks.amazonaws.com/</code> prefix instead (for example <code>eks.amazonaws.com/instance-gpu-name</code>).</p>
+<p><strong>Check (Karpenter):</strong> <code>kubectl get nodes -L karpenter.k8s.aws/instance-gpu-name,karpenter.k8s.aws/instance-gpu-memory</code></p>
+</blockquote>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># A Karpenter NodePool that may launch big-GPU instances</span></span><span class="ln"><span class="tk">apiVersion</span>: karpenter.sh/v1</span><span class="ln"><span class="tk">kind</span>: NodePool</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln">      <span class="tk">nodeClassRef</span>:</span><span class="ln">        <span class="tk">group</span>: karpenter.k8s.aws</span><span class="ln">        <span class="tk">kind</span>: EC2NodeClass</span><span class="ln">        <span class="tk">name</span>: default</span><span class="ln">      <span class="tk">requirements</span>:</span><span class="ln kl">      - <span class="tk">key</span>: karpenter.k8s.aws/instance-gpu-name</span><span class="ln">        <span class="tk">operator</span>: In</span><span class="ln">        <span class="tk">values</span>: [&quot;a100&quot;, &quot;h100&quot;]</span><span class="ln kl">      - <span class="tk">key</span>: karpenter.k8s.aws/instance-gpu-memory   <span class="tc"># per GPU, in MiB</span></span><span class="ln">        <span class="tk">operator</span>: Gt</span><span class="ln">        <span class="tk">values</span>: [&quot;40000&quot;]</span><span class="ln">      <span class="tk">taints</span>:</span><span class="ln">      - <span class="tk">key</span>: nvidia.com/gpu</span><span class="ln">        <span class="tk">effect</span>: NoSchedule</span><span class="ln">---</span><span class="ln"><span class="tc"># What the POD writes: affinity on the same labels Karpenter will set</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">affinity</span>:</span><span class="ln">    <span class="tk">nodeAffinity</span>:</span><span class="ln">      <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">        <span class="tk">nodeSelectorTerms</span>:</span><span class="ln">        - <span class="tk">matchExpressions</span>:</span><span class="ln kl">          - <span class="tk">key</span>: karpenter.k8s.aws/instance-gpu-memory</span><span class="ln">            <span class="tk">operator</span>: Gt</span><span class="ln">            <span class="tk">values</span>: [&quot;40000&quot;]</span><span class="ln">  <span class="tk">tolerations</span>:</span><span class="ln">  - <span class="tk">key</span>: nvidia.com/gpu</span><span class="ln">    <span class="tk">operator</span>: Exists</span><span class="ln">    <span class="tk">effect</span>: NoSchedule</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: server</span><span class="ln">    <span class="tk">image</span>: vllm/vllm-openai:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">limits</span>:</span><span class="ln">        <span class="tk">nvidia.com/gpu</span>: 1</span></code></pre>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/adv-dra.svg" data-title="5. DRA: one entry per device" aria-label="Open diagram full screen: 5. DRA: one entry per device"><img src="diagrams/extra/adv-dra.svg" alt="Diagram: 5. DRA: one entry per device" width="1180" height="791" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<blockquote>
+<p><strong>Installing it.</strong> DRA itself is built into Kubernetes 1.34 and later; you install a DRA driver for your hardware. For NVIDIA GPUs:</p>
+<pre class="snippet"><code class="language-bash"><span class="ln">helm repo add nvidia https://helm.ngc.nvidia.com/nvidia</span><span class="ln">helm repo update</span><span class="ln">helm install nvidia-dra-driver-gpu nvidia/nvidia-dra-driver-gpu \</span><span class="ln">  --create-namespace --namespace nvidia-dra-driver-gpu \</span><span class="ln">  --set resources.computeDomains.enabled=false \</span><span class="ln">  --set gpuResourcesEnabledOverride=true</span></code></pre>
+<p>Don't run the classic device plugin on the same nodes. Version requirements, the chart's new name and EKS caveats are in "How do you install DRA?" in the <a href="deep-dives/d02-gpu.html#d06-4">Dynamic Resource Allocation</a> section.</p>
+<p><strong>Check (DRA):</strong> <code>kubectl get deviceclass</code> and <code>kubectl get resourceslices</code></p>
+</blockquote>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># What the DRIVER publishes (one ResourceSlice per node, one entry per GPU)</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceSlice</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-1-gpu.nvidia.com-x8k2p   <span class="tc"># generated name</span></span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">driver</span>: gpu.nvidia.com</span><span class="ln">  <span class="tk">nodeName</span>: gpu-node-1</span><span class="ln">  <span class="tk">pool</span>:</span><span class="ln">    <span class="tk">name</span>: gpu-node-1</span><span class="ln">    <span class="tk">generation</span>: 1</span><span class="ln">    <span class="tk">resourceSliceCount</span>: 1</span><span class="ln">  <span class="tk">devices</span>:</span><span class="ln kl">  - <span class="tk">name</span>: gpu-0</span><span class="ln">    <span class="tk">attributes</span>:</span><span class="ln">      <span class="tk">productName</span>: {string: NVIDIA A100-SXM4-80GB}</span><span class="ln kl">      <span class="tk">architecture</span>: {string: Ampere}</span><span class="ln">    <span class="tk">capacity</span>:</span><span class="ln kl">      <span class="tk">memory</span>: {value: 80Gi}</span><span class="ln">  - <span class="tk">name</span>: gpu-1</span><span class="ln">    <span class="tc"># ... one entry for each of the 8 GPUs</span></span><span class="ln">---</span><span class="ln"><span class="tc"># What the POD writes: a claim that describes the device (full example below)</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-40gb-plus</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln kl">          <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln">          - <span class="tk">cel</span>:</span><span class="ln">              <span class="tk">expression</span>: device.capacity[&quot;gpu.nvidia.com&quot;].memory.compareTo(quantity(&quot;40Gi&quot;)) &gt;= 0</span></code></pre>
+<h3 id="d06-3">Steering pods to the right GPU</h3>
+<p><strong>Scenario.</strong> Three teams share a cluster with T4, A10G, A100 and H100 nodes. The batch team wants exactly A100s, the inference team wants "at least 40 GB, Hopper if possible", and the web team's ordinary pods keep landing on expensive GPU nodes.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d06-3.svg" data-title="Steering pods to the right GPU" aria-label="Open diagram full screen: Steering pods to the right GPU"><img src="diagrams/sections/d06-3.svg" alt="Diagram: Steering pods to the right GPU" width="1180" height="618" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> Four GPU nodes with their labels and <mark class="kw">taint</mark>, and how three different pods are <mark class="kw-act">filtered</mark> and <mark class="kw-act">scored</mark> against them.</p>
+<ul>
+<li><strong>The four GPU nodes:</strong> <mark class="kw-tool">GPU Feature Discovery</mark> labels each one with its model, memory and family: a g4dn (T4, about 15 GB, Turing), a g5 (A10G, about 23 GB, Ampere), a p4de (A100, 80 GB, Ampere) and a p5 (H100, 80 GB, Hopper).</li>
+<li><strong>The taint on every GPU node:</strong> <code>nvidia.com/gpu=present:NoSchedule</code> keeps away any pod without a matching <mark class="kw">toleration</mark>. This is the fix for the web team.</li>
+<li><strong>Pod A, pin a model (Option 1):</strong> a <code>nodeSelector</code> with <code>nvidia.com/gpu.product: NVIDIA-A100-SXM4-80GB</code>. <code>nvidia.com/gpu.product</code> is the label's key ("which GPU model?") and <code>NVIDIA-A100-SXM4-80GB</code> is the value it must equal. A <code>nodeSelector</code> is an exact match, so only the p4de passes: the g4dn, g5 and p5 have the same key with other values (<code>Tesla-T4</code>, <code>NVIDIA-A10G</code>, <code>NVIDIA-H100-80GB-HBM3</code>), and the CPU node has no such label. Even a p4d wouldn't match, since its A100s are the 40 GB model (<code>NVIDIA-A100-SXM4-40GB</code>).</li>
+<li><strong>Pod B, a range plus a preference (Option 2):</strong> a required rule <code>nvidia.com/gpu.memory</code> greater than 40000 removes the g4dn and the g5; a preferred rule for the <code>hopper</code> family adds points to the p5, so the p5 wins when it has room and the p4de is the fallback.</li>
+<li><strong>Pod C, a web pod:</strong> it has no toleration, so every GPU node is filtered out and it runs on a regular CPU node.</li>
+<li><strong>The GPU request:</strong> pods A and B still ask for <code>nvidia.com/gpu: 1</code>. The labels only choose the node; the count reserves a GPU on it.</li>
+</ul>
+<p><strong>Going deeper.</strong></p>
+<ul>
+<li><code>nvidia.com/gpu: 1</code> is purely resource-based, so every GPU counts the same: a 16 GB T4 and an 80 GB A100 are both "1".</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: server</span><span class="ln">    <span class="tk">image</span>: vllm/vllm-openai:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">limits</span>:</span><span class="ln kl">        <span class="tk">nvidia.com/gpu</span>: 1      <span class="tc"># &quot;any one GPU&quot;: a 16 GB T4 and an 80 GB A100 both count as 1</span></span></code></pre>
+<ul>
+<li>A <code>nodeSelector</code> on GPU labels pins an exact model, <mark class="kw">node affinity</mark> can say "at least 40 GB, prefer Hopper", and a <mark class="kw">taint</mark> on GPU nodes keeps everything else off them.</li>
+</ul>
+<div id="gpu-labels-yaml" class="anchor"></div>
+
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># The GPU NODE: labels (added automatically by NVIDIA GPU Feature Discovery,</span></span><span class="ln"><span class="tc"># part of the GPU Operator) and a taint (set in the node group / NodePool).</span></span><span class="ln"><span class="tc"># Shown trimmed: a real node has many more labels.</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Node</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-1</span><span class="ln">  <span class="tk">labels</span>:</span><span class="ln kl">    <span class="tk">nvidia.com/gpu.product</span>: NVIDIA-A100-SXM4-80GB   <span class="tc"># the exact model</span></span><span class="ln kl">    <span class="tk">nvidia.com/gpu.memory</span>: &quot;81920&quot;                  <span class="tc"># per-GPU memory, in MiB</span></span><span class="ln kl">    <span class="tk">nvidia.com/gpu.family</span>: ampere                   <span class="tc"># GPU generation</span></span><span class="ln">    <span class="tk">nvidia.com/gpu.count</span>: &quot;8&quot;</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">taints</span>:</span><span class="ln">  - <span class="tk">key</span>: nvidia.com/gpu</span><span class="ln">    <span class="tk">value</span>: present</span><span class="ln kl">    <span class="tk">effect</span>: NoSchedule                              <span class="tc"># keeps non-GPU pods off</span></span><span class="ln">---</span><span class="ln"><span class="tc"># Option 1: pin an exact GPU model with nodeSelector</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference-a100</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">nodeSelector</span>:</span><span class="ln kl">    <span class="tk">nvidia.com/gpu.product</span>: NVIDIA-A100-SXM4-80GB</span><span class="ln">  <span class="tk">tolerations</span>:                       <span class="tc"># GPU nodes are usually tainted</span></span><span class="ln">  - <span class="tk">key</span>: nvidia.com/gpu</span><span class="ln">    <span class="tk">operator</span>: Exists</span><span class="ln">    <span class="tk">effect</span>: NoSchedule</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: server</span><span class="ln">    <span class="tk">image</span>: vllm/vllm-openai:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">limits</span>:</span><span class="ln">        <span class="tk">nvidia.com/gpu</span>: 1</span><span class="ln">---</span><span class="ln"><span class="tc"># Option 2: &quot;at least 40 GB, prefer Hopper&quot; with node affinity</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference-big-gpu</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">affinity</span>:</span><span class="ln">    <span class="tk">nodeAffinity</span>:</span><span class="ln">      <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">        <span class="tk">nodeSelectorTerms</span>:</span><span class="ln">        - <span class="tk">matchExpressions</span>:</span><span class="ln kl">          - <span class="tk">key</span>: nvidia.com/gpu.memory</span><span class="ln kl">            <span class="tk">operator</span>: Gt</span><span class="ln kl">            <span class="tk">values</span>: [&quot;40000&quot;]        <span class="tc"># more than ~40 GB</span></span><span class="ln">      <span class="tk">preferredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">      - <span class="tk">weight</span>: 50</span><span class="ln">        <span class="tk">preference</span>:</span><span class="ln">          <span class="tk">matchExpressions</span>:</span><span class="ln kl">          - <span class="tk">key</span>: nvidia.com/gpu.family</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln kl">            <span class="tk">values</span>: [&quot;hopper&quot;]</span><span class="ln">  <span class="tk">tolerations</span>:</span><span class="ln">  - <span class="tk">key</span>: nvidia.com/gpu</span><span class="ln">    <span class="tk">operator</span>: Exists</span><span class="ln">    <span class="tk">effect</span>: NoSchedule</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: server</span><span class="ln">    <span class="tk">image</span>: vllm/vllm-openai:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">limits</span>:</span><span class="ln">        <span class="tk">nvidia.com/gpu</span>: 1</span></code></pre>
+<ul>
+<li>In Option 2, node affinity only picks a node with big GPUs; <code>nvidia.com/gpu: 1</code> is what actually reserves a GPU there. Leave it out and the scheduler counts no GPU for the pod, so the container gets none, or, on nodes that trust the image's <code>NVIDIA_VISIBLE_DEVICES=all</code> setting, quietly uses GPUs other pods have reserved.</li>
+</ul>
+<h3 id="d06-4">Dynamic Resource Allocation</h3>
+<p><strong>Scenario.</strong> The inference team wants "any NVIDIA GPU with at least 40 GB" without depending on node labels, and the training team needs each worker's GPU on the same PCIe root as its network card. Neither can be said with <code>nvidia.com/gpu: 1</code>.</p>
+<p><strong>The words you will meet.</strong> <mark class="kw">DRA</mark> adds a few Kubernetes objects. If you know storage, the idea will feel familiar: a pod doesn't name a disk, it makes a <em>claim</em> for one of some <em>class</em>, and Kubernetes finds a match. DRA does the same for devices. Kubernetes' own <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/">DRA documentation</a> makes that comparison with storage classes and <mark class="kw">PersistentVolumeClaims</mark>. The other two storage matches in the table are our own comparison.</p>
+<table>
+<thead>
+<tr>
+<th>Word</th>
+<th>What it is</th>
+<th>Who creates it</th>
+<th>Storage comparison</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ResourceSlice</strong></td>
+<td>The list of devices on one node, each with its facts: product name, architecture, memory.</td>
+<td>The DRA driver, per node</td>
+<td>PersistentVolume (our comparison)</td>
+</tr>
+<tr>
+<td><strong>DeviceClass</strong></td>
+<td>A named category of devices, such as <code>gpu.nvidia.com</code>. A request says which class it wants.</td>
+<td>The device driver's side (NVIDIA ships its classes in the driver's Helm chart); a cluster admin can add more</td>
+<td>A StorageClass</td>
+</tr>
+<tr>
+<td><strong>CEL</strong> (Common Expression Language)</td>
+<td>A one-line rule that is true or false for each device, such as "memory is at least 40Gi". It narrows the devices down. A class has one, and your claim may add one. <strong>Why it is needed:</strong> a count or a node label can only say "one GPU" or "this node has A100s", while a rule can test each device's own facts.</td>
+<td>The driver or an admin, inside a class. You, optionally, inside a claim</td>
+<td>n/a</td>
+</tr>
+<tr>
+<td><strong>ResourceClaimTemplate</strong></td>
+<td>A recipe for a request: which class, an optional CEL rule, how many devices (an exact count, one by default; the only other mode is "all matching devices"). A request has no "shared" or "immediate" setting.</td>
+<td>You</td>
+<td>volumeClaimTemplates in a StatefulSet (our comparison)</td>
+</tr>
+<tr>
+<td><strong>ResourceClaim</strong></td>
+<td>One actual request, made from the recipe. The scheduler records which device it picked in the claim.</td>
+<td>Kubernetes, one per pod</td>
+<td>A PersistentVolumeClaim</td>
+</tr>
+</tbody>
+</table>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-storage-analogy.svg" data-title="If you know storage, you already know the shape of DRA" aria-label="Open diagram full screen: If you know storage, you already know the shape of DRA"><img src="diagrams/extra/dra-storage-analogy.svg" alt="Diagram: If you know storage, you already know the shape of DRA" width="1180" height="540" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>The storage side as YAML, for comparison:</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># STORAGE: a class, and a StatefulSet that makes one claim per pod</span></span><span class="ln"><span class="tk">apiVersion</span>: storage.k8s.io/v1</span><span class="ln kl"><span class="tk">kind</span>: StorageClass                   <span class="tc"># &quot;a named kind of disk&quot;</span></span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gp3</span><span class="ln"><span class="tk">provisioner</span>: ebs.csi.aws.com</span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: StatefulSet</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: db</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">replicas</span>: 3</span><span class="ln">  <span class="tc"># (selector, serviceName and the pod template are left out here)</span></span><span class="ln kl">  <span class="tk">volumeClaimTemplates</span>:              <span class="tc"># a recipe: every pod gets its own claim</span></span><span class="ln">  - <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">name</span>: data</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln">      <span class="tk">storageClassName</span>: gp3          <span class="tc"># which class to ask for</span></span><span class="ln">      <span class="tk">accessModes</span>: [&quot;ReadWriteOnce&quot;]</span><span class="ln">      <span class="tk">resources</span>:</span><span class="ln">        <span class="tk">requests</span>:</span><span class="ln">          <span class="tk">storage</span>: 100Gi             <span class="tc"># how much</span></span></code></pre>
+<p><strong>Step 1. A device and its facts: the ResourceSlice.</strong> The driver on each node publishes a ResourceSlice: one entry per device, with its attributes (descriptive facts such as <code>productName</code>, <code>architecture</code> and <code>type</code>) and its capacity (amounts such as <code>memory</code>). Every DRA decision is made from these facts, and the names depend on the driver. <code>kubectl get resourceslices -o yaml</code> shows the real ones on your cluster. A device reports a little less than its advertised size (a T4 sold as 16 GB shows about 15 GB, <a href="https://forums.developer.nvidia.com/t/nvidia-t4-has-only-15g-of-memory/173099">NVIDIA forum</a>), so read the real value there before you choose a threshold. Here is the ResourceSlice of one illustrative node, gpu-node-1, a lab server with four different GPUs (trimmed, illustrative values):</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceSlice</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-1-gpu.nvidia.com-x8k2p</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">driver</span>: gpu.nvidia.com</span><span class="ln">  <span class="tk">nodeName</span>: gpu-node-1</span><span class="ln">  <span class="tk">pool</span>: {name: gpu-node-1, generation: 1, resourceSliceCount: 1}</span><span class="ln">  <span class="tk">devices</span>:                           <span class="tc"># four GPUs, one entry each</span></span><span class="ln">  - <span class="tk">name</span>: gpu-0</span><span class="ln">    <span class="tk">attributes</span>: {type: {string: gpu}, productName: {string: Tesla T4}, architecture: {string: Turing}}</span><span class="ln">    <span class="tk">capacity</span>: {memory: {value: 15Gi}}</span><span class="ln">  - <span class="tk">name</span>: gpu-1</span><span class="ln">    <span class="tk">attributes</span>: {type: {string: gpu}, productName: {string: NVIDIA A10G}, architecture: {string: Ampere}}</span><span class="ln">    <span class="tk">capacity</span>: {memory: {value: 23Gi}}</span><span class="ln">  - <span class="tk">name</span>: gpu-2</span><span class="ln">    <span class="tk">attributes</span>: {type: {string: gpu}, productName: {string: NVIDIA A100-SXM4-80GB}, architecture: {string: Ampere}}</span><span class="ln">    <span class="tk">capacity</span>: {memory: {value: 80Gi}}</span><span class="ln">  - <span class="tk">name</span>: gpu-3</span><span class="ln">    <span class="tk">attributes</span>: {type: {string: gpu}, productName: {string: NVIDIA H100 80GB HBM3}, architecture: {string: Hopper}}</span><span class="ln">    <span class="tk">capacity</span>: {memory: {value: 80Gi}}</span></code></pre>
+<p><strong>Step 2. CEL: which devices exactly.</strong> CEL stands for Common Expression Language, a small language for writing true-or-false rules. DRA needs it because a count or a node label can only say "one GPU" or "this node has A100s". A rule can say "memory at least 40Gi" about each device, and the scheduler tests it against the facts in the ResourceSlices. It runs the rule on every device and keeps only those where it comes out true. <code>device.attributes[...]</code> reads an entry's attributes and <code>device.capacity[...]</code> reads its capacity, so the rules use the names from Step 1. Three rules, from simple to combined:</p>
+<ul>
+<li><code>device.capacity["gpu.nvidia.com"].memory.compareTo(quantity("40Gi")) &gt;= 0</code> reads "memory is at least 40Gi". <code>quantity("40Gi")</code> turns the text into an amount Kubernetes can compare, and <code>compareTo(...) &gt;= 0</code> means "greater than or equal".</li>
+<li><code>device.attributes["gpu.nvidia.com"].architecture == "Hopper"</code> reads "the architecture is Hopper". Attributes are descriptive facts such as the product name or architecture; capacity holds amounts such as memory.</li>
+<li>Join two rules with <code>&amp;&amp;</code> ("both must be true"), for example Hopper and at least 40Gi.</li>
+</ul>
+<p>The picture applies the three rules to the four GPUs of gpu-node-1 from Step 1:</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-cel-filter.svg" data-title="CEL is a filter: one node, three rules" aria-label="Open diagram full screen: CEL is a filter: one node, three rules"><img src="diagrams/extra/dra-cel-filter.svg" alt="Diagram: CEL is a filter: one node, three rules" width="1180" height="650" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>Step 3. DeviceClass: a named category of devices.</strong> <code>gpu.nvidia.com</code> means "an NVIDIA GPU". A class is itself a CEL rule that a device must pass before a request can use it: NVIDIA's says "the device is published by the driver <code>gpu.nvidia.com</code> and its type is <code>gpu</code>", which is how the class keeps only GPUs. The class comes with NVIDIA's DRA driver chart (<a href="https://github.com/NVIDIA/k8s-dra-driver-gpu/blob/main/deployments/helm/dra-driver-nvidia-gpu/templates/deviceclass-gpu.yaml">source</a>), so installing the driver creates it, while the ResourceSlices are published by the running driver. You usually don't write a class, you pick one, and <code>kubectl get deviceclass</code> lists what your cluster has. Here is NVIDIA's class (trimmed):</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: DeviceClass</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu.nvidia.com</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">selectors</span>:</span><span class="ln">  - <span class="tk">cel</span>:                             <span class="tc"># the class's own rule, shipped by the driver's chart</span></span><span class="ln">      <span class="tk">expression</span>: &quot;device.driver == 'gpu.nvidia.com' &amp;&amp; device.attributes['gpu.nvidia.com'].type == 'gpu'&quot;</span></code></pre>
+<p>All four devices in the ResourceSlice of Step 1 pass this rule, because each is published by that driver with type <code>gpu</code>.</p>
+<p><strong>Step 4. Your request: the ResourceClaimTemplate.</strong> A template is a recipe for a request: which class, an optional CEL rule of your own, and how many devices (one by default). A device must pass two <mark class="kw-act">filters</mark> before it can be given to your pod: the class's rule from Step 3 (FILTER 1) and the template's own rule (FILTER 2). The API requires both, so the numbers are only labels for reading. This template asks for an NVIDIA GPU with at least 40Gi of memory:</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln kl"><span class="tk">kind</span>: ResourceClaimTemplate          <span class="tc"># a recipe: class + optional CEL rule</span></span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-40gb-plus</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln kl">          <span class="tk">deviceClassName</span>: gpu.nvidia.com      <span class="tc"># FILTER 1 comes in here: the class's rule from Step 3 is inherited by this request</span></span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln kl">          - <span class="tk">cel</span>:                               <span class="tc"># FILTER 2: your claim's own rule (optional). A device must pass both</span></span><span class="ln">              <span class="tk">expression</span>: device.capacity[&quot;gpu.nvidia.com&quot;].memory.compareTo(quantity(&quot;40Gi&quot;)) &gt;= 0</span></code></pre>
+<p>On gpu-node-1 from Step 1, FILTER 1 keeps all four GPUs and FILTER 2 keeps the A100 (<code>gpu-2</code>) and the H100 (<code>gpu-3</code>). What each line means:</p>
+<ul>
+<li><strong><code>name: gpu-40gb-plus</code>:</strong> the name the pod uses to point at this request.</li>
+<li><strong><code>requests: - name: gpu</code>:</strong> "I need one device, and I'll call it <code>gpu</code>."</li>
+<li><strong><code>exactly:</code>:</strong> allocate exactly one device that matches. DRA can also list alternatives ("this, or else that"); here there's only one option.</li>
+<li><strong><code>deviceClassName: gpu.nvidia.com</code>:</strong> only look at NVIDIA GPUs. This is where FILTER 1 comes in.</li>
+<li><strong>The <code>cel</code> selector:</strong> FILTER 2, the rule from Step 2 that reads "this device's memory compared with 40Gi is 0 or more", that is, at least 40 GiB.</li>
+</ul>
+<p><strong>You do not have to write any CEL.</strong> A template (or claim) that names only the class gets every device the class allows. Its own rule is optional and can only narrow further: the API requires a device to satisfy the class's selectors and the request's selectors, and an administrator can even create an empty class if users may ask for anything. This template has FILTER 1 only:</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: any-nvidia-gpu</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln">          <span class="tk">deviceClassName</span>: gpu.nvidia.com      <span class="tc"># every device the class allows is a candidate: all four GPUs of gpu-node-1</span></span></code></pre>
+<p><strong>The three rules from Step 2 as templates.</strong> Each template holds one rule as FILTER 2, with the GPUs of gpu-node-1 that it keeps:</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># Rule 1: memory is at least 40Gi  -&gt; keeps gpu-2, gpu-3</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: rule-1-memory</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln">          <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln">          - <span class="tk">cel</span>:</span><span class="ln kl">              <span class="tk">expression</span>: device.capacity[&quot;gpu.nvidia.com&quot;].memory.compareTo(quantity(&quot;40Gi&quot;)) &gt;= 0</span><span class="ln">---</span><span class="ln"><span class="tc"># Rule 2: architecture is Hopper  -&gt; keeps gpu-3</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: rule-2-hopper</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln">          <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln">          - <span class="tk">cel</span>:</span><span class="ln kl">              <span class="tk">expression</span>: device.attributes[&quot;gpu.nvidia.com&quot;].architecture == &quot;Hopper&quot;</span><span class="ln">---</span><span class="ln"><span class="tc"># Rule 3: both, joined with &amp;&amp;  -&gt; keeps gpu-3</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: rule-3-both</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln">          <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln">          - <span class="tk">cel</span>:</span><span class="ln">              <span class="tk">expression</span>: |-</span><span class="ln">                device.capacity[&quot;gpu.nvidia.com&quot;].memory.compareTo(quantity(&quot;40Gi&quot;)) &gt;= 0 &amp;&amp;</span><span class="ln kl">                device.attributes[&quot;gpu.nvidia.com&quot;].architecture == &quot;Hopper&quot;</span></code></pre>
+<p><strong>Step 5. Why the class checks the device type.</strong> The class's rule from Step 3 has a second part: the type must be <code>gpu</code>. This part exists because of <mark class="kw">MIG</mark>. MIG (Multi-Instance GPU) cuts one physical GPU into small, isolated slices. The last section of this deep dive explains it in full (<a href="deep-dives/d02-gpu.html#d06-5">Different GPUs in one server, and MIG</a>). The <mark class="kw-tool">GPU Operator</mark>'s MIG manager creates the slices. The NVIDIA DRA driver then finds them and lists each slice as its own device, next to the whole GPUs (<a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/26.3/dra-intro-install.html">NVIDIA's DRA driver install notes</a>). So one driver lists two kinds of device: whole GPUs and slices.</p>
+<p>The picture compares two devices on the same node: a whole GPU on the left and a small slice of a GPU on the right. They look almost identical, with the same product name and the same architecture. Only the type differs, "gpu" on the left and "mig" on the right. In the top row, your claim asks only for "Hopper". Both devices are Hopper, so both qualify, and the orange box warns that your pod could be handed the small slice by mistake. In the bottom row, the class's rule is added, and it says the type must be "gpu". The slice's type is "mig", so the class removes it, and that is the grey box. Only the whole GPU is left, which is what you wanted.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-class-type-test.svg" data-title="Why the class checks the device type" aria-label="Open diagram full screen: Why the class checks the device type"><img src="diagrams/extra/dra-class-type-test.svg" alt="Diagram: Why the class checks the device type" width="1180" height="520" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>The same idea on a whole node.</strong> Here is a whole node with four devices: a T4, an A100, an H100, and a slice of a second H100. We call the node gpu-node-2, and it is made up for this example. A real node can mix whole GPUs with GPUs that are split into slices. Your claim asks for a Hopper GPU, from the class for whole GPUs. The picture checks each device against both filters:</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-two-filters-node.svg" data-title="One node, four devices, two filters" aria-label="Open diagram full screen: One node, four devices, two filters"><img src="diagrams/extra/dra-two-filters-node.svg" alt="Diagram: One node, four devices, two filters" width="1180" height="545" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>The same node as YAML. The comments say which filter each device passes:</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># What the driver publishes (trimmed, illustrative values)</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceSlice</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-2-gpu.nvidia.com-x8k2p</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">driver</span>: gpu.nvidia.com</span><span class="ln">  <span class="tk">nodeName</span>: gpu-node-2</span><span class="ln">  <span class="tk">pool</span>: {name: gpu-node-2, generation: 1, resourceSliceCount: 1}</span><span class="ln">  <span class="tk">devices</span>:</span><span class="ln">  - <span class="tk">name</span>: gpu-0                      <span class="tc"># passes FILTER 1, fails FILTER 2 (Turing, not Hopper)</span></span><span class="ln">    <span class="tk">attributes</span>: {type: {string: gpu}, productName: {string: Tesla T4}, architecture: {string: Turing}}</span><span class="ln">  - <span class="tk">name</span>: gpu-1                      <span class="tc"># passes FILTER 1, fails FILTER 2 (Ampere, not Hopper)</span></span><span class="ln">    <span class="tk">attributes</span>: {type: {string: gpu}, productName: {string: NVIDIA A100-SXM4-80GB}, architecture: {string: Ampere}}</span><span class="ln kl">  - <span class="tk">name</span>: gpu-2                      <span class="tc"># passes both filters: the only candidate</span></span><span class="ln">    <span class="tk">attributes</span>: {type: {string: gpu}, productName: {string: NVIDIA H100 80GB HBM3}, architecture: {string: Hopper}}</span><span class="ln kl">  - <span class="tk">name</span>: mig-0                      <span class="tc"># would pass FILTER 2, but fails FILTER 1: its type is mig</span></span><span class="ln">    <span class="tk">attributes</span>: {type: {string: mig}, profile: {string: 1g.10gb}, productName: {string: NVIDIA H100 80GB HBM3}, architecture: {string: Hopper}}</span><span class="ln">---</span><span class="ln"><span class="tc"># FILTER 1: the class, from the driver's chart</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: DeviceClass</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu.nvidia.com</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">selectors</span>:</span><span class="ln">  - <span class="tk">cel</span>:</span><span class="ln kl">      <span class="tk">expression</span>: &quot;device.driver == 'gpu.nvidia.com' &amp;&amp; device.attributes['gpu.nvidia.com'].type == 'gpu'&quot;</span><span class="ln">---</span><span class="ln"><span class="tc"># FILTER 2: your claim's own rule, on top of the class</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: one-hopper-gpu</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln">          <span class="tk">deviceClassName</span>: gpu.nvidia.com            <span class="tc"># brings in FILTER 1</span></span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln">          - <span class="tk">cel</span>:</span><span class="ln kl">              <span class="tk">expression</span>: device.attributes[&quot;gpu.nvidia.com&quot;].architecture == &quot;Hopper&quot;</span></code></pre>
+<p>Only <code>gpu-2</code> is left. Take the claim's rule away and <code>gpu-2</code> is still allowed, but so are <code>gpu-0</code> and <code>gpu-1</code>, since the class only asks for whole NVIDIA GPUs. Take the class away and <code>mig-0</code> would pass the Hopper rule, which is what the class's type check prevents.</p>
+<p><strong>Your own category.</strong> Anyone can define another category by writing another rule. Kubernetes' own documentation gives the example of a cost-optimized class and a high-performance class (<a href="https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/">DRA docs</a>). This class is ours, not something NVIDIA ships. It <mark class="kw-act">admits</mark> only Hopper GPUs, so the template that uses it needs no CEL of its own:</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># Example (ours): an admin defines a category of their own, Hopper GPUs only</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: DeviceClass</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: hopper-gpu</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">selectors</span>:</span><span class="ln">  - <span class="tk">cel</span>:</span><span class="ln kl">      <span class="tk">expression</span>: &quot;device.driver == 'gpu.nvidia.com' &amp;&amp; device.attributes['gpu.nvidia.com'].type == 'gpu' &amp;&amp; device.attributes['gpu.nvidia.com'].architecture == 'Hopper'&quot;</span><span class="ln">---</span><span class="ln"><span class="tc"># A claim for that category needs no CEL of its own</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: one-hopper</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln kl">          <span class="tk">deviceClassName</span>: hopper-gpu</span></code></pre>
+<p><strong>Step 6. The pod that uses the template.</strong> The pod names the template from Step 4, and its container asks for the claim that Kubernetes makes from it:</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference-dra</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">resourceClaims</span>:</span><span class="ln">  - <span class="tk">name</span>: gpu</span><span class="ln kl">    <span class="tk">resourceClaimTemplateName</span>: gpu-40gb-plus     <span class="tc"># &quot;make me a claim from this template&quot;</span></span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: server</span><span class="ln">    <span class="tk">image</span>: vllm/vllm-openai:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">claims</span>:</span><span class="ln kl">      - <span class="tk">name</span>: gpu                                <span class="tc"># this container gets what the claim allocates</span></span></code></pre>
+<ul>
+<li><strong><code>spec.resourceClaims</code>:</strong> create a claim for this pod from the <code>gpu-40gb-plus</code> template. Each pod gets its own ResourceClaim (named something like <code>inference-dra-gpu-x7k2p</code>), which is deleted with the pod. That's why it's a <em>template</em>: ten replicas get ten separate claims instead of fighting over one GPU.</li>
+<li><strong><code>containers[].resources.claims: - name: gpu</code>:</strong> give the <code>server</code> container access to that device. In a pod with several containers, you choose which ones see the GPU.</li>
+<li><strong>No GPU count under <code>resources.limits</code>:</strong> the container lists <code>claims</code> instead. The claim <em>is</em> the request, so there is nothing to count. Notice there is no <code>nvidia.com/gpu: 1</code> anywhere in these manifests: that line belongs to the older device-plugin way used in the <a href="deep-dives/d02-gpu.html#gpu-labels-yaml">GPU labels example</a> (Option 1 and Option 2), not to DRA.</li>
+</ul>
+<p><strong>Step 7. The claim Kubernetes makes for the pod.</strong> When the pod is created, Kubernetes copies the template's spec into a new ResourceClaim for that pod. Once the scheduler has picked a device, the claim looks like this (the status is written by the scheduler):</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln kl"><span class="tk">kind</span>: ResourceClaim                  <span class="tc"># one real request</span></span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference-dra-gpu-x7k2p      <span class="tc"># generated name</span></span><span class="ln"><span class="tk">spec</span>:                                <span class="tc"># copied unchanged from the template gpu-40gb-plus</span></span><span class="ln">  <span class="tk">devices</span>:</span><span class="ln">    <span class="tk">requests</span>:</span><span class="ln">    - <span class="tk">name</span>: gpu</span><span class="ln">      <span class="tk">exactly</span>:</span><span class="ln">        <span class="tk">deviceClassName</span>: gpu.nvidia.com            <span class="tc"># brings in FILTER 1, the class's rule</span></span><span class="ln">        <span class="tk">selectors</span>:</span><span class="ln">        - <span class="tk">cel</span>:                                     <span class="tc"># FILTER 2 came along in the copy</span></span><span class="ln">            <span class="tk">expression</span>: device.capacity[&quot;gpu.nvidia.com&quot;].memory.compareTo(quantity(&quot;40Gi&quot;)) &gt;= 0</span><span class="ln"><span class="tk">status</span>:</span><span class="ln">  <span class="tk">allocation</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">results</span>:</span><span class="ln">      - <span class="tk">request</span>: gpu</span><span class="ln">        <span class="tk">driver</span>: gpu.nvidia.com</span><span class="ln">        <span class="tk">pool</span>: gpu-node-1</span><span class="ln kl">        <span class="tk">device</span>: gpu-2                <span class="tc"># a device that passed both filters (the A100): the scheduler's pick</span></span><span class="ln kl">  <span class="tk">reservedFor</span>:                       <span class="tc"># who uses the claim: the pod inference-dra</span></span><span class="ln">  - <span class="tk">resource</span>: pods</span><span class="ln">    <span class="tk">name</span>: inference-dra</span><span class="ln">    <span class="tk">uid</span>: 7c1f6b2e-0a4d-4f4e-9b0a-2f6d5e8a1c33   <span class="tc"># illustrative</span></span></code></pre>
+<p>What happens when you apply the pod and the template:</p>
+<ol>
+<li><strong>The claim is created:</strong> Kubernetes makes the pod's ResourceClaim from the template.</li>
+<li><strong>The scheduler filters and allocates:</strong> its <mark class="kw">DynamicResources</mark> plugin checks the devices each node publishes (as ResourceSlices, written by the driver) and filters out nodes with no free NVIDIA GPU of 40 GiB or more. Then it picks a node and records the exact GPU it chose in the claim.</li>
+<li><strong>The kubelet prepares the device:</strong> on that node, the <mark class="kw-tool">kubelet</mark> asks the driver's kubelet plugin to set up that GPU and expose it to the <code>server</code> container. The plugin answers with the GPU's CDI names, and the container runtime uses them to add the GPU to the container (see the CDI point under Going deeper).</li>
+<li><strong>The server starts:</strong> <mark class="kw-tool">vLLM</mark> starts and sees exactly one GPU that's big enough.</li>
+</ol>
+<p><strong>Step 8. Template or claim?</strong> A claim you write by hand is one request that several pods can share, and it outlives any pod. A template gives every pod its own claim, made when the pod starts and removed with it. Ten replicas then get ten separate GPUs instead of sharing one.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-template-vs-claim.svg" data-title="Template or claim: who gets which GPU" aria-label="Open diagram full screen: Template or claim: who gets which GPU"><img src="diagrams/extra/dra-template-vs-claim.svg" alt="Diagram: Template or claim: who gets which GPU" width="1180" height="610" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>The same two cases as YAML. Left: one claim you write, and three pods that name it. Right: one template, and three pods that name it. The only line that differs in the pods is the one that names the claim or the template.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># A. A ResourceClaim you write by hand: all three pods share it</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln kl"><span class="tk">kind</span>: ResourceClaim                  <span class="tc"># one request, written by you</span></span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: shared-gpu</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">devices</span>:</span><span class="ln">    <span class="tk">requests</span>:</span><span class="ln">    - <span class="tk">name</span>: gpu</span><span class="ln">      <span class="tk">exactly</span>:</span><span class="ln">        <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: Deployment</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: notebooks-shared</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">replicas</span>: 3</span><span class="ln">  <span class="tk">selector</span>:</span><span class="ln">    <span class="tk">matchLabels</span>: {app: notebooks-shared}</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">labels</span>: {app: notebooks-shared}</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln">      <span class="tk">resourceClaims</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln kl">        <span class="tk">resourceClaimName</span>: shared-gpu          <span class="tc"># all 3 pods name the same claim</span></span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: jupyter</span><span class="ln">        <span class="tk">image</span>: jupyter/base-notebook:latest</span><span class="ln">        <span class="tk">resources</span>:</span><span class="ln">          <span class="tk">claims</span>:</span><span class="ln">          - <span class="tk">name</span>: gpu</span></code></pre>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># B. A ResourceClaimTemplate: every pod gets its own claim</span></span><span class="ln"><span class="tc"># (the template gpu-40gb-plus is the one from Step 4)</span></span><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: Deployment</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: notebooks-own-gpu</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">replicas</span>: 3</span><span class="ln">  <span class="tk">selector</span>:</span><span class="ln">    <span class="tk">matchLabels</span>: {app: notebooks-own-gpu}</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">labels</span>: {app: notebooks-own-gpu}</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln">      <span class="tk">resourceClaims</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln kl">        <span class="tk">resourceClaimTemplateName</span>: gpu-40gb-plus   <span class="tc"># Kubernetes makes one claim per pod</span></span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: jupyter</span><span class="ln">        <span class="tk">image</span>: jupyter/base-notebook:latest</span><span class="ln">        <span class="tk">resources</span>:</span><span class="ln">          <span class="tk">claims</span>:</span><span class="ln">          - <span class="tk">name</span>: gpu</span></code></pre>
+<p><strong>Check (claims):</strong> <code>kubectl get resourceclaims</code>. With A you see one claim, <code>shared-gpu</code>, and it stays after the pods are deleted. With B you see three claims with generated names, one per pod, and each disappears with its pod. In A, the claim's allocation records where its device is available (a node selector in the claim's status, <a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/resource-claim-v1/">API reference</a>), so the three pods run where that device is.</p>
+<p><strong>Is sharing a claim like sharing a CPU?</strong> Roughly, yes. Pods that share a claim get access to the same GPU, a bit like programs sharing a CPU. But the claim only gives access. How the pods actually share the GPU is a setting of the driver. With NVIDIA's <mark class="kw">time-slicing</mark>, the pods' workloads interleave on the GPU, and NVIDIA's docs say there is no memory or fault isolation between them (<a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html">NVIDIA's time-slicing docs</a>). In NVIDIA's DRA driver, time-slicing is still in alpha (<a href="https://docs.aws.amazon.com/eks/latest/userguide/device-management-nvidia-dra-device-plugin.html">AWS's EKS guide</a>). With MIG, each pod gets its own isolated slice with its own memory instead. These are separate pods, not threads of one program.</p>
+<p><strong>Step 9. Putting it together.</strong> The driver publishes the devices (ResourceSlices) and the categories (DeviceClasses). You write a template that names a class and, if you want, adds a CEL rule. The pod points at the template, Kubernetes turns it into a claim, and the scheduler matches the claim against the ResourceSlices. <mark class="kw">Dynamic Resource Allocation</mark> (stable since Kubernetes 1.34) lets a pod describe the device it needs, and the driver picks a match at scheduling time.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d06-4.svg" data-title="Dynamic Resource Allocation" aria-label="Open diagram full screen: Dynamic Resource Allocation"><img src="diagrams/sections/d06-4.svg" alt="Diagram: Dynamic Resource Allocation" width="1180" height="825" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>How the chosen GPU gets into the container (CDI):</strong> <mark class="kw">DRA</mark> does two jobs: the scheduler chooses the GPU, and then that exact GPU has to reach the container. The second job uses CDI (Container Device Interface), an open standard for container runtimes, not a Kubernetes feature. A CDI entry is a named device, and it lists what the runtime must change when it creates the container: device files, mounts, hooks and environment variables (<a href="https://github.com/cncf-tags/container-device-interface/blob/main/TUTORIAL.md">CDI tutorial</a>). The driver's <mark class="kw-tool">kubelet</mark> plugin prepares the allocated GPU and answers the kubelet with its CDI names (<a href="https://github.com/kubernetes/kubelet/blob/master/pkg/apis/dra/v1/api.proto">DRA kubelet API</a>), and the container runtime (containerd or CRI-O) applies the matching entries from the CDI files on the node, so the container starts with that GPU's device files and driver libraries in place. This is a requirement for DRA: NVIDIA lists a container runtime that supports CDI, and is set to use it for DRA-allocated devices, as a prerequisite of its DRA driver (<a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/dra-intro-install.html">NVIDIA docs</a>).</li>
+</ul>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-cdi-flow.svg" data-title="How the chosen GPU gets into the container (CDI)" aria-label="Open diagram full screen: How the chosen GPU gets into the container (CDI)"><img src="diagrams/extra/dra-cdi-flow.svg" alt="Diagram: How the chosen GPU gets into the container (CDI)" width="1180" height="380" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<ul>
+<li><strong>How do you install DRA?</strong> You don't install DRA itself. The API (<code>ResourceClaim</code>, <code>ResourceClaimTemplate</code>, <code>DeviceClass</code>) is built into Kubernetes 1.34 and later. What you install is a <strong>DRA driver</strong> for your hardware: it advertises the devices on each node and allocates the one a claim asks for. For NVIDIA GPUs that's the NVIDIA DRA driver, installed with Helm:</li>
+</ul>
+<pre class="snippet"><code class="language-bash"><span class="ln">helm repo add nvidia https://helm.ngc.nvidia.com/nvidia</span><span class="ln">helm repo update</span><span class="ln">helm install nvidia-dra-driver-gpu nvidia/nvidia-dra-driver-gpu \</span><span class="ln">  --create-namespace --namespace nvidia-dra-driver-gpu \</span><span class="ln">  --set resources.computeDomains.enabled=false \</span><span class="ln">  --set gpuResourcesEnabledOverride=true    <span class="tc"># turn on GPU allocation</span></span><span class="ln"> </span><span class="ln"><span class="tc"># check that the driver pods are running</span></span><span class="ln">kubectl get pods -n nvidia-dra-driver-gpu</span><span class="ln"> </span><span class="ln"><span class="tc"># the driver's chart creates the DeviceClass gpu.nvidia.com (Step 3)</span></span><span class="ln">kubectl get deviceclass gpu.nvidia.com</span></code></pre>
+<ul>
+<li>
+<p><strong>Before you rely on it:</strong> check these points.</p>
+<ul>
+<li><strong>Kubernetes version:</strong> NVIDIA asks for 1.34.2 or later.</li>
+<li><strong>Container runtime:</strong> it must support CDI and be set to use it for DRA-allocated devices (see the CDI point).</li>
+<li><strong>Chart name:</strong> from v0.4.0 the driver moved to <code>kubernetes-sigs</code> and the chart is called <code>dra-driver-nvidia-gpu</code>; use the name that matches your version.</li>
+<li><strong>Don't run two allocators:</strong> if the NVIDIA <mark class="kw-tool">GPU Operator</mark> is installed, use v25.10.0 or later with its <mark class="kw">device plugin</mark> turned off, and label the GPU nodes (for example <code>nvidia.com/dra-kubelet-plugin=true</code>) so the driver runs only there.</li>
+<li><strong>Old-style requests aren't DRA:</strong> a pod that asks for <code>nvidia.com/gpu: 1</code> under <code>resources.limits</code> still goes through the device plugin path, even with a DRA driver installed.</li>
+<li><strong>Kueue quotas:</strong> if you use <mark class="kw-tool">Kueue</mark>, a <mark class="kw">quota</mark> on <code>nvidia.com/gpu</code> does not count devices that pods claim through DRA unless you map them. See <a href="deep-dives/d03-multischeduler.html#d02-4">counting DRA devices in Kueue quotas</a>.</li>
+<li><strong>On EKS:</strong> Bottlerocket nodes work with the NVIDIA DRA driver once you turn off the NVIDIA device plugin built into the Bottlerocket NVIDIA images (this needs Bottlerocket 1.63.0 or later, per <a href="https://docs.aws.amazon.com/eks/latest/userguide/device-management-nvidia-mig.html">AWS</a>). <mark class="kw-tool">Karpenter</mark> 1.15 or later needs <code>settings.enableDRA: true</code> (alpha; <a href="https://karpenter.sh/docs/tasks/dra/">Karpenter docs</a>). EKS Auto Mode includes the NVIDIA and <mark class="kw">EFA</mark> DRA drivers on Kubernetes 1.36 and later, as <a href="https://aws.amazon.com/about-aws/whats-new/2026/11/amazon-eks-auto-mode-karpenter-dra/">AWS announced in November 2026</a>; you create the DeviceClass objects yourself. Some AWS pages written earlier, including the 1.37 release notes, still say Auto Mode doesn't support the NVIDIA DRA driver, so check the current AWS docs.</li>
+</ul>
+</li>
+<li>
+<p><strong>How DRA differs from the device plugin:</strong> the table compares the two. In short, CDI does not change how DRA finds a GPU. It changes how the found GPU reaches the container: through a standard file the runtime reads, instead of a setting that NVIDIA's runtime has to interpret.</p>
+</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Device plugin</th>
+<th>DRA</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What the scheduler knows</strong></td>
+<td>A count of free GPUs per node</td>
+<td>Each GPU's own facts (ResourceSlice) and which one a claim got</td>
+</tr>
+<tr>
+<td><strong>Who picks the exact GPU</strong></td>
+<td>The plugin, when the kubelet asks at container start. The scheduler never knows which one.</td>
+<td>The scheduler, and it records the pick in the claim</td>
+</tr>
+<tr>
+<td><strong>How the container gets the GPU</strong></td>
+<td>The plugin's reply lists device files and a setting that names the GPU. NVIDIA's container runtime reads that setting. This is the plugin's default in its README for version 0.17.1. The plugin can use CDI instead, and the GPU Operator has done so by default since 25.10.</td>
+<td>Always CDI: the driver returns CDI names and the runtime applies them</td>
+</tr>
+<tr>
+<td><strong>What the runtime must support</strong></td>
+<td>Nothing special by default. CDI is optional.</td>
+<td>CDI, required</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>When GPUs on a node differ:</strong> a node label describes the node as one thing, so a node with one 80 GB and one 24 GB GPU can't be described honestly. DRA checks every GPU separately, so asking for two big GPUs only matches if <em>both</em> are big:</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: two-big-gpus</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpus</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln">          <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln kl">          <span class="tk">count</span>: 2                          <span class="tc"># two devices...</span></span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln">          - <span class="tk">cel</span>:                            <span class="tc"># ...and each one must pass this check</span></span><span class="ln kl">              <span class="tk">expression</span>: device.capacity[&quot;gpu.nvidia.com&quot;].memory.compareTo(quantity(&quot;40Gi&quot;)) &gt;= 0</span></code></pre>
+<ul>
+<li>
+<p><strong>The network card has its own driver, slices and class:</strong> The GPU and the EFA card come from two different drivers, so each has its own objects. The NVIDIA driver publishes the ResourceSlices for the GPUs, and the dranet driver publishes the ResourceSlices for the EFA cards. You never apply a ResourceSlice yourself, because the drivers publish them on each node. The slices expose attributes such as <code>pciBusID</code>, <code>rdmaDevice</code> and <code>resource.kubernetes.io/pcieRoot</code>. On EKS, the AWS-supported <code>aws-dranet</code> Helm chart installs the dranet driver, a DaemonSet that publishes only EFA devices, and the DeviceClass for them. The dranet docs list EKS 1.34 or newer with EFA-enabled worker nodes as the prerequisite (<a href="https://dranet.sigs.k8s.io/docs/user/aws-eks-efa/">dranet docs on EKS</a>).</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-gpu-efa-objects.svg" data-title="Two drivers, two sets of objects, one claim" aria-label="Open diagram full screen: Two drivers, two sets of objects, one claim"><img src="diagrams/extra/dra-gpu-efa-objects.svg" alt="Diagram: Two drivers, two sets of objects, one claim" width="1180" height="640" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>The EFA class is <code>efa.networking.k8s.aws</code>. Its rule keeps a device only if it comes from the dranet driver (<code>dra.net</code>) and its PCI device name is "Elastic Fabric Adapter (EFA)". A claim names this class to ask for an EFA card, the same way it names <code>gpu.nvidia.com</code> to ask for a GPU. This is the class as the dranet docs show it:</p>
+</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: DeviceClass</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: efa.networking.k8s.aws</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">selectors</span>:</span><span class="ln">  - <span class="tk">cel</span>:</span><span class="ln">      <span class="tk">expression</span>: |</span><span class="ln">        device.driver == &quot;dra.net&quot; &amp;&amp;</span><span class="ln">        device.attributes[&quot;dra.net&quot;].pciDevice == 'Elastic Fabric Adapter (EFA)'</span></code></pre>
+<ul>
+<li>
+<p><strong>When several devices must fit together:</strong> a GPU and the network card it sends data through should sit on the same PCIe root, so traffic doesn't cross the CPU. A PCIe root (formally the PCIe Root Complex) is the part of the machine that connects the CPU and memory to PCIe devices such as GPUs and network cards, and devices under the same root share one PCIe switch hierarchy (<a href="https://kubernetes.io/docs/reference/node/dra-standard-device-attributes/">Kubernetes docs</a>, <a href="https://en.wikipedia.org/wiki/Root_complex">root complex</a>).</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-pcie-root-explained.svg" data-title="What a PCIe root is" aria-label="Open diagram full screen: What a PCIe root is"><img src="diagrams/extra/dra-pcie-root-explained.svg" alt="Diagram: What a PCIe root is" width="1180" height="640" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>Two drivers publish the devices in this example. The NVIDIA GPU DRA driver publishes the GPUs. The dranet driver publishes the network card, which on EKS is an EFA device (its slices and class are in the point "The network card has its own driver, slices and class"). Both publish the standard attribute <code>resource.kubernetes.io/pcieRoot</code> for their devices (<a href="https://dranet.sigs.k8s.io/docs/user/aws-eks-efa/">dranet docs on EKS</a>), and <code>matchAttribute</code> requires the two devices to share it. The same constraint with <code>requests: ["gpus"]</code> and <code>count: 2</code> keeps two GPUs on the same PCIe root.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-pcie-root.svg" data-title="When several devices must fit together" aria-label="Open diagram full screen: When several devices must fit together"><img src="diagrams/extra/dra-pcie-root.svg" alt="Diagram: When several devices must fit together" width="1180" height="610" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>This claim asks for a GPU plus an EFA device that share a PCIe root:</p>
+</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-plus-efa</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln">          <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln">      - <span class="tk">name</span>: efa</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln">          <span class="tk">deviceClassName</span>: efa.networking.k8s.aws   <span class="tc"># from the dranet driver</span></span><span class="ln">      <span class="tk">constraints</span>:</span><span class="ln kl">      - <span class="tk">requests</span>: [&quot;gpu&quot;, &quot;efa&quot;]                   <span class="tc"># these two devices...</span></span><span class="ln kl">        <span class="tk">matchAttribute</span>: resource.kubernetes.io/pcieRoot   <span class="tc"># ...must share a PCIe root</span></span></code></pre>
+<ul>
+<li>
+<p><strong>RDMA, GDR and EFA in plain words:</strong> Normally, data sent from one server to another passes through the operating system's network stack, and the CPU handles it. On AWS, <mark class="kw-tool">NCCL</mark> (the library that moves data between GPUs) normally uses that stack and the <mark class="kw">ENA</mark> network driver (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS docs</a>). <mark class="kw">RDMA</mark> (Remote Direct Memory Access) skips this: the network card reads and writes the memory of the other server directly, without the other server's operating system or CPU in the middle (<a href="https://networking-docs.nvidia.com/doca/archive/3-5-0/rdma-aware-networks-programming-guide">NVIDIA guide</a>).</p>
+<p>GDR (GPU Direct RDMA) takes the same idea to the GPU. The network card reads and writes GPU memory directly, so the data does not pass through CPU memory (<a href="https://docs.nvidia.com/ai-enterprise/release-9/latest/infra-software/vgpu/features/gpudirect.html">NVIDIA docs</a>). NVIDIA says the main limit is that the GPU and the card must share the same upstream PCIe root (<a href="https://docs.nvidia.com/cuda/gpudirect-rdma/">NVIDIA overview</a>). That is why the PCIe root matters for network cards.</p>
+<p>EFA (Elastic Fabric Adapter) is AWS's network card for this. Applications talk to it through libfabric, which skips the operating system's network stack, and NCCL reaches libfabric through the aws-ofi-nccl plugin (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS docs</a>, <a href="https://github.com/aws/aws-ofi-nccl">aws-ofi-nccl</a>). The picture shows the traditional path, the EFA path, the software steps inside the pod, and what Kubernetes adds.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-rdma-gdr-efa.svg" data-title="How RDMA, GDR and EFA fit together" aria-label="Open diagram full screen: How RDMA, GDR and EFA fit together"><img src="diagrams/extra/dra-rdma-gdr-efa.svg" alt="Diagram: How RDMA, GDR and EFA fit together" width="1180" height="690" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>On Kubernetes, the pod must be given an EFA card. EKS offers two ways: the EFA device plugin, which hands out a count of cards, and the EFA DRA driver. Each card goes to one pod only. EFA also needs 2 MiB hugepages, so the pod requests them next to the card (<a href="https://docs.aws.amazon.com/eks/latest/userguide/node-efa.html">EKS docs</a>). The Kubernetes Networking deep dive shows a full pod that does this. GDR then needs the GPU and the card under one PCIe root, which is what the claim in the point "When several devices must fit together" asks for.</p>
+</li>
+<li>
+<p><strong>What the same root is worth:</strong> Someone ran the same network speed test twice on AWS machines. The first time, the GPU and the network card sat on the same PCIe root. The second time, they sat on different roots.</p>
+<p>On the same root, data went straight between the card and the GPU, at about 11.35 GB/s. On different roots, the data had to detour through the CPU, and the speed dropped to about 6.04 GB/s, roughly half.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-same-root-test.svg" data-title="The same test on the same root and on different roots" aria-label="Open diagram full screen: The same test on the same root and on different roots"><img src="diagrams/extra/dra-same-root-test.svg" alt="Diagram: The same test on the same root and on different roots" width="1180" height="610" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>The test comes from the dranet project's EKS example. It used p4d.24xlarge machines, which have 8 GPUs and 4 EFA cards <mark class="kw-act">spread</mark> over 4 PCIe roots. Two machines took part, each with one GPU.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/dra-p4d-test-machines.svg" data-title="The two machines in the test" aria-label="Open diagram full screen: The two machines in the test"><img src="diagrams/extra/dra-p4d-test-machines.svg" alt="Diagram: The two machines in the test" width="1180" height="660" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>The test was the NCCL <mark class="kw">all-reduce</mark> test, which measures how fast GPUs exchange data. In both runs the machines had the same GPU and the same number of EFA cards.</p>
+<p>The detour also switches off GDR (GPU Direct RDMA), the direct path between the network card and the GPU's memory. This is one test on one machine type, so don't read it as a general rule (<a href="https://dranet.sigs.k8s.io/docs/user/aws-eks-efa/">dranet docs on EKS</a>). The table has the exact roots and speeds:</p>
+</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Run</th>
+<th>GPU root</th>
+<th>EFA root</th>
+<th>Direct path (GDR)</th>
+<th>Speed the test reported</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Same root</td>
+<td>pci0000:10</td>
+<td>pci0000:10</td>
+<td>Yes</td>
+<td>about 11.35 GB/s</td>
+</tr>
+<tr>
+<td>Different roots</td>
+<td>pci0000:10</td>
+<td>pci0000:a0</td>
+<td>No</td>
+<td>about 6.04 GB/s</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>When pods share a GPU:</strong> create one <code>ResourceClaim</code> by name (not a template) and point several pods at it, so they all get the same GPU. How they share it is a driver setting; here NVIDIA's <mark class="kw">time-slicing</mark> (it may need to be turned on in the driver). Time-slicing means the pods take turns on the GPU. There is no memory or compute isolation between them (<a href="https://docs.aws.amazon.com/eks/latest/userguide/device-management-nvidia.html">AWS docs</a>); <mark class="kw">MIG</mark> is what isolates. A claim made from a <em>template</em> is a separate claim for every pod, so template replicas share a GPU only when the driver's <strong>consumable shares</strong> are on. That is an alpha feature in NVIDIA's driver, and the Kubernetes side is on by default from 1.36 (<a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/dra-intro-install.html">NVIDIA docs</a>). Without it, each replica gets a whole GPU. Here is one claim and one of the pods that share it:</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaim                <span class="tc"># one claim, not a template</span></span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: shared-gpu</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">devices</span>:</span><span class="ln">    <span class="tk">requests</span>:</span><span class="ln">    - <span class="tk">name</span>: gpu</span><span class="ln">      <span class="tk">exactly</span>:</span><span class="ln">        <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln">    <span class="tk">config</span>:</span><span class="ln">    - <span class="tk">requests</span>: [&quot;gpu&quot;]</span><span class="ln">      <span class="tk">opaque</span>:                      <span class="tc"># passed to the driver as-is</span></span><span class="ln">        <span class="tk">driver</span>: gpu.nvidia.com</span><span class="ln">        <span class="tk">parameters</span>:</span><span class="ln">          <span class="tk">apiVersion</span>: resource.nvidia.com/v1beta1</span><span class="ln">          <span class="tk">kind</span>: GpuConfig</span><span class="ln">          <span class="tk">sharing</span>:</span><span class="ln kl">            <span class="tk">strategy</span>: TimeSlicing</span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: notebook-a                 <span class="tc"># notebook-b is the same, with its own name</span></span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">resourceClaims</span>:</span><span class="ln">  - <span class="tk">name</span>: gpu</span><span class="ln kl">    <span class="tk">resourceClaimName</span>: shared-gpu  <span class="tc"># by name, so every pod gets the same GPU</span></span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: jupyter</span><span class="ln">    <span class="tk">image</span>: jupyter/base-notebook:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">claims</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span></code></pre>
+<ul>
+<li>
+<p><strong>When you want a fallback:</strong> Say a job runs best on one Hopper GPU (such as an H100) but also works on two Ampere GPUs (such as A100s). A plain request can name only one of these. If it asks for Hopper and none is free, the pod waits in <code>Pending</code>, even while two Ampere GPUs sit idle. The API had no way to say which devices are acceptable and in what order of preference (<a href="https://www.kubernetes.dev/resources/keps/4816/">KEP-4816</a>).</p>
+<p>The fix is to give a ranked list of acceptable options instead of one request. The list is called <code>firstAvailable</code>, and Kubernetes calls the feature the prioritized list (<a href="https://kubernetes.io/blog/2026/05/07/kubernetes-v1-36-dra-136-updates/">Kubernetes v1.36 post</a>). The scheduler tries the first option. If it can't be satisfied, it tries the next, and it uses the first option it can satisfy. It works like ordering at a restaurant: "the fish, or else the chicken" (our comparison).</p>
+<p>The catch is that the pod may get one GPU or two, so the application has to cope with either, for example by reading how many GPUs it was given at startup. Here is one Hopper GPU, or else two Ampere GPUs:</p>
+</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: h100-or-two-a100</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: gpu</span><span class="ln kl">        <span class="tk">firstAvailable</span>:                 <span class="tc"># try these in order</span></span><span class="ln">        - <span class="tk">name</span>: one-hopper</span><span class="ln">          <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln">          - <span class="tk">cel</span>:</span><span class="ln">              <span class="tk">expression</span>: device.attributes[&quot;gpu.nvidia.com&quot;].architecture == &quot;Hopper&quot;</span><span class="ln">        - <span class="tk">name</span>: two-ampere              <span class="tc"># only if no Hopper GPU is free</span></span><span class="ln">          <span class="tk">deviceClassName</span>: gpu.nvidia.com</span><span class="ln">          <span class="tk">count</span>: 2</span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln">          - <span class="tk">cel</span>:</span><span class="ln">              <span class="tk">expression</span>: device.attributes[&quot;gpu.nvidia.com&quot;].architecture == &quot;Ampere&quot;</span></code></pre>
+<h3 id="d06-5">Different GPUs in one server, and MIG</h3>
+<p><strong>Scenario.</strong> A research lab runs on-prem servers that mix GPU models, and wants to split one 80 GB H100 so several notebooks can share it. Node labels, the <mark class="kw">device plugin</mark>'s count and <mark class="kw">DRA</mark> each see these servers differently, and only some of them can tell the GPUs apart.</p>
+<p><strong>First, what MIG is.</strong> <mark class="kw">MIG</mark> (Multi-Instance GPU) is a feature built into NVIDIA GPUs from the Ampere generation on, such as the A100 and H100 (<a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-operator-mig.html">NVIDIA GPU Operator docs</a>). It cuts one physical GPU into isolated slices, up to seven on an A100 or H100, each with its own memory and its own share of the compute units. Kubernetes can then hand each slice to a different pod.</p>
+<p>A slice is named by its size, for example <code>3g.40gb</code>: the number before the <code>g</code> is how many of the GPU's seven compute slices it gets, and the number before <code>gb</code> is its memory in GB.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/mig-slice-names.svg" data-title="How to read a MIG slice name" aria-label="Open diagram full screen: How to read a MIG slice name"><img src="diagrams/extra/mig-slice-names.svg" alt="Diagram: How to read a MIG slice name" width="1180" height="676" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>Now the same lab server, seen through each advertising method:</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d06-5.svg" data-title="Different GPUs in one server, and MIG" aria-label="Open diagram full screen: Different GPUs in one server, and MIG"><img src="diagrams/sections/d06-5.svg" alt="Diagram: Different GPUs in one server, and MIG" width="1180" height="636" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> Two servers, and what each advertising method reports for them.</p>
+<ul>
+<li><strong>The mixed server:</strong> one A100 (80 GB) and one T4 (16 GB) in the same machine. Cloud GPU instances always have identical GPUs, but on-prem and lab servers can mix models.</li>
+<li><strong>Labels on the mixed server:</strong> a node label holds one value, so <code>nvidia.com/gpu.product</code> and <code>nvidia.com/gpu.memory</code> can't describe both GPUs honestly.</li>
+<li><strong>Count on the mixed server:</strong> <code>nvidia.com/gpu: 2</code>. A pod asking for one GPU can get either the A100 or the T4.</li>
+<li><strong>DRA on the mixed server:</strong> each GPU is its own entry, so a claim for "at least 40Gi" can only get the A100.</li>
+<li><strong>The MIG server:</strong> one 80 GB H100 cut into four slices, named as in the slice-name picture: one <code>3g.40gb</code>, one <code>2g.20gb</code> and two <code>1g.10gb</code>. No slice is a whole GPU, and each one is advertised on its own.</li>
+<li><strong>MIG is not another way to advertise GPUs.</strong> It changes what the GPU is, and the mechanisms you already know then report slices instead of whole GPUs:<ul>
+<li><strong>Count (device plugin):</strong> each slice is counted and handed to one container, like a GPU. The <code>single</code> strategy calls every slice <code>nvidia.com/gpu</code> and needs them all the same size; the <code>mixed</code> strategy gives each size its own count, such as <code>nvidia.com/mig-1g.10gb: 2</code>. Either way the layout is set in advance.</li>
+<li><strong>Labels (GPU Feature Discovery):</strong> with <code>mixed</code>, the node gets labels per slice size, so pods can still choose a node by what it holds. With <code>single</code>, the product label gains the slice profile instead.</li>
+<li><strong>DRA:</strong> each slice is its own device under the <code>mig.nvidia.com</code> class, with a <code>profile</code> attribute and its own memory, so a claim can ask for a profile or a minimum size. The class's device-type check, explained in Step 5 of the <mark class="kw">Dynamic Resource Allocation</mark> section, is what keeps these slices out of whole-GPU claims.</li>
+<li><strong>Reserving works the same:</strong> labels choose the node, and the count or the claim reserves one slice on it. The difference is that the unit is a slice.</li>
+</ul>
+</li>
+</ul>
+<p><strong>Going deeper.</strong></p>
+<ul>
+<li><strong>Do you need to install anything? Yes, on the Kubernetes side.</strong> The card has <mark class="kw">MIG</mark> built in, but Kubernetes sees no slices until something creates them and something else advertises them. These are separate jobs with separate pieces:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Who does it</th>
+<th>Needed?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cut the GPU into slices</strong> (switch MIG on, create the layout)</td>
+<td><strong>MIG Manager</strong>, part of the GPU Operator. NVIDIA's <code>mig-parted</code> tool does the same by hand on a host.</td>
+<td><strong>Always.</strong> The device plugin and DRA only advertise slices that already exist (the alpha DynamicMIG feature is the exception).</td>
+</tr>
+<tr>
+<td><strong>Advertise the slices as a count</strong> (<code>nvidia.com/mig-1g.10gb: 2</code>)</td>
+<td><strong>Device plugin</strong>, with a MIG strategy</td>
+<td>The classic path.</td>
+</tr>
+<tr>
+<td><strong>Advertise each slice as a device</strong> (class <code>mig.nvidia.com</code>)</td>
+<td><strong>DRA driver</strong>, with the device plugin turned off</td>
+<td>The DRA path, instead of the device plugin.</td>
+</tr>
+<tr>
+<td><strong>Label the slices</strong> (<code>nvidia.com/mig-1g.10gb.count</code>, <code>.memory</code>)</td>
+<td><strong>GPU Feature Discovery</strong></td>
+<td>Optional. Only if pods must choose a node by slice size.</td>
+</tr>
+<tr>
+<td><strong>Mark the node as having an NVIDIA card</strong></td>
+<td><strong>Node Feature Discovery</strong></td>
+<td>A helper only. GPU Feature Discovery builds on it.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Installing it (device plugin path).</strong> Nothing is installed on the card itself. You need a MIG-capable GPU (on AWS, MIG is available on the P-family instance types with A100 and H100 GPUs, per <a href="https://docs.aws.amazon.com/eks/latest/userguide/device-management-nvidia-mig.html">AWS's MIG on EKS guide</a>) and the NVIDIA <mark class="kw-tool">GPU Operator</mark>, which installs the driver, <mark class="kw">device plugin</mark>, NFD and GFD. Install it with a MIG strategy, which also deploys the MIG manager, then label a node with the layout you want:</p>
+<pre class="snippet"><code class="language-bash"><span class="ln">helm repo add nvidia https://helm.ngc.nvidia.com/nvidia</span><span class="ln">helm repo update</span><span class="ln">helm install --wait --generate-name \</span><span class="ln">  -n gpu-operator --create-namespace \</span><span class="ln">  nvidia/gpu-operator \</span><span class="ln">  --set mig.strategy=mixed</span><span class="ln"> </span><span class="ln"><span class="tc"># "balanced" on an 80 GB H100: one 3g.40gb, one 2g.20gb, two 1g.10gb</span></span><span class="ln">kubectl label node gpu-node-1 nvidia.com/mig.config=all-balanced --overwrite</span></code></pre>
+<p>The strategy only decides how slices are advertised; it does not switch MIG on. The MIG manager does that when it sees the layout label: it stops the operator's GPU pods on that node, turns MIG mode on, cuts the slices and restarts them. Nothing else may be using the GPUs while it runs, so move pods that use them off first, and some cloud nodes need a reboot (see NVIDIA's GPU Operator MIG page). To change the layout later, label the node again, for example <code>nvidia.com/mig.config=all-1g.10gb</code>. Pin a chart version in production.</p>
+<p><strong>With DRA instead:</strong> install the Operator with its device plugin turned off and the <mark class="kw">DRA</mark> driver on, as in the <mark class="kw">Dynamic Resource Allocation</mark> section, and set the layout with the same node label. Then restart the DRA driver pod so it discovers the slices the MIG manager created.</p>
+<p><strong>Check (MIG):</strong> <code>kubectl get node gpu-node-1 --show-labels | tr ',' '\n' | grep mig</code>, and wait for <code>nvidia.com/mig.config.state=success</code>.</p>
+</blockquote>
+<ul>
+<li>Newer versions of NVIDIA's DRA driver can also create MIG slices on demand for a claim and remove them when the claim is released (an alpha feature called DynamicMIG), instead of relying on a fixed layout.</li>
+<li>Asking for a MIG slice, with the device plugin and with DRA:</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># Device plugin, &quot;mixed&quot; MIG strategy: ask for a slice size by resource name</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: notebook-small</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: jupyter</span><span class="ln">    <span class="tk">image</span>: jupyter/base-notebook:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">limits</span>:</span><span class="ln kl">        <span class="tk">nvidia.com/mig-1g.10gb</span>: 1</span><span class="ln">---</span><span class="ln"><span class="tc"># DRA: ask for a MIG slice by profile</span></span><span class="ln"><span class="tk">apiVersion</span>: resource.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ResourceClaimTemplate</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: small-mig-slice</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">spec</span>:</span><span class="ln">    <span class="tk">devices</span>:</span><span class="ln">      <span class="tk">requests</span>:</span><span class="ln">      - <span class="tk">name</span>: mig</span><span class="ln">        <span class="tk">exactly</span>:</span><span class="ln kl">          <span class="tk">deviceClassName</span>: mig.nvidia.com</span><span class="ln">          <span class="tk">selectors</span>:</span><span class="ln">          - <span class="tk">cel</span>:</span><span class="ln kl">              <span class="tk">expression</span>: device.attributes[&quot;gpu.nvidia.com&quot;].profile == &quot;1g.10gb&quot;</span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: notebook-small-dra</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">resourceClaims</span>:</span><span class="ln">  - <span class="tk">name</span>: mig</span><span class="ln">    <span class="tk">resourceClaimTemplateName</span>: small-mig-slice</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: jupyter</span><span class="ln">    <span class="tk">image</span>: jupyter/base-notebook:latest</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">claims</span>:</span><span class="ln">      - <span class="tk">name</span>: mig</span></code></pre></div>
+    </div>
+    <aside class="companion" aria-label="Reading progress and key terms"></aside>
+  </div>
+  <nav class="pager" aria-label="More deep dives"><a class="prev" href="deep-dives/d01-scheduler.html">← Kubernetes Scheduler</a><a class="next" href="deep-dives/d03-multischeduler.html">Kubernetes Multi-Scheduler →</a></nav>
+</article>
+    <footer>
+      <p>Facts about Kubernetes, Kueue and AWS reflect public documentation at the time of writing.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt">
+  <div class="vbar">
+    <span class="vt" id="vt"></span>
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zfit">Fit</button>
+    <button type="button" id="z100">100%</button>
+    <a id="vraw" href="#" target="_blank" rel="noopener">Open SVG</a>
+    <button type="button" id="vclose">Close (Esc)</button>
+  </div>
+  <div class="stage" id="stage"><img id="vimg" alt=""></div>
+  <div class="vhelp">Scroll or pinch to zoom · drag to pan · double-click to zoom in</div>
+</div>
+
+<script>
+// Accordions: expand / collapse all, and open the right item when a link points inside one.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".acc-tools button");
+  if (!b) return;
+  var open = b.getAttribute("data-acc") === "open";
+  b.closest(".acc-region").querySelectorAll("details.acc").forEach(function (d) { d.open = open; });
+});
+function openToHash() {
+  if (!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!el) return;
+  var d = el.closest("details.acc"), changed = false;
+  while (d) { if (!d.open) { d.open = true; changed = true; } d = d.parentElement && d.parentElement.closest("details.acc"); }
+  if (changed) setTimeout(function () { el.scrollIntoView({block: "start"}); }, 0);
+}
+window.addEventListener("hashchange", openToHash);
+window.addEventListener("load", openToHash);
+
+(function () {
+  var viewer = document.getElementById('viewer'), stage = document.getElementById('stage'),
+      img = document.getElementById('vimg'), vt = document.getElementById('vt'), raw = document.getElementById('vraw');
+  var s = 1, x = 0, y = 0, lastFocus = null, pts = new Map(), pinch = null;
+
+  function apply() {
+    var n = natural();
+    img.style.width = (n.w * s) + 'px'; img.style.height = (n.h * s) + 'px';
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+  }
+  var nat = null;
+  function natural() { return nat || { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 }; }
+  function fit() {
+    var n = natural(), r = stage.getBoundingClientRect();
+    s = Math.min(r.width / n.w, r.height / n.h) * 0.98;
+    x = (r.width - n.w * s) / 2; y = (r.height - n.h * s) / 2; apply();
+  }
+  function zoomAt(f, cx, cy) {
+    var ns = Math.min(12, Math.max(0.05, s * f));
+    x = cx - (cx - x) * (ns / s); y = cy - (cy - y) * (ns / s); s = ns; apply();
+  }
+  function center(f) { var r = stage.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); }
+
+  function open(src, title, btn) {
+    lastFocus = btn; vt.textContent = title; raw.href = src;
+    viewer.classList.add('on'); document.body.style.overflow = 'hidden';
+    nat = null; img.style.width = ''; img.style.height = '';
+    img.onload = function () {
+      nat = { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 };
+      fit();
+      if (s < 1) { var r = stage.getBoundingClientRect(); s = 1; x = 16; y = Math.max(16, (r.height - nat.h) / 2); apply(); }
+    };
+    img.src = src; if (img.complete && img.naturalWidth) img.onload();
+    document.getElementById('vclose').focus();
+  }
+  function close() {
+    viewer.classList.remove('on'); document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+
+  document.querySelectorAll('.diagram .open').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.dataset.src, b.dataset.title, b); });
+  });
+  document.getElementById('vclose').addEventListener('click', close);
+  document.getElementById('zin').addEventListener('click', function () { center(1.4); });
+  document.getElementById('zout').addEventListener('click', function () { center(1 / 1.4); });
+  document.getElementById('zfit').addEventListener('click', fit);
+  document.getElementById('z100').addEventListener('click', function () {
+    var r = stage.getBoundingClientRect(); zoomAt(1 / s, r.width / 2, r.height / 2);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('on')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') center(1.25);
+    else if (e.key === '-') center(0.8);
+    else if (e.key === '0') fit();
+  });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault(); var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect(); zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+  });
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('drag');
+    if (pts.size === 2) { var a = Array.from(pts.values()); pinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts.has(e.pointerId)) return;
+    var p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), r = stage.getBoundingClientRect();
+      zoomAt(d / pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); pinch = d;
+    } else if (pts.size === 1) { x += dx; y += dy; apply(); }
+  });
+  function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  window.addEventListener('resize', function () { if (viewer.classList.contains('on')) fit(); });
+
+
+  // Inline diagrams: real size (readable 12px text) unless the diagram is narrower than the column.
+  function sizeInline(im) {
+    var w = im.naturalWidth, box = im.parentElement.clientWidth - 28;
+    if (!w) return;
+    im.style.width = (w > box ? w : Math.min(w * 1.25, box)) + 'px';
+    var note = im.parentElement.parentElement.querySelector('.scrollnote');
+    if (w > box && !note) {
+      note = document.createElement('span'); note.className = 'scrollnote';
+      note.textContent = 'Wide diagram: scroll sideways, or open full screen to zoom.';
+      im.parentElement.parentElement.appendChild(note);
+    }
+  }
+  document.querySelectorAll('.diagram img').forEach(function (im) {
+    if (im.complete) sizeInline(im); else im.addEventListener('load', function () { sizeInline(im); });
+  });
+  // Pictures change the page height as they load; land on the linked section again once they're in.
+  window.addEventListener('load', function () {
+    if (!location.hash) return;
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+
+  // Keep the current page visible in the index rail.
+  var cur = document.querySelector('.rail a.current');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block: 'center'});
+})();
+</script>
+<script>
+// Reading companion: builds itself from the page. Sections light up as you reach them, and every key term
+// you read past flies from the text into the "Picked up" list.
+(function () {
+  var aside = document.querySelector('.companion'), prose = document.querySelector('.read-main .prose');
+  if (!aside || !prose) return;
+  var wide = window.matchMedia('(min-width: 1360px)'), still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var heads = [].slice.call(prose.querySelectorAll('h3[id], h4[id]'));
+  var marks = [].slice.call(prose.querySelectorAll('mark.kw, mark.kw-act, mark.kw-tool'));
+  if (heads.length < 3 && marks.length < 6) { aside.remove(); return; }
+  var page = location.href.split('#')[0];
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function go(target, e) {
+    if (e) e.preventDefault();
+    var d = target.closest('details.acc');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details.acc'); }
+    target.scrollIntoView({ block: target.matches('mark') ? 'center' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (target.id) history.replaceState(null, '', page + '#' + target.id);
+    return target;
+  }
+
+  // sections: every h3 with the h4s under it
+  var secs = [];
+  heads.forEach(function (h) {
+    if (h.tagName === 'H3' || !secs.length) secs.push({ h: h, subs: [] });
+    else secs[secs.length - 1].subs.push(h);
+  });
+
+  // key terms: one per word family, in reading order (same grouping as the build's highlighter)
+  function norm(w) { w = w.toLowerCase().trim(); return w.length > 4 ? w.replace(/(?:ations?|ions?|ings?|e[sd]|s|e)$/, '') : w; }
+  var terms = [], byKey = {};
+  marks.forEach(function (m) {
+    var k = norm(m.textContent);
+    if (!byKey[k]) {
+      byKey[k] = { text: m.textContent.trim(), marks: [], got: false,
+                   kind: m.classList.contains('kw-act') ? 'act' : m.classList.contains('kw-tool') ? 'tool' : 'idea' };
+      terms.push(byKey[k]);
+    }
+    byKey[k].marks.push(m);
+  });
+
+  // panel
+  var box = el('div', 'cmp');
+  var head = el('div', 'cmp-card cmp-reveal'); head.style.setProperty('--k', 0);
+  head.appendChild(el('p', 'cmp-label', 'Your progress'));
+  var meter = el('div', 'cmp-meter'), fill = el('span'); meter.appendChild(fill); head.appendChild(meter);
+  var stats = el('p', 'cmp-stats'), pctEl = el('b', null, '0%'), leftEl = el('span');
+  stats.appendChild(pctEl); stats.appendChild(document.createTextNode(' read · ')); stats.appendChild(leftEl);
+  head.appendChild(stats); box.appendChild(head);
+
+  if (secs.length > 1) {
+    var map = el('nav', 'cmp-card cmp-map cmp-reveal'); map.style.setProperty('--k', 1);
+    map.setAttribute('aria-label', 'Sections');
+    map.appendChild(el('p', 'cmp-label', 'Sections'));
+    var ol = el('ol');
+    secs.forEach(function (s) {
+      s.li = el('li', 'cmp-sec');
+      var a = el('a', null, s.h.textContent); a.href = page + '#' + s.h.id;
+      a.addEventListener('click', function (e) { go(s.h, e); });
+      s.li.appendChild(a);
+      if (s.subs.length) {
+        var wrap = el('div', 'cmp-subwrap'), sub = el('ol', 'cmp-sub');
+        s.subEl = sub; s.links = [];
+        s.subs.forEach(function (h, k) {
+          var li = el('li'), b = el('a', null, h.textContent); li.style.setProperty('--k', k);
+          b.href = page + '#' + h.id; b.addEventListener('click', function (e) { go(h, e); });
+          li.appendChild(b); sub.appendChild(li); s.links.push(b);
+        });
+        wrap.appendChild(sub); s.li.appendChild(wrap);
+      }
+      ol.appendChild(s.li);
+    });
+    map.appendChild(ol); box.appendChild(map);
+  }
+
+  var chips = null, countEl = null, empty = null, got = 0;
+  if (terms.length) {
+    var tb = el('section', 'cmp-card cmp-terms cmp-reveal'); tb.style.setProperty('--k', 2);
+    tb.setAttribute('aria-label', 'Key terms picked up');
+    var lab = el('p', 'cmp-label', 'Picked up'); countEl = el('span', 'cmp-count'); lab.appendChild(countEl); tb.appendChild(lab);
+    empty = el('p', 'cmp-empty', 'Key terms collect here as you read past them. Click one to jump back to it.');
+    tb.appendChild(empty);
+    chips = el('ul', 'cmp-chips'); chips.setAttribute('aria-live', 'polite'); tb.appendChild(chips);
+    var leg = el('p', 'cmp-legend');
+    [['act', 'actions'], ['', 'ideas'], ['tool', 'tools']].forEach(function (x) {
+      var s = el('span'); s.appendChild(el('i', x[0])); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    });
+    tb.appendChild(leg); box.appendChild(tb);
+    countEl.textContent = '0 of ' + terms.length;
+  }
+  aside.appendChild(box);
+
+  var words = (prose.textContent.match(/\S+/g) || []).length;
+
+  function shown(n) { return n.getClientRects().length > 0; }
+  function collect(line, vh) {
+    if (!chips) return;
+    var batch = [];
+    terms.forEach(function (t) {
+      if (t.got) return;
+      for (var i = 0; i < t.marks.length; i++) {
+        var m = t.marks[i];
+        if (!shown(m)) continue;
+        var r = m.getBoundingClientRect();
+        if (r.top < line) { t.got = true; t.from = m; t.rect = r; batch.push(t); return; }
+      }
+    });
+    if (!batch.length) return;
+    got += batch.length;
+    countEl.textContent = got + ' of ' + terms.length;
+    if (empty) { empty.remove(); empty = null; }
+    var flights = 0;
+    batch.forEach(function (t, k) {
+      var li = el('li'), c = el('button', 'cmp-chip ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      c.type = 'button'; c.title = 'Jump to "' + t.text + '"';
+      c.addEventListener('click', function () {
+        var m = go(t.from); m.classList.remove('cmp-flash'); void m.offsetWidth; m.classList.add('cmp-flash');
+      });
+      li.appendChild(c); chips.appendChild(li);
+      var visible = t.rect.bottom > 0 && t.rect.top < vh;
+      if (still.matches || !visible || flights >= 6 || !wide.matches) { li.classList.add('pop'); return; }
+      flights++; li.classList.add('wait'); t.li = li; t.delay = flights * 90;
+    });
+    chips.scrollTop = chips.scrollHeight;
+    batch.forEach(function (t) {
+      if (!t.li) return;
+      var li = t.li, m = t.from, to = li.firstChild.getBoundingClientRect(), from = m.getBoundingClientRect();
+      var g = el('span', 'cmp-ghost ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      g.style.left = to.left + 'px'; g.style.top = to.top + 'px';
+      document.body.appendChild(g);
+      var dx = from.left - to.left, dy = from.top - to.top, mx = dx * 0.45, my = dy * 0.45 - 60;
+      m.classList.remove('cmp-absorb'); void m.offsetWidth; m.classList.add('cmp-absorb');
+      var anim = g.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + dx + 'px,' + (dy - 6) + 'px) scale(1.08)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1.15)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1 }
+      ], { duration: 900, delay: t.delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' });
+      function land() { g.remove(); li.classList.remove('wait'); li.classList.add('pop'); }
+      anim.onfinish = land; anim.oncancel = land;
+      delete t.li;
+    });
+  }
+
+  var lastCur = null;
+  function showCurrent(cur) {
+    if (!map || cur === lastCur) return;
+    lastCur = cur;
+    function fit() {
+      var li = secs[Math.max(cur, 0)].li, top = li.offsetTop, h = map.clientHeight;
+      if (map.scrollHeight <= h) return;
+      var a = li.firstChild, end = top + a.offsetHeight + 24;
+      if (top < map.scrollTop + 28 || end > map.scrollTop + h)
+        map.scrollTo({ top: Math.max(0, top - h / 4), behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    fit(); setTimeout(fit, 550);  // again once the opening sub-list has settled
+  }
+  var queued = false, awake = false;
+  var ready = false;  // terms start flying once the panel has faded in
+  function wake() {
+    if (awake) return;
+    awake = true; aside.classList.add('awake');
+    setTimeout(function () { ready = true; soon(); }, still.matches ? 0 : 650);
+  }
+  function update() {
+    queued = false;
+    if (!wide.matches) return;
+    var vh = window.innerHeight, line = vh * 0.32;
+    var pr = prose.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (line - pr.top) / Math.max(1, pr.height)));
+    if (window.scrollY + vh >= document.documentElement.scrollHeight - 4) p = 1;
+    fill.style.transform = 'scaleX(' + p + ')';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    var mins = Math.ceil(words * (1 - p) / 230);
+    leftEl.textContent = p >= 1 ? 'finished' : (mins <= 1 ? 'about a minute left' : 'about ' + mins + ' min left');
+
+    if (secs.length > 1) {
+      var tops = secs.map(function (s) { return s.h.getBoundingClientRect().top; });
+      var cur = -1;
+      tops.forEach(function (t, i) { if (t < line) cur = i; });
+      showCurrent(cur);
+      secs.forEach(function (s, i) {
+        var end = i + 1 < secs.length ? tops[i + 1] : pr.bottom;
+        var sp = i < cur ? 1 : i > cur ? 0 : Math.min(1, Math.max(0, (line - tops[i]) / Math.max(1, end - tops[i])));
+        s.li.style.setProperty('--p', sp.toFixed(3));
+        s.li.classList.toggle('done', i < cur);
+        s.li.classList.toggle('current', i === cur);
+        s.li.classList.toggle('seen', i <= cur + 1);
+        if (!s.links) return;
+        var here = -1;
+        s.subs.forEach(function (h, k) { if (shown(h) && h.getBoundingClientRect().top < line) here = k; });
+        s.links.forEach(function (a, k) { a.classList.toggle('done', k < here); a.classList.toggle('here', k === here); });
+        if (i === cur && here >= 0 && s.here !== here) {
+          s.here = here;
+          var a = s.links[here], sub = s.subEl;
+          if (a.offsetTop < sub.scrollTop || a.offsetTop + a.offsetHeight > sub.scrollTop + sub.clientHeight)
+            sub.scrollTo({ top: a.offsetTop - sub.clientHeight / 3, behavior: still.matches ? 'auto' : 'smooth' });
+        }
+      });
+    }
+    if (ready) collect(vh * 0.62, vh);
+  }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', function () { wake(); soon(); }, { passive: true });
+  window.addEventListener('resize', soon);
+  document.addEventListener('toggle', soon, true);
+  if (wide.addEventListener) wide.addEventListener('change', soon);
+  // the panel arrives on the first scroll; if the reader lands mid-page or just waits, it arrives anyway
+  if (window.scrollY > 40 || location.hash) setTimeout(function () { wake(); soon(); }, 300);
+  setTimeout(function () { wake(); soon(); }, 2500);
+  soon();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Batch and real-time on one cluster · Kubernetes deep dives</title>
+<meta name="description" content="One cluster runs a latency-critical web API next to cost-driven batch jobs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
+   scenario entries on the right; every diagram sits on a white "sheet". */
+:root {
+  --paper: #f3f5f7;
+  --sheet: #ffffff;
+  --ink: #141a22;
+  --muted: #56606d;
+  --line: #d5dbe2;
+  --accent: #1d4ed8;
+  --accent-soft: #e3eafc;
+  --mark: #b45309;
+  --mark-soft: #fdf0dc;
+  --tool: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+    --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+  --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px;
+  border-right: 1px solid var(--line); }
+.rail .brand { font: 600 18px/1.25 var(--font-display); margin: 0 0 18px; }
+.rail h3 { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 22px 0 8px; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+  font-size: 14px; line-height: 1.35; }
+.rail a b { font: 500 12px var(--font-mono); color: var(--accent); margin-right: 6px; }
+.rail a:hover, .rail a.current { background: var(--accent-soft); }
+
+main { padding: 48px clamp(16px, 4vw, 56px) 80px; max-width: 1560px; min-width: 0; }
+.hero h1 { font: 700 clamp(32px, 4.4vw, 52px)/1.05 var(--font-display); margin: 0 0 14px; text-wrap: balance; }
+.hero .sub { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
+.hero .prose { max-width: 70ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.stats li { font: 500 13px var(--font-mono); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums; }
+
+.part { margin: 64px 0 8px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.part h2 { font: 700 30px/1.15 var(--font-display); margin: 0 0 6px; }
+.part p { color: var(--muted); margin: 0; max-width: 70ch; }
+
+.entry { margin: 40px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+.entry-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.tag { font: 500 13px var(--font-mono); color: var(--accent); }
+.deep .tag { color: var(--mark); }
+.entry h2 { font: 600 clamp(24px, 2.6vw, 32px)/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12px var(--font-mono); background: var(--accent-soft); color: var(--accent);
+  padding: 3px 8px; border-radius: 4px; }
+
+.diagram { margin: 0 0 22px; position: relative; }
+.diagram .open { position: relative; display: block; width: 100%; padding: 14px; border: 1px solid var(--line);
+  background: var(--sheet); border-radius: 10px; cursor: zoom-in; }
+.diagram .open { overflow-x: auto; overflow-y: hidden; }
+.diagram img { display: block; height: auto; max-width: none; }
+.diagram .scrollnote { display: block; margin-top: 6px; font: 500 12px var(--font-mono); color: var(--muted); }
+.diagram .hint { position: absolute; right: 12px; bottom: 12px; font: 500 12px var(--font-mono);
+  background: #141a22; color: #fff; padding: 5px 9px; border-radius: 5px; opacity: .85; }
+
+.prose { max-width: 72ch; }
+.prose h3x { font: 600 19px/1.3 var(--font-display); margin: 26px 0 6px; letter-spacing: .01em; }
+.prose p, .prose li { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 22px; margin: 0 0 12px; }
+.prose code { font: 14px var(--font-mono); background: var(--mark-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.related { font-size: 14px; color: var(--muted); }
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+
+.byline { font: 500 14px var(--font-mono); color: var(--muted); margin: -8px 0 18px; }
+.railnote { margin-top: 22px; font-size: 13px; }
+.rail li.notes a b { color: var(--mark); }
+.toc { margin: 0 0 22px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-soft, transparent); max-width: 72ch; }
+.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 28px; font-size: 14px; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+.prose h3 { font: 600 22px/1.25 var(--font-display); margin: 44px 0 8px; padding-top: 14px; border-top: 1px dashed var(--line); text-wrap: balance; }
+.prose h3:first-child { margin-top: 8px; }
+.prose figure.diagram { margin: 16px 0 16px; max-width: none; }
+.prose { max-width: 980px; }
+.prose > p, .prose > ul, .prose > ol, .prose > blockquote { max-width: 72ch; }
+.prose blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--mark); background: var(--mark-soft); border-radius: 0 6px 6px 0; }
+.prose blockquote p { margin: 0; }
+.prose pre { max-width: 88ch; margin: 8px 0 14px 22px; padding: 12px 14px; background: #0f1720; color: #e6edf3; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--font-mono); }
+.prose pre code { background: none; padding: 0; font: inherit; color: inherit; }
+.prose mark.kw-tool { background: none; color: var(--tool); font-weight: 600; }
+.prose pre.snippet .ln { display: block; min-height: 1.55em; white-space: pre; }
+.prose pre.snippet .tk { color: #7dd3fc; }
+.prose pre.snippet .tc { color: #8b949e; font-style: italic; }
+.prose pre.snippet .kl { background: rgba(250, 204, 21, .16); box-shadow: inset 3px 0 #facc15; margin: 0 -14px; padding: 0 14px; color: #fff3c4; }
+.prose pre.snippet .kl .tk { color: #fde68a; font-weight: 600; }
+.prose pre.snippet .kl .tc { color: #e5c76b; }
+.prose pre.snippet.numbered { counter-reset: kl; }
+.prose pre.snippet.numbered .ln { padding-left: 26px; }
+.prose pre.snippet.numbered .kl { position: relative; padding-left: 40px; }
+.prose pre.snippet.numbered .kl::before { counter-increment: kl; content: counter(kl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #facc15; color: #1e293b; font: 700 10px/16px var(--font-mono); text-align: center; }
+.legend mark { margin-right: 2px; }
+.prose table code { white-space: nowrap; }
+.prose table { border-collapse: collapse; margin: 10px 0 14px; font-size: 14.5px; max-width: 100%; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose thead th { background: var(--accent-soft); font-weight: 600; }
+/* colour-coded plugin tables: a row has the colour of the pod-spec field that triggers it */
+.prose table.plugmap td:first-child { padding-left: 16px; }
+.prose table.plugmap tr.g1 td { background: hsla(2, 80%, 55%, 0.18); }
+.prose table.plugmap tr.g1 td:first-child { box-shadow: inset 6px 0 0 hsl(2, 70%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g2 td { background: hsla(28, 90%, 55%, 0.2); }
+.prose table.plugmap tr.g2 td:first-child { box-shadow: inset 6px 0 0 hsl(28, 80%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g3 td { background: hsla(52, 95%, 50%, 0.24); }
+.prose table.plugmap tr.g3 td:first-child { box-shadow: inset 6px 0 0 hsl(52, 85%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g4 td { background: hsla(85, 70%, 50%, 0.22); }
+.prose table.plugmap tr.g4 td:first-child { box-shadow: inset 6px 0 0 hsl(85, 60%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g5 td { background: hsla(140, 60%, 45%, 0.2); }
+.prose table.plugmap tr.g5 td:first-child { box-shadow: inset 6px 0 0 hsl(140, 50%, 33%); padding-left: 16px; }
+.prose table.plugmap tr.g6 td { background: hsla(172, 70%, 42%, 0.2); }
+.prose table.plugmap tr.g6 td:first-child { box-shadow: inset 6px 0 0 hsl(172, 60%, 30%); padding-left: 16px; }
+.prose table.plugmap tr.g7 td { background: hsla(195, 85%, 50%, 0.2); }
+.prose table.plugmap tr.g7 td:first-child { box-shadow: inset 6px 0 0 hsl(195, 75%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g8 td { background: hsla(220, 80%, 58%, 0.2); }
+.prose table.plugmap tr.g8 td:first-child { box-shadow: inset 6px 0 0 hsl(220, 70%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g9 td { background: hsla(258, 65%, 62%, 0.2); }
+.prose table.plugmap tr.g9 td:first-child { box-shadow: inset 6px 0 0 hsl(258, 55%, 50%); padding-left: 16px; }
+.prose table.plugmap tr.g10 td { background: hsla(295, 65%, 58%, 0.2); }
+.prose table.plugmap tr.g10 td:first-child { box-shadow: inset 6px 0 0 hsl(295, 55%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g11 td { background: hsla(328, 85%, 58%, 0.2); }
+.prose table.plugmap tr.g11 td:first-child { box-shadow: inset 6px 0 0 hsl(328, 75%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g12 td { background: hsla(210, 12%, 50%, 0.24); }
+.prose table.plugmap tr.g12 td:first-child { box-shadow: inset 6px 0 0 hsl(210, 10%, 38%); padding-left: 16px; }
+.prose table.mini td:not(:first-child), .prose table.mini th:not(:first-child) { text-align: center; }
+.prose table.mini tr.sum td { font-weight: 600; background: rgba(127,127,127,.06); }
+.prose table.mini td.no { color: #b91c1c; font-weight: 600; }
+.prose table.mini td.yes { color: #15803d; font-weight: 600; }
+.prose div.anchor { scroll-margin-top: 80px; }
+.prose .acc-region { margin: 6px 0 14px; }
+.prose .acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+.prose .acc-tools button { font: 500 12.5px var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); cursor: pointer; }
+.prose .acc-tools button:hover { background: var(--accent-soft); }
+.prose details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: rgba(127,127,127,.03); }
+.prose details.acc[open] { background: transparent; box-shadow: 0 1px 0 var(--line); }
+.prose details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; }
+.prose details.acc > summary::-webkit-details-marker { display: none; }
+.prose details.acc > summary::after { content: "▸"; margin-left: auto; color: var(--accent); transition: transform .15s; }
+.prose details.acc[open] > summary::after { transform: rotate(90deg); }
+.prose details.acc > summary:hover { color: var(--accent); }
+.prose .acc-num { flex: none; min-width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.prose details.acc.gd { margin-top: 18px; border-style: dashed; }
+.prose details.acc.gd > summary .acc-title { text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; color: var(--accent); }
+.prose .acc-count { font-weight: 400; font-size: 13px; color: var(--muted); }
+.prose details.acc.gd .acc-body { padding-left: 16px; }
+.prose .acc-body { padding: 0 16px 10px 48px; }
+.prose details.acc.step .acc-body { padding-left: 16px; }
+.prose details.acc.step > summary .acc-title { font-weight: 600; }
+.prose .acc-body > p:first-child { margin-top: 0; }
+.prose mark.kw { background: none; color: var(--accent); font-weight: 600; }
+.prose mark.kw-act { background: var(--mark-soft); color: var(--mark); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+.prose > p > strong:first-child, .prose blockquote > p > strong:first-child { font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-right: 4px; }
+.prose strong { color: var(--ink); }
+.key-legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+.post .tag { color: var(--mark); }
+.design .tag { color: var(--tool); }
+.rail li.design a b { color: var(--tool); }
+@media (max-width: 700px) { .toc ol { columns: 1; } }
+
+/* Full-screen viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; background: rgba(12,15,20,.94); }
+.viewer.on { display: flex; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; flex-wrap: wrap; }
+.vbar .vt { flex: 1; min-width: 0; font: 600 16px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar button, .vbar a { font: 500 13px var(--font-mono); color: #fff; background: #2a3340; border: 1px solid #3c4756;
+  border-radius: 6px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+.vbar button:hover, .vbar a:hover { background: #3a4656; }
+.stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: #fff; margin: 0 14px 14px; border-radius: 8px; }
+.stage.drag { cursor: grabbing; }
+.stage img { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-drag: none; max-width: none; max-height: none; }
+.vhelp { color: #c9d1db; font: 12px var(--font-mono); padding: 0 14px 10px; }
+
+/* one page per entry */
+.entry-head .home { font: 500 13px var(--font-mono); text-decoration: none; }
+.entry-head h1 { font: 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+.entry { margin-top: 0; padding-top: 0; border-top: 0; }
+.toc .toc-h { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+.toc ol { columns: 1; }
+.toc ol.sub { columns: 1; list-style: none; padding: 0; margin: 3px 0 8px; display: flex; flex-wrap: wrap; gap: 3px 0; font-size: 13.5px; }
+.toc ol.sub li { margin: 0; }
+.toc ol.sub li:not(:last-child)::after { content: "·"; color: var(--muted); margin: 0 8px; }
+.toc > ol > li { margin-top: 6px; font-weight: 600; }
+.toc ol.sub li { font-weight: 400; }
+.prose h4 { font: 600 18px/1.3 var(--font-display); margin: 30px 0 6px; text-wrap: balance; }
+.prose h4 + pre, .prose h4 + figure { margin-top: 8px; }
+.open-layout .prose pre { margin-left: 0; }
+.open-layout .prose blockquote { max-width: 72ch; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin: 56px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-weight: 600; }
+.rail .rail-toc { list-style: none; margin: 2px 0 8px 10px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-soft); }
+.rail .rail-toc a { font-size: 13px; padding: 3px 6px; color: var(--muted); }
+.rail .rail-toc a:hover { color: var(--ink); }
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; background: rgba(127,127,127,.03); }
+.card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.card .cnum { font: 500 12px var(--font-mono); color: var(--accent); }
+.card .ct { font: 600 18px/1.25 var(--font-display); }
+.card .cd { font-size: 14px; color: var(--muted); }
+.card .cm { font: 500 12px var(--font-mono); color: var(--muted); }
+#designs .card .cnum { color: var(--tool); }
+
+/* Reading companion: the empty right margin of an entry page. It fills in as you read:
+   a section map that lights up, and the key terms you scroll past "fly" over into it. */
+.companion { display: none; }
+@media (min-width: 1360px) {
+  .read-grid { display: grid; grid-template-columns: minmax(0, 980px) 280px; gap: 0 44px; align-items: start; }
+  .read-main { min-width: 0; }
+  .companion { display: block; position: sticky; top: 20px; }
+}
+.cmp { --tool-soft: color-mix(in srgb, var(--tool) 14%, transparent); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 40px); font-size: 13px; line-height: 1.4; }
+.cmp-reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+  transition-delay: calc(var(--k, 0) * 140ms); }
+.companion.awake .cmp-reveal { opacity: 1; transform: none; }
+.cmp-card { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--accent-soft) 22%, transparent); }
+.cmp-label { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cmp-count { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cmp-meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--tool)); transition: transform .35s ease-out; }
+.cmp-stats { margin: 8px 0 0; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-stats b { color: var(--ink); }
+.cmp-map { flex: 0 1 auto; min-height: 96px; overflow-y: auto; position: relative; scrollbar-width: thin; overscroll-behavior: contain; }
+.cmp-map ol { list-style: none; margin: 0; padding: 0; }
+.cmp-sec { position: relative; padding: 0 0 10px 24px; }
+.cmp-sec::before, .cmp-sec::after { content: ""; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 2px; border-radius: 2px; }
+.cmp-sec::before { background: var(--line); }
+.cmp-sec::after { background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); transition: transform .3s ease-out; }
+.cmp-sec:last-child::before, .cmp-sec:last-child::after { display: none; }
+.cmp-sec > a { display: block; color: var(--muted); text-decoration: none; font-weight: 500; opacity: .55; transition: opacity .5s, color .5s; }
+.cmp-sec > a::before { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--paper); transition: background .4s, border-color .4s, box-shadow .4s; }
+.cmp-sec.seen > a { opacity: 1; }
+.cmp-sec.done > a::before { background: var(--accent); border-color: var(--accent); }
+.cmp-sec.current > a { color: var(--ink); opacity: 1; font-weight: 600; }
+.cmp-sec.current > a::before { border-color: var(--accent); background: var(--sheet); animation: cmpPulse 2.2s ease-out infinite; }
+.cmp-sec > a:hover { color: var(--accent); opacity: 1; }
+.cmp-subwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.2,.8,.2,1); }
+.cmp-sec.current .cmp-subwrap { grid-template-rows: 1fr; }
+.cmp-sub { position: relative; min-height: 0; overflow: hidden auto; max-height: 30vh; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
+.cmp-sec.current .cmp-sub { padding-top: 6px; }
+.cmp-sub li { opacity: 0; }
+.cmp-sec.current .cmp-sub li { animation: cmpIn .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--k, 0) * 40ms); }
+.cmp-sub a { display: flex; gap: 6px; padding: 2px 4px; border-radius: 5px; color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.cmp-sub a::before { content: "○"; flex: none; width: 1em; color: var(--line); transition: color .3s; }
+.cmp-sub a.done::before { content: "✓"; color: var(--tool); }
+.cmp-sub a.here { color: var(--ink); background: var(--accent-soft); }
+.cmp-sub a.here::before { content: "●"; color: var(--accent); }
+.cmp-sub a:hover { color: var(--accent); }
+.cmp-terms { display: flex; flex-direction: column; flex: 1 1 200px; min-height: 200px; }
+.cmp-empty { margin: 0; color: var(--muted); font-style: italic; }
+.cmp-chips { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; min-height: 0;
+  scrollbar-width: thin; }
+.cmp-chip, .cmp-ghost { font: 500 12px/1.2 var(--font-body); padding: 3px 8px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.cmp-chip { cursor: pointer; background: var(--accent-soft); color: var(--accent); }
+.cmp-chip.act, .cmp-ghost.act { background: var(--mark-soft); color: var(--mark); }
+.cmp-chip.tool, .cmp-ghost.tool { background: var(--tool-soft, rgba(15,118,110,.14)); color: var(--tool); }
+.cmp-ghost { background: var(--accent-soft); color: var(--accent); }
+.cmp-chip:hover { border-color: currentColor; }
+.cmp-chips li.wait { visibility: hidden; }
+.cmp-chips li.pop .cmp-chip { animation: cmpPop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.cmp-legend { display: flex; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 11.5px; }
+.cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: var(--accent); }
+.cmp-legend i.act { background: var(--mark); }
+.cmp-legend i.tool { background: var(--tool); }
+.cmp-ghost { position: fixed; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 6px 18px rgba(20,26,34,.18); will-change: transform; }
+.prose mark.cmp-absorb { animation: cmpGlow 1s ease-out; border-radius: 3px; }
+.prose mark.cmp-flash { animation: cmpGlow 1.6s ease-out 2; border-radius: 3px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cmpPop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes cmpGlow { 0% { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-reveal, .cmp-sec::after, .cmp-meter span, .cmp-subwrap { transition: none; }
+  .cmp-sec.current .cmp-sub li, .cmp-chips li.pop .cmp-chip, .cmp-sec.current > a::before { animation: none; }
+  .cmp-sub li { opacity: 1; }
+}
+@media print { .companion { display: none !important; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+  .rail nav { max-height: 40vh; overflow-y: auto; }
+  main { padding-top: 28px; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="rail">
+    <p class="brand"><a href="index.html" style="color:inherit;text-decoration:none">Kubernetes deep dives</a></p>
+    <nav aria-label="Contents">
+      <h3>Deep dives</h3><ul><li class=""><a href="deep-dives/d01-scheduler.html"><b>01</b> Kubernetes Scheduler</a></li><li class=""><a href="deep-dives/d02-gpu.html"><b>02</b> Kubernetes and GPU</a></li><li class=""><a href="deep-dives/d03-multischeduler.html"><b>03</b> Kubernetes Multi-Scheduler</a></li><li class=""><a href="deep-dives/d04-batch-realtime.html" class="current" aria-current="page"><b>04</b> Batch and real-time: sharing a cluster</a><ol class="rail-toc"><li><a href="deep-dives/d04-batch-realtime.html#d03-1">Workloads and node tiers</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-2">Priority, preemption and QoS</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-3">Placement, autoscaling and cost</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-4">CPU: shares and throttling</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-5">Kernel vs. Kubernetes</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-6">Memory: who gets killed</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-7">Network: the unmanaged resource</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-8">Storage I/O: the other unmanaged resource</a></li></ol></li><li class=""><a href="deep-dives/d05-cgroups.html"><b>05</b> cgroups</a></li><li class=""><a href="deep-dives/d06-challenges-1.html"><b>06</b> Challenges 1</a></li><li class=""><a href="deep-dives/d07-multitenancy.html"><b>07</b> Kubernetes Multi-tenancy</a></li><li class=""><a href="deep-dives/d08-stateful.html"><b>08</b> Kubernetes Stateful workloads</a></li><li class=""><a href="deep-dives/d09-pod-networking.html"><b>09</b> EKS Pod Networking</a></li><li class=""><a href="deep-dives/d10-networking.html"><b>10</b> Kubernetes Networking</a></li><li class=""><a href="deep-dives/d11-challenges-2.html"><b>11</b> Challenges 2</a></li><li class=""><a href="deep-dives/d12-optimization.html"><b>12</b> EKS Optimization</a></li><li class=""><a href="deep-dives/d13-security.html"><b>13</b> Kubernetes Security</a></li><li class=""><a href="deep-dives/d14-storage-basics.html"><b>14</b> StorageClass, PV and PVC</a></li><li class=""><a href="deep-dives/d15-ai-hardware-network.html"><b>15</b> AI hardware and network path</a></li><li class=""><a href="deep-dives/d16-data-and-model-loading.html"><b>16</b> Training data and model loading</a></li><li class=""><a href="deep-dives/d17-finetune-examples.html"><b>17</b> Fine-tuning and worked examples</a></li><li class=""><a href="deep-dives/d18-data-pipeline-platforms.html"><b>18</b> Data and pipeline platforms</a></li></ul>
+<h3>Designs</h3><ul><li class="design"><a href="designs/ds01-sandboxing.html"><b>01</b> Sandboxing and secure execution</a></li><li class="design"><a href="designs/ds02-multicluster-compute.html"><b>02</b> Multi-cluster CPU and GPU platform</a></li><li class="design"><a href="designs/ds05-networking.html"><b>05</b> Networking across clouds and clusters</a></li><li class="design"><a href="designs/ds07-scaling-rl.html"><b>07</b> Scaling RL</a></li><li class="design"><a href="designs/ds08-long-horizon.html"><b>08</b> Long-horizon reasoning</a></li><li class="design"><a href="designs/ds40-inference-engine-comparison.html"><b>40</b> Comparing inference engines</a></li></ul>
+<h3>Further research</h3><ul><li class="notes"><a href="notes/p01-serving-llms.html">Serving LLMs on Kubernetes</a></li><li class="notes"><a href="notes/p02-model-data.html">Getting model weights into pods</a></li><li class="notes"><a href="notes/p03-running-in-production.html">Running LLMs in production</a></li><li class="notes"><a href="notes/p04-observing-llms.html">Observing LLMs</a></li><li class="notes"><a href="notes/p05-customizing-models.html">Customizing models</a></li><li class="notes"><a href="notes/p06-ai-applications.html">RAG and agents on Kubernetes</a></li><li class="notes"><a href="notes/p07-agents-in-production.html">Running agents in production</a></li></ul>
+    </nav>
+  </aside>
+  <main>
+    
+<article class="entry tab open-layout" id="d-batch-realtime" aria-labelledby="d-batch-realtime-h">
+  <header class="entry-head">
+    <a class="home" href="index.html">← Kubernetes deep dives</a>
+    <span class="tag">Deep dive 04 · 8 sections</span>
+    <h1 id="d-batch-realtime-h">Batch and real-time on one cluster</h1>
+  </header>
+  <div class="read-grid">
+    <div class="read-main">
+      <nav class="toc" aria-label="Sections on this page"><p class="toc-h">On this page</p><ol><li><a href="deep-dives/d04-batch-realtime.html#d03-1">Workloads and node tiers</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-2">Priority, preemption and QoS</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-3">Placement, autoscaling and cost</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-4">CPU: shares and throttling</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-5">Kernel vs. Kubernetes</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-6">Memory: who gets killed</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-7">Network: the unmanaged resource</a></li><li><a href="deep-dives/d04-batch-realtime.html#d03-8">Storage I/O: the other unmanaged resource</a></li></ol></nav>
+      <div class="prose"><p>One cluster runs a latency-critical web API next to cost-driven batch jobs. The goal is to share the cluster safely: batch should use every spare resource, but never slow down or kill the API.</p>
+<p><strong>This deep dive follows the isolation stack, from node tiers down to CPU, memory, network and disk.</strong> Each section is one layer of that stack, and each answers the same question for a different resource: when the API and batch compete, who wins?</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Section</th>
+<th>The question it answers for "API + batch on one cluster"</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nodes</td>
+<td><a href="deep-dives/d04-batch-realtime.html#d03-1">Workloads and node tiers</a></td>
+<td>Which nodes does each kind of workload run on?</td>
+</tr>
+<tr>
+<td>Priority</td>
+<td><a href="deep-dives/d04-batch-realtime.html#d03-2">Priority, preemption and QoS</a></td>
+<td>When there's no room, who gets bumped: the API or batch?</td>
+</tr>
+<tr>
+<td>Sizing</td>
+<td><a href="deep-dives/d04-batch-realtime.html#d03-3">Placement, autoscaling and cost</a></td>
+<td>How do you set requests, limits and scaling for each tier?</td>
+</tr>
+<tr>
+<td>CPU</td>
+<td><a href="deep-dives/d04-batch-realtime.html#d03-4">CPU: shares and throttling</a></td>
+<td>Can a batch job slow the API down on a shared node?</td>
+</tr>
+<tr>
+<td>CPU, inside the node</td>
+<td><a href="deep-dives/d04-batch-realtime.html#d03-5">Kernel vs. Kubernetes</a></td>
+<td>What do requests and limits actually do on the node?</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td><a href="deep-dives/d04-batch-realtime.html#d03-6">Memory: who gets killed</a></td>
+<td>When memory runs out, does the batch job die, or the API?</td>
+</tr>
+<tr>
+<td>Network</td>
+<td><a href="deep-dives/d04-batch-realtime.html#d03-7">Network: the unmanaged resource</a></td>
+<td>Can a batch job's traffic hurt the API? Kubernetes doesn't isolate it.</td>
+</tr>
+<tr>
+<td>Disk</td>
+<td><a href="deep-dives/d04-batch-realtime.html#d03-8">Storage I/O: the other unmanaged resource</a></td>
+<td>Can a batch job's disk I/O hurt the API? Kubernetes doesn't isolate it either.</td>
+</tr>
+</tbody>
+</table>
+<p>How <mark class="kw">requests and limits</mark> become the kernel settings that enforce all this is covered in the <a href="deep-dives/d05-cgroups.html">cgroups</a> deep dive.</p>
+<h3 id="d03-1">Workloads and node tiers</h3>
+<p><strong>Scenario.</strong> A company wants to run its customer-facing web API and its nightly batch jobs on the same Kubernetes cluster to save money. The web team is worried that a big batch run will slow the API down; the finance team wants batch to run as cheaply as possible. How do you design node pools so both groups are happy?</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d03-1.svg" data-title="Workloads and node tiers" aria-label="Open diagram full screen: Workloads and node tiers"><img src="diagrams/sections/d03-1.svg" alt="Diagram: Workloads and node tiers" width="1462" height="758" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> A mind map of the mixed-workload strategy: first understand each workload, then give each one the right kind of node.</p>
+<ul>
+<li><strong>Workload characteristic analysis:</strong><ul>
+<li><strong>Real-time web services (the "VIPs"):</strong> latency-sensitive SLA (p99 under 100 ms, 99.9%+ uptime), predictable daily traffic patterns, CPU- and network-bound, must scale fast and tolerate almost no failure.</li>
+<li><strong>Batch processing jobs (the "opportunists"):</strong> latency-insensitive (minutes or hours are fine), bursty and CPU/memory heavy, fed from a queue, can retry and tolerate failure.</li>
+</ul>
+</li>
+<li><strong>Multi-tiered node architecture:</strong><ul>
+<li><strong>Tier 1, web services (stability):</strong> <mark class="kw">On-Demand</mark> nodes (c6i family), tainted <code>NoSchedule</code> so batch jobs stay off.</li>
+<li><strong>Tier 2, batch processing (cost):</strong> diversified <mark class="kw">Spot</mark> instances, tainted for batch only and managed by <mark class="kw-tool">Karpenter</mark> for fast, flexible scaling.
+    <pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: karpenter.sh/v1</span><span class="ln"><span class="tk">kind</span>: NodePool</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: batch-spot</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln">      <span class="tk">requirements</span>:</span><span class="ln">      - <span class="tk">key</span>: karpenter.sh/capacity-type</span><span class="ln">        <span class="tk">operator</span>: In</span><span class="ln kl">        <span class="tk">values</span>: [&quot;spot&quot;]</span><span class="ln">      - <span class="tk">key</span>: karpenter.k8s.aws/instance-family</span><span class="ln">        <span class="tk">operator</span>: In</span><span class="ln">        <span class="tk">values</span>: [&quot;m5&quot;, &quot;m5a&quot;, &quot;m6i&quot;]</span><span class="ln">      <span class="tk">taints</span>:</span><span class="ln kl">      - <span class="tk">key</span>: workload</span><span class="ln">        <span class="tk">value</span>: batch</span><span class="ln">        <span class="tk">effect</span>: NoSchedule</span><span class="ln">      <span class="tk">nodeClassRef</span>:</span><span class="ln">        <span class="tk">group</span>: karpenter.k8s.aws</span><span class="ln">        <span class="tk">kind</span>: EC2NodeClass</span><span class="ln">        <span class="tk">name</span>: default</span><span class="ln">  <span class="tk">disruption</span>:</span><span class="ln kl">    <span class="tk">consolidationPolicy</span>: WhenEmptyOrUnderutilized</span><span class="ln kl">    <span class="tk">consolidateAfter</span>: 30s</span></code></pre></li>
+<li><strong>Tier 3, shared / burstable (utilization):</strong> a mixed lifecycle pool, overprovisioned with placeholder pods so sudden spikes get capacity instantly.</li>
+</ul>
+</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: scheduling.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: PriorityClass</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: placeholder</span><span class="ln kl"><span class="tk">value</span>: -10                   <span class="tc"># any real pod can preempt these</span></span><span class="ln"><span class="tk">preemptionPolicy</span>: Never</span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: Deployment</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: capacity-placeholder</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">replicas</span>: 5</span><span class="ln">  <span class="tk">selector</span>:</span><span class="ln">    <span class="tk">matchLabels</span>: {app: placeholder}</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">labels</span>: {app: placeholder}</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln kl">      <span class="tk">priorityClassName</span>: placeholder</span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: pause</span><span class="ln">        <span class="tk">image</span>: registry.k8s.io/pause:3.10</span><span class="ln">        <span class="tk">resources</span>:</span><span class="ln">          <span class="tk">requests</span>: {cpu: &quot;1&quot;, memory: 2Gi}</span></code></pre>
+<ul>
+<li><strong>A note on CPU fairness:</strong> Kubernetes doesn't hand out CPU cycles itself; it delegates that to the Linux kernel, whose fair scheduler (<mark class="kw">CFS</mark>, replaced by the similar <mark class="kw">EEVDF</mark> scheduler in Linux 6.6) tries to give every process a fair slice (see <a href="deep-dives/d04-batch-realtime.html#d03-4">CPU: shares and throttling</a>).</li>
+</ul>
+<p><strong>Going deeper.</strong> For LLMs, the latency-critical tier is the <strong>model server</strong>: <mark class="kw-tool">vLLM</mark>, <mark class="kw-tool">TGI</mark>, <mark class="kw-tool">SGLang</mark> or <mark class="kw-tool">NVIDIA NIM</mark>, each exposing an OpenAI-compatible API behind a Service. Large models need whole, dedicated GPUs and minutes to load, so I run them as plain Deployments (<mark class="kw-tool">KServe</mark>'s <em>Standard</em> mode) on tainted GPU nodes with warm capacity, rather than relying on <mark class="kw-act">scale-to-zero</mark>.</p>
+<p>AI applications follow the same split:</p>
+<ul>
+<li><strong>Chat-style apps</strong> are synchronous: the user waits, so the orchestrator and model server stay warm and close together.</li>
+<li><strong>Event-driven AI backends</strong> (for example, <mark class="kw-act">scoring</mark> every new order for fraud) run asynchronously off a message bus. They can scale from zero with <mark class="kw-tool">KEDA</mark> or <mark class="kw-tool">Knative</mark>, and can live in the cheaper tier.</li>
+</ul>
+<h3 id="d03-2">Priority, preemption and QoS</h3>
+<p><strong>Scenario.</strong> During a traffic spike the web API needs more pods, but every node is full of batch jobs and a new node takes minutes to start. Later, a node runs out of memory and some pods are killed. The team wants web traffic to win in both cases, without starving batch work the rest of the time.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d03-2.svg" data-title="Priority, preemption and QoS" aria-label="Open diagram full screen: Priority, preemption and QoS"><img src="diagrams/sections/d03-2.svg" alt="Diagram: Priority, preemption and QoS" width="1182" height="694" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> Two separate tools that decide who wins when resources run short.</p>
+<ul>
+<li><strong>Priority classes (for the scheduler), tool used: preemption, scope: cluster-wide.</strong><ul>
+<li><strong><code>web-critical</code> (10000):</strong> the highest priority; it can <mark class="kw-act">preempt</mark> everything else.</li>
+<li><strong><code>batch-low</code> (100):</strong> the lowest priority, with <code>preemptionPolicy: Never</code>, so batch never pushes anyone out.
+    <pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: scheduling.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: PriorityClass</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: web-critical</span><span class="ln kl"><span class="tk">value</span>: 10000</span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: scheduling.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: PriorityClass</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: batch-low</span><span class="ln kl"><span class="tk">value</span>: 100</span><span class="ln kl"><span class="tk">preemptionPolicy</span>: Never      <span class="tc"># batch never pushes other pods out</span></span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: web</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln kl">  <span class="tk">priorityClassName</span>: web-critical</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: web</span><span class="ln">    <span class="tk">image</span>: my-company/web:1.0</span></code></pre></li>
+<li><strong>The effect:</strong> when a node is full, high-priority web pods <mark class="kw-act">evict</mark> lower-priority batch pods, so web traffic never waits for a new node.</li>
+</ul>
+</li>
+<li><strong>QoS controls (for the kubelet at runtime), tool used: eviction, scope: per node.</strong> The <mark class="kw">QoS</mark> class comes from the <mark class="kw">requests and limits</mark> in the manifest.<ul>
+<li><strong>Guaranteed (web):</strong> requests equal limits. The most protected class and the last to be <mark class="kw">OOM-killed</mark>; with the static <mark class="kw">CPU manager</mark> and whole-number CPU requests it can even get exclusive cores.</li>
+<li><strong>Burstable (batch):</strong> requests lower than limits. Can scavenge spare capacity, but is evicted before <mark class="kw">Guaranteed</mark> pods.</li>
+<li><strong>BestEffort:</strong> no resources set. The first to be terminated under pressure.
+    <pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: web                  <span class="tc"># Guaranteed: requests == limits</span></span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: web</span><span class="ln">    <span class="tk">image</span>: my-company/web:1.0</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln kl">      <span class="tk">requests</span>: {cpu: &quot;1&quot;, memory: 2Gi}</span><span class="ln kl">      <span class="tk">limits</span>:   {cpu: &quot;1&quot;, memory: 2Gi}</span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: batch                <span class="tc"># Burstable: requests &lt; limits</span></span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: batch</span><span class="ln">    <span class="tk">image</span>: my-company/batch:1.0</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln kl">      <span class="tk">requests</span>: {cpu: 250m, memory: 512Mi}</span><span class="ln kl">      <span class="tk">limits</span>:   {cpu: &quot;2&quot;,  memory: 2Gi}</span></code></pre></li>
+<li><strong>The effect:</strong> when a node runs out of RAM, the order usually works out as <mark class="kw">BestEffort</mark> → <mark class="kw">Burstable</mark> → Guaranteed. Strictly, the <mark class="kw-tool">kubelet</mark> ranks by "using more than requested", then priority, then how far over the request; QoS follows from that.</li>
+</ul>
+</li>
+<li><strong>Shared tier:</strong> a mixed-lifecycle pool with no <mark class="kw">taints</mark>, where these two mechanisms do the arbitration.</li>
+</ul>
+<p><strong>Going deeper.</strong></p>
+<ul>
+<li><mark class="kw-tool">Kueue</mark> adds a job-level layer on top of these two.</li>
+<li>WorkloadPriorityClasses decide <mark class="kw-act">admission</mark> order, and <mark class="kw-act">preemption</mark> can <mark class="kw-act">reclaim</mark> <mark class="kw">quota</mark> that another team <mark class="kw-act">borrowed</mark>.</li>
+<li>Which hardware a job gets and who goes first are separate decisions.</li>
+</ul>
+<h3 id="d03-3">Placement, autoscaling and cost</h3>
+<p><strong>Scenario.</strong> The mixed cluster is running, but the team still has open questions: where exactly should each pod land, how fast should each tier scale, how should <mark class="kw">requests and limits</mark> be set, what happens when AWS takes back a <mark class="kw">Spot</mark> node, and which numbers should page someone at night?</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d03-3.svg" data-title="Placement, autoscaling and cost" aria-label="Open diagram full screen: Placement, autoscaling and cost"><img src="diagrams/sections/d03-3.svg" alt="Diagram: Placement, autoscaling and cost" width="2532" height="929" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> The tuning checklist, grouped into four areas.</p>
+<ul>
+<li><strong>Placement logic:</strong><ul>
+<li><strong>Node affinity:</strong> preferentially lands web services on their dedicated hardware.</li>
+<li><strong>Pod anti-affinity:</strong> <mark class="kw-act">spreads</mark> batch processors across hostnames so one node failure doesn't take them all down.</li>
+</ul>
+</li>
+<li><strong>Resource management:</strong><ul>
+<li><strong>CPU:</strong> web services get high requests; batch jobs get low requests with high limits so they can soak up idle CPU.</li>
+<li><strong>Memory:</strong> memory can't be compressed and running out causes OOM crashes, so web services must be strict (requests equal limits), and batch jobs are sized to each job's needs.</li>
+</ul>
+</li>
+<li><strong>Autoscaling and Spot handling:</strong><ul>
+<li><strong>HPA (web):</strong> aggressive scale-up (about 15 s) on CPU or request rate, conservative scale-down (about 5 min).
+    <pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: autoscaling/v2</span><span class="ln"><span class="tk">kind</span>: HorizontalPodAutoscaler</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: web</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">scaleTargetRef</span>:</span><span class="ln">    <span class="tk">apiVersion</span>: apps/v1</span><span class="ln">    <span class="tk">kind</span>: Deployment</span><span class="ln">    <span class="tk">name</span>: web</span><span class="ln">  <span class="tk">minReplicas</span>: 4</span><span class="ln">  <span class="tk">maxReplicas</span>: 100</span><span class="ln">  <span class="tk">metrics</span>:</span><span class="ln">  - <span class="tk">type</span>: Resource</span><span class="ln">    <span class="tk">resource</span>:</span><span class="ln">      <span class="tk">name</span>: cpu</span><span class="ln kl">      <span class="tk">target</span>: {type: Utilization, averageUtilization: 60}</span><span class="ln">  <span class="tk">behavior</span>:</span><span class="ln">    <span class="tk">scaleUp</span>:</span><span class="ln">      <span class="tk">stabilizationWindowSeconds</span>: 0</span><span class="ln">      <span class="tk">policies</span>:</span><span class="ln kl">      - {type: Percent, value: 100, periodSeconds: 15}</span><span class="ln">    <span class="tk">scaleDown</span>:</span><span class="ln kl">      <span class="tk">stabilizationWindowSeconds</span>: 300</span></code></pre></li>
+<li><strong>Karpenter (batch):</strong> intent-based scale-up; it removes empty nodes within about 30 s to cut waste. If one instance type isn't available at provisioning time, <mark class="kw-tool">Karpenter</mark> picks whatever is available to get the job started. At runtime, as jobs finish and nodes are left half-used, it <mark class="kw-act">consolidates</mark> them.</li>
+<li><strong>Spot interruption:</strong> catch the 2-minute warning so batch jobs can <mark class="kw-act">checkpoint</mark> and <mark class="kw-act">drain</mark> gracefully. With Karpenter, use its built-in interruption handling (an SQS queue); the AWS <mark class="kw-tool">Node Termination Handler</mark> is for nodes Karpenter doesn't manage. Don't run both on the same nodes.</li>
+</ul>
+</li>
+<li><strong>Cost and monitoring:</strong><ul>
+<li><strong>Optimization tactics:</strong> <mark class="kw">Spot</mark> diversification across several families (m5, m5a, m6i) in 3+ AZs for availability, and <mark class="kw-act">bin-packing</mark> pods tightly to reduce node count.</li>
+<li><strong>Metrics:</strong> p99 latency for web (typically under 100 ms), queue depth for batch, and the pending-pod count for capacity.</li>
+<li><strong>Alerting:</strong> immediate for web SLO breaches, threshold-based for batch failures.</li>
+</ul>
+</li>
+</ul>
+<p><strong>Going deeper.</strong></p>
+<ul>
+<li>Packing pairs with the <strong>descheduler</strong>, which periodically <mark class="kw-act">evicts</mark> pods so they can be placed again on a tighter set of nodes.</li>
+<li>Its strategy must match the scheduler's: <code>HighNodeUtilization</code> goes with <mark class="kw">MostAllocated</mark>, and <code>LowNodeUtilization</code> goes with <mark class="kw">LeastAllocated</mark>.</li>
+<li>Mix them and you get an eviction loop.</li>
+<li>For training, every eviction costs a <mark class="kw-act">checkpoint</mark> and restart, so <mark class="kw">PodDisruptionBudgets</mark>, maintenance windows and excluded namespaces matter.</li>
+<li>
+<p>Model-parallel inference scales in <em>whole groups</em> (a 4-GPU replica can't become 3), so <mark class="kw-act">autoscale</mark> on requests per second or latency with <mark class="kw-tool">HPA</mark> or <mark class="kw-tool">KEDA</mark>, and keep replicas warm because model loading is slow.</p>
+</li>
+<li>
+<p>LLM servers break the usual <mark class="kw-act">autoscaling</mark> signals.</p>
+</li>
+<li>The default HPA watches CPU and memory, but the work happens on the GPU.</li>
+<li>Request-based scaling (<mark class="kw-tool">Knative</mark>'s KPA) treats a 10-token answer and a 10,000-token answer as the same.</li>
+<li>What works is <strong>KEDA</strong> on the model server's own metrics, such as <code>vllm:num_requests_waiting</code> or <code>vllm:num_requests_running</code>, or latency targets (<mark class="kw">TTFT</mark>, time per output token).</li>
+<li><mark class="kw-act">Scale-to-zero</mark> rarely fits: a new replica can take minutes to pull and load the model, so keep a warm minimum and alert on token latency and queue depth rather than CPU.</li>
+</ul>
+<h3 id="d03-4">CPU: shares and throttling</h3>
+<p><strong>Scenario.</strong> Users report that the web API is sometimes slow, with p99 latency spiking, but the CPU graphs for its pods look fine and the node is mostly idle. A batch job shares the node. Is the batch job stealing CPU, or is something else slowing the API down?</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d03-4.svg" data-title="CPU: shares and throttling" aria-label="Open diagram full screen: CPU: shares and throttling"><img src="diagrams/sections/d03-4.svg" alt="Diagram: CPU: shares and throttling" width="3814" height="1952" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> Layer 1, CPU, a <em>compressible</em> resource: when CPU is short, pods slow down rather than die. Two kernel mechanisms are at work.</p>
+<ul>
+<li><strong>CPU shares, who wins under contention:</strong> in a noisy-neighbour situation, Kubernetes relies on <mark class="kw">CPU shares</mark>, which come from your requests.<ul>
+<li><strong>Requests become priority:</strong> a <code>cpu: 1000m</code> request becomes 1024 shares, and a 500m request becomes 512 shares. (On <mark class="kw">cgroup v2</mark>, which Kubernetes 1.35+ requires, the file is <code>cpu.weight</code> on a different scale, but the ratio is the same.)
+    <pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: web</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: web</span><span class="ln">    <span class="tk">image</span>: my-company/web:1.0</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln kl">      <span class="tk">requests</span>: {cpu: 1000m}   <span class="tc"># -&gt; 1024 shares</span></span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: batch</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: batch</span><span class="ln">    <span class="tk">image</span>: my-company/batch:1.0</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln kl">      <span class="tk">requests</span>: {cpu: 500m}    <span class="tc"># -&gt; 512 shares</span></span></code></pre></li>
+<li><strong>The CFS logic:</strong> the kernel's fair scheduler (<mark class="kw">CFS</mark>, or <mark class="kw">EEVDF</mark> on Linux 6.6+) tracks how much CPU time each process has had and favours the ones that have had less.</li>
+<li><strong>When the CPU is 100% busy:</strong> the web service (1024 shares) is guaranteed 2/3 of the time and the batch job (512 shares) 1/3.</li>
+<li><strong>When the web service is idle:</strong> the batch job can use the spare CPU, but the moment the web service wakes up, batch is squeezed back to its 1/3.</li>
+</ul>
+</li>
+<li><strong>Throttling, the 100 ms quota window:</strong> a CPU <em>limit</em> is a speed limit the kernel enforces per 100 ms period.<ul>
+<li><strong>Example:</strong> a limit of 0.5 CPU (500m) gives 50 ms of run time every 100 ms.
+    <pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: api</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: api</span><span class="ln">    <span class="tk">image</span>: my-company/api:1.4</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln">      <span class="tk">requests</span>: {cpu: 250m}</span><span class="ln kl">      <span class="tk">limits</span>:   {cpu: 500m}    <span class="tc"># 50 ms of CPU time per 100 ms window</span></span></code></pre></li>
+<li><strong>The sprint:</strong> a multi-threaded app can use all 50 ms in the first 10 ms of the window, and is then frozen for the remaining 90 ms.</li>
+<li><strong>The wait:</strong> even if the node's CPU is 90% idle, the app can't run until the next window starts.</li>
+<li><strong>Normal vs. throttled:</strong> a request that normally takes 10 ms takes about 100 ms when it's frozen mid-calculation (10 ms of work plus about 90 ms of waiting).</li>
+</ul>
+</li>
+<li><strong>The impact, latency jitter:</strong> <mark class="kw-act">throttling</mark> stops and starts the app in tiny bursts, so average latency looks fine while p99 spikes wildly. This is the answer to the scenario: the API is hitting its own CPU limit, not losing CPU to the batch job.</li>
+</ul>
+<h3 id="d03-5">Kernel vs. Kubernetes</h3>
+<p><strong>Scenario.</strong> A developer asks a fair question: "I set <code>cpu: 250m</code>, but my pod uses a whole core when the node is quiet, and slows down when it's busy. So what does the request actually do, and who enforces it?"</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d03-5.svg" data-title="Kernel vs. Kubernetes" aria-label="Open diagram full screen: Kernel vs. Kubernetes"><img src="diagrams/sections/d03-5.svg" alt="Diagram: Kernel vs. Kubernetes" width="2992" height="982" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> How a Kubernetes CPU request turns into kernel behaviour. The Linux kernel is the enforcer; Kubernetes is the policy maker that tells it who matters.</p>
+<ul>
+<li><strong>The kernel doesn't know Kubernetes:</strong> it has no idea what a pod or "100m CPU" is. It only understands control groups (<mark class="kw">cgroups</mark>) and <mark class="kw">CPU shares</mark>.</li>
+<li><strong>The handshake, in three steps:</strong><ul>
+<li><strong>Kubernetes (the policy maker):</strong> you write <code>cpu: 250m</code> in your YAML.</li>
+<li><strong>The kubelet (the translator):</strong> it converts that number into something the kernel understands.</li>
+<li><strong>The Linux kernel (the enforcer):</strong> the <mark class="kw-tool">kubelet</mark> and container runtime write the value into the pod's cgroup (<code>cpu.shares</code> on <mark class="kw">cgroup v1</mark>, <code>cpu.weight</code> on <mark class="kw">cgroup v2</mark>), and the kernel enforces it; 1000m (one core) equals 1024 shares.</li>
+</ul>
+</li>
+<li><strong>When the node is idle:</strong> a pod that requests 100m but is the only thing running may use 100% of the CPU. The request isn't a cage.</li>
+<li><strong>When the node is under contention:</strong> if five pods all want 100%, the kernel divides time by shares. A pod with 1000m (1024 shares) gets 10 times more time than one with 100m (102 shares).</li>
+<li><strong>Admission control, Kubernetes' real job:</strong> the one thing the kernel can't do is stop a node from getting too crowded. The scheduler treats requests as reservations: on a 4-core node that already has 3.8 cores requested, it refuses to add more pods.</li>
+<li><strong>The consequence of skipping requests:</strong> the scheduler might pack 100 pods onto one node, and even with perfect fairness each pod would get about 1% of a CPU, so the whole application crawls.</li>
+<li><strong>Bridge to memory:</strong> CPU can be stretched by slowing things down, but memory is <mark class="kw">all-or-nothing</mark>.</li>
+</ul>
+<h3 id="d03-6">Memory: who gets killed</h3>
+<p><strong>Scenario.</strong> The web API and a batch job share a node. The node runs low on memory, and Kubernetes kills an API pod using only 150 MiB while the batch pod using 510 MiB survives. The API team is angry: "Why kill our small, important pod and keep the batch job?"</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d03-6.svg" data-title="Memory: who gets killed" aria-label="Open diagram full screen: Memory: who gets killed"><img src="diagrams/sections/d03-6.svg" alt="Diagram: Memory: who gets killed" width="2294" height="940" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> Layer 2, memory, a <em>non-compressible</em> resource: you can't slow memory down, so when it runs out someone has to die.</p>
+<ul>
+<li><strong>Two levels of OOM:</strong><ul>
+<li><strong>Container level:</strong> if a container goes over its own memory limit, the kernel kills processes inside that container.</li>
+<li><strong>Node level:</strong> if the whole server runs out of memory, even when no pod hit its limit, the kernel's <mark class="kw">OOM killer</mark> looks at every process on the node and picks a victim.</li>
+</ul>
+</li>
+<li><strong>QoS classes set the eviction risk:</strong> Kubernetes gives every pod a <mark class="kw">QoS</mark> class from its <mark class="kw">requests and limits</mark>: <mark class="kw">BestEffort</mark> (highest risk), <mark class="kw">Burstable</mark> (medium), <mark class="kw">Guaranteed</mark> (lowest).</li>
+<li><strong>The scoreboard, <code>oom_score_adj</code>:</strong> the <mark class="kw-tool">kubelet</mark> tags every process with an OOM <mark class="kw-act">score</mark> adjustment so the kernel knows who matters. A higher score means more likely to be killed.<ul>
+<li><strong>BestEffort:</strong> 1000, "kill me first".</li>
+<li><strong>Burstable:</strong> 1000 − 1000 × (memory request ÷ node memory), kept between 2 and 999, so a bigger request makes the pod safer.</li>
+<li><strong>Guaranteed:</strong> −997, "don't kill me".</li>
+</ul>
+</li>
+<li><strong>The worked example (two Burstable pods):</strong> the API pod requested 100 Mi and uses 150 Mi (50 Mi over). The batch pod requested 500 Mi and uses 510 Mi (10 Mi over). Both use more than they requested, and nobody gave them different priorities, so the kubelet <mark class="kw-act">evicts</mark> the pod furthest over its <em>request</em>: <strong>the API pod goes first</strong>, even though it uses far less memory. That's the scenario's answer: Kubernetes doesn't know the API is important unless you tell it.</li>
+<li><strong>The fix, in the API's spec:</strong> set its memory request close to what it really uses (or make it Guaranteed, with requests equal to limits), and give it a higher <mark class="kw">PriorityClass</mark> than batch (<a href="deep-dives/d04-batch-realtime.html#d03-2">Priority, preemption and QoS</a>). Either change would have made the batch pod the one evicted. How the memory request and limit become kernel settings is in the <mark class="kw">cgroups</mark> deep dive (<a href="deep-dives/d05-cgroups.html#d04-1">Policy maker, translator, enforcer</a>).</li>
+<li><strong>Not the scheduling score:</strong> this score is about killing a pod, not about choosing a node. The two are unrelated, so a pod the scheduler placed on a "great" node can still be the one that dies.</li>
+</ul>
+<blockquote>
+<p><strong>Note: scheduler score vs. OOM score</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Scheduler score</th>
+<th>OOM / eviction ranking</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Question it answers</td>
+<td>Which <strong>node</strong> should this new pod go to?</td>
+<td>Which <strong>pod</strong> should die when a node runs out of memory?</td>
+</tr>
+<tr>
+<td>Who calculates it</td>
+<td>kube-scheduler, once, at placement</td>
+<td>The kubelet (eviction) or the Linux kernel (OOM killer), later, under memory pressure</td>
+</tr>
+<tr>
+<td>Based on</td>
+<td>Plugin grades × weights (see <a href="deep-dives/d01-scheduler.html#d01-4">Score × weight</a>)</td>
+<td>Memory used vs. <em>requested</em>, pod priority, and QoS class (<code>oom_score_adj</code>)</td>
+</tr>
+<tr>
+<td>Lifetime</td>
+<td>Forgotten as soon as the pod is placed</td>
+<td>Worked out fresh when memory runs out</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>What the scheduler saw doesn't protect the pod:</strong> it may have given the node a great score because it looked empty, but nobody looks at that score again.</li>
+<li><strong>Under memory pressure, the kubelet ranks pods for eviction:</strong> first pods using more memory than they <em>requested</em>, then lower priority, then whoever is furthest over its request.</li>
+<li><strong>If the kernel's OOM killer acts first,</strong> it uses <code>oom_score</code>: memory use plus the QoS-based <code>oom_score_adj</code> above. So an "important" pod that uses more than it requested can still be the one that's killed. Setting memory requests close to real use, or making the pod Guaranteed, is what actually protects it.</li>
+</ul>
+</blockquote>
+<h3 id="d03-7">Network: the unmanaged resource</h3>
+<p><strong>Scenario.</strong> An API pod's latency suddenly spikes and it starts dropping connections, yet its CPU and memory graphs look perfectly normal. Hours later someone notices that a backup pod in a different namespace, on the same node, started a large transfer at exactly that time.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d03-7.svg" data-title="Network: the unmanaged resource" aria-label="Open diagram full screen: Network: the unmanaged resource"><img src="diagrams/sections/d03-7.svg" alt="Diagram: Network: the unmanaged resource" width="1933" height="1297" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> Layer 3, network, an <em>unmanaged</em> resource: unlike CPU and memory, standard Kubernetes doesn't control it at all.</p>
+<ul>
+<li><strong>The Wild West, unmanaged bandwidth:</strong> Kubernetes treats the network as an all-you-can-eat buffet. There is no <code>network-requests</code> or <code>network-limits</code> field in the pod spec.<ul>
+<li><strong>The problem:</strong> a busy API pod and a backup-sync pod share a node, and the backup pod starts a 10 Gbps transfer.</li>
+<li><strong>The result:</strong> the node's physical NIC is saturated. The API's latency spikes or it drops connections, while its CPU and memory look normal.</li>
+</ul>
+</li>
+<li><strong>The noisy-neighbour effect:</strong><ul>
+<li><strong>Shared fate:</strong> every pod on the node shares the same pipe to the outside world.</li>
+<li><strong>Silent failures:</strong> most monitoring is per pod, so you see your app failing without realizing an unrelated pod in another namespace is hogging the bandwidth.</li>
+</ul>
+</li>
+<li><strong>Solutions, taming the traffic:</strong><ul>
+<li><strong>A. Linux <code>tc</code> (traffic control):</strong> shape traffic on the node at the kernel level.</li>
+<li><strong>B. CNI bandwidth plugins:</strong> most modern CNIs (<mark class="kw-tool">Calico</mark>, or the standard bandwidth plugin) let you set ingress and egress limits with annotations in the pod YAML; <mark class="kw-tool">Cilium</mark>'s bandwidth manager supports the egress annotation.</li>
+</ul>
+</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: backup-sync</span><span class="ln">  <span class="tk">annotations</span>:</span><span class="ln kl">    <span class="tk">kubernetes.io/ingress-bandwidth</span>: 1G   <span class="tc"># needs a CNI with the bandwidth plugin</span></span><span class="ln kl">    <span class="tk">kubernetes.io/egress-bandwidth</span>: 1G</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: sync</span><span class="ln">    <span class="tk">image</span>: my-company/backup-sync:1.0</span></code></pre>
+<ul>
+<li><strong>Architecture tip, the EKS benefit:</strong> current Nitro instances are EBS-optimized by default, so <mark class="kw">EBS</mark> traffic has its own dedicated bandwidth and doesn't compete with user traffic. The <code>n</code> variants (such as <code>m5n</code> and <code>c5n</code>) add much higher network bandwidth on top. (The diagram's wording, that only <code>m5n</code>/<code>c5n</code> separate the two, is outdated.)</li>
+</ul>
+<h3 id="d03-8">Storage I/O: the other unmanaged resource</h3>
+<p><strong>Scenario.</strong> The production database's disk latency jumps from 1 ms to 200 ms, its liveness probe starts failing, and Kubernetes restarts it, which makes things worse. The database itself is doing nothing unusual; a log-archiver pod sharing the same volume has just started a huge read.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d03-8.svg" data-title="Storage I/O: the other unmanaged resource" aria-label="Open diagram full screen: Storage I/O: the other unmanaged resource"><img src="diagrams/sections/d03-8.svg" alt="Diagram: Storage I/O: the other unmanaged resource" width="2983" height="1933" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> Layer 4, storage I/O, also <em>unmanaged</em> at the container level. AWS limits the speed of the whole <mark class="kw">EBS</mark> volume, but Kubernetes has no way to say "pod A gets 80% of the disk and pod B gets 20%".</p>
+<ul>
+<li><strong>Per-volume vs. per-container mismatch:</strong><ul>
+<li><strong>AWS's view:</strong> you pay for performance per volume (for example 3,000 <mark class="kw">IOPS</mark> on <mark class="kw">gp3</mark>). AWS only sees the volume; when it hits 3,000 IOPS, the whole disk is <mark class="kw-act">throttled</mark>, no matter which pod caused it.</li>
+<li><strong>Kubernetes' view:</strong> several pods on the same node can share one <code>ReadWriteOnce</code> volume, a node's local disk, or the node's bandwidth to EBS.</li>
+<li><strong>The example:</strong> a background log archiver uses all 3,000 IOPS, and the production database on the same disk goes from 1 ms to 200 ms latency.</li>
+</ul>
+</li>
+<li><strong>The missing controller, <code>blkio</code>:</strong> the Linux kernel has a block I/O <mark class="kw">cgroup</mark> controller (<code>blkio</code> on <mark class="kw">cgroup v1</mark>, <code>io</code> with <code>io.max</code> and <code>io.weight</code> on <mark class="kw">cgroup v2</mark>) that can set weights or byte-per-second limits. Kubernetes exposes CPU and memory in the pod spec but not <code>blkio</code>; there is no <code>resources.limits.iops</code> field.</li>
+<li><strong>The consequences of unmanaged I/O:</strong> a saturated disk causes a blocking ripple effect.<ul>
+<li><strong>I/O wait:</strong> the CPU sits idle waiting for the disk, so CPU graphs look low while the app feels very slow.</li>
+<li><strong>Stuck processes:</strong> a process writing to a saturated disk enters uninterruptible sleep (the <code>D</code> state in <code>top</code>) and can't be killed until the I/O finishes.</li>
+<li><strong>Liveness probe failures:</strong> if the health check writes a small file and the disk is too slow, the probe fails and Kubernetes restarts the pod, making things worse. That's the scenario.</li>
+</ul>
+</li>
+<li><strong>How to fix it (the hard way):</strong><ul>
+<li><strong>Dedicated volumes:</strong> give every critical pod its own EBS volume through its own <mark class="kw">PVC</mark>, so pod A's disk use physically can't affect pod B.</li>
+<li><strong>Static guardrails:</strong> set the cgroup I/O limits on worker nodes yourself, for example with a privileged DaemonSet or a node agent. The <mark class="kw-tool">kubelet</mark> has no setting for it. It works, but it's hard to maintain.</li>
+<li><strong>Instance selection:</strong> EBS-optimized instances keep disk and network traffic off the same physical pipe on the EC2 host.</li>
+</ul>
+</li>
+</ul></div>
+    </div>
+    <aside class="companion" aria-label="Reading progress and key terms"></aside>
+  </div>
+  <nav class="pager" aria-label="More deep dives"><a class="prev" href="deep-dives/d03-multischeduler.html">← Kubernetes Multi-Scheduler</a><a class="next" href="deep-dives/d05-cgroups.html">cgroups →</a></nav>
+</article>
+    <footer>
+      <p>Facts about Kubernetes, Kueue and AWS reflect public documentation at the time of writing.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt">
+  <div class="vbar">
+    <span class="vt" id="vt"></span>
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zfit">Fit</button>
+    <button type="button" id="z100">100%</button>
+    <a id="vraw" href="#" target="_blank" rel="noopener">Open SVG</a>
+    <button type="button" id="vclose">Close (Esc)</button>
+  </div>
+  <div class="stage" id="stage"><img id="vimg" alt=""></div>
+  <div class="vhelp">Scroll or pinch to zoom · drag to pan · double-click to zoom in</div>
+</div>
+
+<script>
+// Accordions: expand / collapse all, and open the right item when a link points inside one.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".acc-tools button");
+  if (!b) return;
+  var open = b.getAttribute("data-acc") === "open";
+  b.closest(".acc-region").querySelectorAll("details.acc").forEach(function (d) { d.open = open; });
+});
+function openToHash() {
+  if (!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!el) return;
+  var d = el.closest("details.acc"), changed = false;
+  while (d) { if (!d.open) { d.open = true; changed = true; } d = d.parentElement && d.parentElement.closest("details.acc"); }
+  if (changed) setTimeout(function () { el.scrollIntoView({block: "start"}); }, 0);
+}
+window.addEventListener("hashchange", openToHash);
+window.addEventListener("load", openToHash);
+
+(function () {
+  var viewer = document.getElementById('viewer'), stage = document.getElementById('stage'),
+      img = document.getElementById('vimg'), vt = document.getElementById('vt'), raw = document.getElementById('vraw');
+  var s = 1, x = 0, y = 0, lastFocus = null, pts = new Map(), pinch = null;
+
+  function apply() {
+    var n = natural();
+    img.style.width = (n.w * s) + 'px'; img.style.height = (n.h * s) + 'px';
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+  }
+  var nat = null;
+  function natural() { return nat || { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 }; }
+  function fit() {
+    var n = natural(), r = stage.getBoundingClientRect();
+    s = Math.min(r.width / n.w, r.height / n.h) * 0.98;
+    x = (r.width - n.w * s) / 2; y = (r.height - n.h * s) / 2; apply();
+  }
+  function zoomAt(f, cx, cy) {
+    var ns = Math.min(12, Math.max(0.05, s * f));
+    x = cx - (cx - x) * (ns / s); y = cy - (cy - y) * (ns / s); s = ns; apply();
+  }
+  function center(f) { var r = stage.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); }
+
+  function open(src, title, btn) {
+    lastFocus = btn; vt.textContent = title; raw.href = src;
+    viewer.classList.add('on'); document.body.style.overflow = 'hidden';
+    nat = null; img.style.width = ''; img.style.height = '';
+    img.onload = function () {
+      nat = { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 };
+      fit();
+      if (s < 1) { var r = stage.getBoundingClientRect(); s = 1; x = 16; y = Math.max(16, (r.height - nat.h) / 2); apply(); }
+    };
+    img.src = src; if (img.complete && img.naturalWidth) img.onload();
+    document.getElementById('vclose').focus();
+  }
+  function close() {
+    viewer.classList.remove('on'); document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+
+  document.querySelectorAll('.diagram .open').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.dataset.src, b.dataset.title, b); });
+  });
+  document.getElementById('vclose').addEventListener('click', close);
+  document.getElementById('zin').addEventListener('click', function () { center(1.4); });
+  document.getElementById('zout').addEventListener('click', function () { center(1 / 1.4); });
+  document.getElementById('zfit').addEventListener('click', fit);
+  document.getElementById('z100').addEventListener('click', function () {
+    var r = stage.getBoundingClientRect(); zoomAt(1 / s, r.width / 2, r.height / 2);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('on')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') center(1.25);
+    else if (e.key === '-') center(0.8);
+    else if (e.key === '0') fit();
+  });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault(); var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect(); zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+  });
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('drag');
+    if (pts.size === 2) { var a = Array.from(pts.values()); pinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts.has(e.pointerId)) return;
+    var p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), r = stage.getBoundingClientRect();
+      zoomAt(d / pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); pinch = d;
+    } else if (pts.size === 1) { x += dx; y += dy; apply(); }
+  });
+  function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  window.addEventListener('resize', function () { if (viewer.classList.contains('on')) fit(); });
+
+
+  // Inline diagrams: real size (readable 12px text) unless the diagram is narrower than the column.
+  function sizeInline(im) {
+    var w = im.naturalWidth, box = im.parentElement.clientWidth - 28;
+    if (!w) return;
+    im.style.width = (w > box ? w : Math.min(w * 1.25, box)) + 'px';
+    var note = im.parentElement.parentElement.querySelector('.scrollnote');
+    if (w > box && !note) {
+      note = document.createElement('span'); note.className = 'scrollnote';
+      note.textContent = 'Wide diagram: scroll sideways, or open full screen to zoom.';
+      im.parentElement.parentElement.appendChild(note);
+    }
+  }
+  document.querySelectorAll('.diagram img').forEach(function (im) {
+    if (im.complete) sizeInline(im); else im.addEventListener('load', function () { sizeInline(im); });
+  });
+  // Pictures change the page height as they load; land on the linked section again once they're in.
+  window.addEventListener('load', function () {
+    if (!location.hash) return;
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+
+  // Keep the current page visible in the index rail.
+  var cur = document.querySelector('.rail a.current');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block: 'center'});
+})();
+</script>
+<script>
+// Reading companion: builds itself from the page. Sections light up as you reach them, and every key term
+// you read past flies from the text into the "Picked up" list.
+(function () {
+  var aside = document.querySelector('.companion'), prose = document.querySelector('.read-main .prose');
+  if (!aside || !prose) return;
+  var wide = window.matchMedia('(min-width: 1360px)'), still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var heads = [].slice.call(prose.querySelectorAll('h3[id], h4[id]'));
+  var marks = [].slice.call(prose.querySelectorAll('mark.kw, mark.kw-act, mark.kw-tool'));
+  if (heads.length < 3 && marks.length < 6) { aside.remove(); return; }
+  var page = location.href.split('#')[0];
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function go(target, e) {
+    if (e) e.preventDefault();
+    var d = target.closest('details.acc');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details.acc'); }
+    target.scrollIntoView({ block: target.matches('mark') ? 'center' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (target.id) history.replaceState(null, '', page + '#' + target.id);
+    return target;
+  }
+
+  // sections: every h3 with the h4s under it
+  var secs = [];
+  heads.forEach(function (h) {
+    if (h.tagName === 'H3' || !secs.length) secs.push({ h: h, subs: [] });
+    else secs[secs.length - 1].subs.push(h);
+  });
+
+  // key terms: one per word family, in reading order (same grouping as the build's highlighter)
+  function norm(w) { w = w.toLowerCase().trim(); return w.length > 4 ? w.replace(/(?:ations?|ions?|ings?|e[sd]|s|e)$/, '') : w; }
+  var terms = [], byKey = {};
+  marks.forEach(function (m) {
+    var k = norm(m.textContent);
+    if (!byKey[k]) {
+      byKey[k] = { text: m.textContent.trim(), marks: [], got: false,
+                   kind: m.classList.contains('kw-act') ? 'act' : m.classList.contains('kw-tool') ? 'tool' : 'idea' };
+      terms.push(byKey[k]);
+    }
+    byKey[k].marks.push(m);
+  });
+
+  // panel
+  var box = el('div', 'cmp');
+  var head = el('div', 'cmp-card cmp-reveal'); head.style.setProperty('--k', 0);
+  head.appendChild(el('p', 'cmp-label', 'Your progress'));
+  var meter = el('div', 'cmp-meter'), fill = el('span'); meter.appendChild(fill); head.appendChild(meter);
+  var stats = el('p', 'cmp-stats'), pctEl = el('b', null, '0%'), leftEl = el('span');
+  stats.appendChild(pctEl); stats.appendChild(document.createTextNode(' read · ')); stats.appendChild(leftEl);
+  head.appendChild(stats); box.appendChild(head);
+
+  if (secs.length > 1) {
+    var map = el('nav', 'cmp-card cmp-map cmp-reveal'); map.style.setProperty('--k', 1);
+    map.setAttribute('aria-label', 'Sections');
+    map.appendChild(el('p', 'cmp-label', 'Sections'));
+    var ol = el('ol');
+    secs.forEach(function (s) {
+      s.li = el('li', 'cmp-sec');
+      var a = el('a', null, s.h.textContent); a.href = page + '#' + s.h.id;
+      a.addEventListener('click', function (e) { go(s.h, e); });
+      s.li.appendChild(a);
+      if (s.subs.length) {
+        var wrap = el('div', 'cmp-subwrap'), sub = el('ol', 'cmp-sub');
+        s.subEl = sub; s.links = [];
+        s.subs.forEach(function (h, k) {
+          var li = el('li'), b = el('a', null, h.textContent); li.style.setProperty('--k', k);
+          b.href = page + '#' + h.id; b.addEventListener('click', function (e) { go(h, e); });
+          li.appendChild(b); sub.appendChild(li); s.links.push(b);
+        });
+        wrap.appendChild(sub); s.li.appendChild(wrap);
+      }
+      ol.appendChild(s.li);
+    });
+    map.appendChild(ol); box.appendChild(map);
+  }
+
+  var chips = null, countEl = null, empty = null, got = 0;
+  if (terms.length) {
+    var tb = el('section', 'cmp-card cmp-terms cmp-reveal'); tb.style.setProperty('--k', 2);
+    tb.setAttribute('aria-label', 'Key terms picked up');
+    var lab = el('p', 'cmp-label', 'Picked up'); countEl = el('span', 'cmp-count'); lab.appendChild(countEl); tb.appendChild(lab);
+    empty = el('p', 'cmp-empty', 'Key terms collect here as you read past them. Click one to jump back to it.');
+    tb.appendChild(empty);
+    chips = el('ul', 'cmp-chips'); chips.setAttribute('aria-live', 'polite'); tb.appendChild(chips);
+    var leg = el('p', 'cmp-legend');
+    [['act', 'actions'], ['', 'ideas'], ['tool', 'tools']].forEach(function (x) {
+      var s = el('span'); s.appendChild(el('i', x[0])); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    });
+    tb.appendChild(leg); box.appendChild(tb);
+    countEl.textContent = '0 of ' + terms.length;
+  }
+  aside.appendChild(box);
+
+  var words = (prose.textContent.match(/\S+/g) || []).length;
+
+  function shown(n) { return n.getClientRects().length > 0; }
+  function collect(line, vh) {
+    if (!chips) return;
+    var batch = [];
+    terms.forEach(function (t) {
+      if (t.got) return;
+      for (var i = 0; i < t.marks.length; i++) {
+        var m = t.marks[i];
+        if (!shown(m)) continue;
+        var r = m.getBoundingClientRect();
+        if (r.top < line) { t.got = true; t.from = m; t.rect = r; batch.push(t); return; }
+      }
+    });
+    if (!batch.length) return;
+    got += batch.length;
+    countEl.textContent = got + ' of ' + terms.length;
+    if (empty) { empty.remove(); empty = null; }
+    var flights = 0;
+    batch.forEach(function (t, k) {
+      var li = el('li'), c = el('button', 'cmp-chip ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      c.type = 'button'; c.title = 'Jump to "' + t.text + '"';
+      c.addEventListener('click', function () {
+        var m = go(t.from); m.classList.remove('cmp-flash'); void m.offsetWidth; m.classList.add('cmp-flash');
+      });
+      li.appendChild(c); chips.appendChild(li);
+      var visible = t.rect.bottom > 0 && t.rect.top < vh;
+      if (still.matches || !visible || flights >= 6 || !wide.matches) { li.classList.add('pop'); return; }
+      flights++; li.classList.add('wait'); t.li = li; t.delay = flights * 90;
+    });
+    chips.scrollTop = chips.scrollHeight;
+    batch.forEach(function (t) {
+      if (!t.li) return;
+      var li = t.li, m = t.from, to = li.firstChild.getBoundingClientRect(), from = m.getBoundingClientRect();
+      var g = el('span', 'cmp-ghost ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      g.style.left = to.left + 'px'; g.style.top = to.top + 'px';
+      document.body.appendChild(g);
+      var dx = from.left - to.left, dy = from.top - to.top, mx = dx * 0.45, my = dy * 0.45 - 60;
+      m.classList.remove('cmp-absorb'); void m.offsetWidth; m.classList.add('cmp-absorb');
+      var anim = g.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + dx + 'px,' + (dy - 6) + 'px) scale(1.08)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1.15)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1 }
+      ], { duration: 900, delay: t.delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' });
+      function land() { g.remove(); li.classList.remove('wait'); li.classList.add('pop'); }
+      anim.onfinish = land; anim.oncancel = land;
+      delete t.li;
+    });
+  }
+
+  var lastCur = null;
+  function showCurrent(cur) {
+    if (!map || cur === lastCur) return;
+    lastCur = cur;
+    function fit() {
+      var li = secs[Math.max(cur, 0)].li, top = li.offsetTop, h = map.clientHeight;
+      if (map.scrollHeight <= h) return;
+      var a = li.firstChild, end = top + a.offsetHeight + 24;
+      if (top < map.scrollTop + 28 || end > map.scrollTop + h)
+        map.scrollTo({ top: Math.max(0, top - h / 4), behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    fit(); setTimeout(fit, 550);  // again once the opening sub-list has settled
+  }
+  var queued = false, awake = false;
+  var ready = false;  // terms start flying once the panel has faded in
+  function wake() {
+    if (awake) return;
+    awake = true; aside.classList.add('awake');
+    setTimeout(function () { ready = true; soon(); }, still.matches ? 0 : 650);
+  }
+  function update() {
+    queued = false;
+    if (!wide.matches) return;
+    var vh = window.innerHeight, line = vh * 0.32;
+    var pr = prose.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (line - pr.top) / Math.max(1, pr.height)));
+    if (window.scrollY + vh >= document.documentElement.scrollHeight - 4) p = 1;
+    fill.style.transform = 'scaleX(' + p + ')';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    var mins = Math.ceil(words * (1 - p) / 230);
+    leftEl.textContent = p >= 1 ? 'finished' : (mins <= 1 ? 'about a minute left' : 'about ' + mins + ' min left');
+
+    if (secs.length > 1) {
+      var tops = secs.map(function (s) { return s.h.getBoundingClientRect().top; });
+      var cur = -1;
+      tops.forEach(function (t, i) { if (t < line) cur = i; });
+      showCurrent(cur);
+      secs.forEach(function (s, i) {
+        var end = i + 1 < secs.length ? tops[i + 1] : pr.bottom;
+        var sp = i < cur ? 1 : i > cur ? 0 : Math.min(1, Math.max(0, (line - tops[i]) / Math.max(1, end - tops[i])));
+        s.li.style.setProperty('--p', sp.toFixed(3));
+        s.li.classList.toggle('done', i < cur);
+        s.li.classList.toggle('current', i === cur);
+        s.li.classList.toggle('seen', i <= cur + 1);
+        if (!s.links) return;
+        var here = -1;
+        s.subs.forEach(function (h, k) { if (shown(h) && h.getBoundingClientRect().top < line) here = k; });
+        s.links.forEach(function (a, k) { a.classList.toggle('done', k < here); a.classList.toggle('here', k === here); });
+        if (i === cur && here >= 0 && s.here !== here) {
+          s.here = here;
+          var a = s.links[here], sub = s.subEl;
+          if (a.offsetTop < sub.scrollTop || a.offsetTop + a.offsetHeight > sub.scrollTop + sub.clientHeight)
+            sub.scrollTo({ top: a.offsetTop - sub.clientHeight / 3, behavior: still.matches ? 'auto' : 'smooth' });
+        }
+      });
+    }
+    if (ready) collect(vh * 0.62, vh);
+  }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', function () { wake(); soon(); }, { passive: true });
+  window.addEventListener('resize', soon);
+  document.addEventListener('toggle', soon, true);
+  if (wide.addEventListener) wide.addEventListener('change', soon);
+  // the panel arrives on the first scroll; if the reader lands mid-page or just waits, it arrives anyway
+  if (window.scrollY > 40 || location.hash) setTimeout(function () { wake(); soon(); }, 300);
+  setTimeout(function () { wake(); soon(); }, 2500);
+  soon();
+})();
+</script>
+
+</body>
+</html>

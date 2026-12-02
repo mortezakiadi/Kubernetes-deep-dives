@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300px" height="620px" viewBox="0 0 1300 620" style="background:#ffffff"><title>Deployment contract</title><defs><marker id="a-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#059669"/></marker><marker id="a-ok-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#059669"/></marker><marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/></marker><marker id="a-bad-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/></marker><marker id="a-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#334155"/></marker><marker id="a-flow-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#334155"/></marker><marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="a-blue-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker><marker id="a-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#94a3b8"/></marker><marker id="a-muted-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#94a3b8"/></marker></defs><rect width="1300" height="620" fill="#ffffff"/><text x="650" y="32" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#0f172a">One model profile, rendered into each engine's own configuration</text>
+<rect x="30" y="70" width="290" height="250" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
+<text x="42" y="92" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#92400e">Model profile qwen-32b-fp8-tp2</text>
+<text x="42" y="114" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#334155">weights sha256:5e1f · FP8 checkpoint · TP 2 ·</text>
+<text x="42" y="128" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#334155">16k context · KV share 0.88 · prefix caching</text>
+<text x="42" y="142" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#334155">on</text>
+<rect x="370" y="70" width="440" height="74" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<text x="382" y="91.5" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1e40af">vLLM adapter</text>
+<text x="382" y="113.0" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#334155">--tensor-parallel-size 2 --max-model-len 16384 --gpu-memory-utilization</text>
+<text x="382" y="126.5" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#334155">0.88 --enable-prefix-caching</text>
+<path d="M 320 195 L 370 107" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a-flow)"/>
+<rect x="370" y="158" width="440" height="74" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<text x="382" y="179.5" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1e40af">SGLang adapter</text>
+<text x="382" y="201.0" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#334155">--tp 2 --context-length 16384 --mem-fraction-static 0.88 (radix cache on)</text>
+<path d="M 320 195 L 370 195" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a-flow)"/>
+<rect x="370" y="246" width="440" height="74" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<text x="382" y="267.5" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1e40af">TensorRT-LLM adapter</text>
+<text x="382" y="289.0" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#334155">llm_api.yaml: tensor_parallel_size 2 · max_seq_len 16384 ·</text>
+<text x="382" y="302.5" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#334155">kv_cache_config</text>
+<path d="M 320 195 L 370 283" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a-flow)"/>
+<rect x="860" y="70" width="410" height="110" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+<text x="872" y="92" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#065f46">Same front door</text>
+<text x="872" y="114" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#334155">OpenAI-compatible API behind one gateway; clients and benchmarks</text>
+<text x="872" y="128" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#334155">unchanged</text>
+<rect x="860" y="200" width="410" height="120" rx="8" fill="#f8fafc" stroke="#475569" stroke-width="1.6"/>
+<text x="872" y="222" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Same metrics</text>
+<text x="872" y="244" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#334155">engine metrics mapped to common names (queue, running, KV usage,</text>
+<text x="872" y="258" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#334155">tokens/s) + DCGM</text>
+<path d="M 810 107 L 860 125" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#a-muted)"/>
+<path d="M 810 195 L 860 230" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#a-muted)"/>
+<path d="M 810 283 L 860 260" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#a-muted)"/>
+<rect x="30" y="345" width="1240" height="85" rx="10" fill="#ffffff" fill-opacity="1" stroke="#cbd5e1"/>
+<text x="50" y="373" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Deployment paths</text>
+<text x="50" y="400" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">Deployment per engine (single node)</text>
+<text x="390" y="400" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">Dynamo DGD: vLLM / SGLang / TRT-LLM workers</text>
+<text x="860" y="400" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#1d4ed8">KServe LLMInferenceService (llm-d)</text>
+<rect x="30" y="455" width="1240" height="80" rx="10" fill="#fef2f2" stroke="#dc2626"/>
+<text x="50" y="487.0" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#b91c1c">Before: a Helm chart per engine, written by whoever tried it first. One reserved 90% of GPU memory,</text>
+<text x="50" y="513" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#334155">another 85%, and that alone changed batch sizes.</text>
+<rect x="30" y="555" width="1240" height="44" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+<text x="42" y="577.5" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#065f46">Fairness-relevant settings live in the profile; adapters are tested on every engine release</text></svg>
