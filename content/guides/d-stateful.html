@@ -1,0 +1,321 @@
+<!-- The roadmap page for deep dive 08: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>PostgreSQL, Kafka and Cassandra move onto a cluster that so far only ran stateless services. A database keeps its data on a disk, and on AWS that disk is an EBS volume that lives in one zone. So the databases get their own nodes, the right disks and backups, and replicas spread across zones. Then the page follows a PVC all the way down to a formatted disk inside the pod.</p>
+</section>
+
+<section class="ill-sec" id="ill-pets">
+  <h2 class="ill-h">Cattle and pets go on different nodes</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 600" role="img" aria-labelledby="s1t">
+      <title id="s1t">The first try put the databases on cheap Spot nodes next to everything else, and one Spot reclaim took out two Cassandra replicas at once. Stateless services are cattle: short-lived, scaled horizontally, CPU- or network-bound, fast to start and stop, and they tolerate failure. Their node group is about 70% Spot and 30% On-Demand, scaled fast by Karpenter. Stateful apps are pets: they need a stable identity, are I/O-bound, scale vertically, start and stop slowly and are sensitive to failure. Their node group is On-Demand only, with EBS-optimized instances and the taint stateful=true:NoSchedule. A StatefulSet creates pods one at a time from 0 to N, gives each a stable DNS name through a headless Service and a PVC name such as data-db-0 that survives restarts. A PodDisruptionBudget with minAvailable 2 keeps the quorum of a 3-node ring during voluntary disruptions only, not Spot reclaims.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">The first try: the databases on cheap Spot nodes, next to everything else</text>
+        <text x="500" y="80" class="s c red">one Spot reclaim took out two Cassandra replicas at once</text>
+
+        <rect x="20" y="116" width="470" height="244" rx="10" class="f-blue"/>
+        <text x="255" y="150" class="t c">Stateless: cattle</text>
+        <text x="255" y="188" class="s c">short-lived, scaled horizontally</text>
+        <text x="255" y="214" class="s c">CPU- or network-bound</text>
+        <text x="255" y="240" class="s c">start fast, tolerate failure</text>
+        <text x="255" y="284" class="s c">node group: ~70% Spot, 30% On-Demand</text>
+        <text x="255" y="310" class="s c">scaled fast by Karpenter</text>
+
+        <rect x="510" y="116" width="470" height="244" rx="10" class="f-orange"/>
+        <text x="745" y="150" class="t c">Stateful: pets</text>
+        <text x="745" y="188" class="s c">stable identity, I/O-bound</text>
+        <text x="745" y="214" class="s c">scale vertically, start slowly</text>
+        <text x="745" y="240" class="s c">sensitive to failure</text>
+        <text x="745" y="284" class="s c">node group: On-Demand only,</text>
+        <text x="745" y="310" class="s c">EBS-optimized instances</text>
+        <text x="745" y="336" class="s c">taint stateful=true:NoSchedule</text>
+
+        <rect x="20" y="380" width="960" height="200" rx="10" class="f-green"/>
+        <text x="500" y="414" class="t c">What a StatefulSet gives the database</text>
+        <rect x="40" y="432" width="300" height="130" rx="8" class="f-paper"/>
+        <text x="190" y="466" class="t c">Order</text>
+        <text x="190" y="500" class="s c">pods start one at a time,</text>
+        <text x="190" y="526" class="s c">0 to N, for quorum</text>
+        <rect x="350" y="432" width="300" height="130" rx="8" class="f-paper"/>
+        <text x="500" y="466" class="t c">Stable names</text>
+        <text x="500" y="500" class="s c">DNS via a headless Service</text>
+        <text x="500" y="526" class="s c">PVC names like data-db-0</text>
+        <rect x="660" y="432" width="300" height="130" rx="8" class="f-paper"/>
+        <text x="810" y="466" class="t c">PDB minAvailable: 2</text>
+        <text x="810" y="500" class="s c">quorum of a 3-node ring</text>
+        <text x="810" y="526" class="s c red">voluntary disruptions only</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The team's first try put PostgreSQL and Cassandra on cheap Spot nodes next to everything else, and one Spot reclaim took out two Cassandra replicas at once. Stateless services are <strong>cattle</strong>: they start fast and tolerate failure, so their node group can be about 70% Spot. Databases are <strong>pets</strong>: they need a stable identity, start slowly and suffer when they fail. Their node group is On-Demand only, and the taint <code>stateful=true:NoSchedule</code> keeps other pods off it.</p>
+  <p>A StatefulSet creates the pods one at a time, gives each a stable DNS name through a headless Service, and keeps a predictable PVC name such as <code>data-db-0</code> across restarts. A PodDisruptionBudget with <code>minAvailable: 2</code> stops drains, upgrades and Karpenter consolidation from breaking the quorum of a 3-node ring. It can't stop hardware failures or Spot reclaims, which is why the node group matters.</p>
+  {{step1}}
+</section>
+
+<section class="ill-sec" id="ill-disks">
+  <h2 class="ill-h">Pick the disks, the backups and the network</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 560" role="img" aria-labelledby="s2t">
+      <title id="s2t">EBS is for anything that writes: gp3 is the default and about 20% cheaper than gp2, io2 Block Express is for very high IOPS, XFS gives better parallel I/O, and the reclaim policy is Retain in production and Delete in development. EFS is for shared reads such as ML models and shared configuration, mounted ReadOnlyMany and readOnly true, and not for databases because its latency is too high. Backup: Velero takes EBS snapshots plus the Kubernetes object definitions, pg_dump makes a logically consistent backup, and backups go to S3 with lifecycle policies. Network: cluster placement groups keep chatty replicas close, ENA uses SR-IOV and ENA Express adds SRD, and prefix delegation raises the number of pods per node. Local NVMe is for fast data that can be lost; with Karpenter's RAID0 instance store policy every emptyDir lands on it.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="200" rx="10" class="f-blue"/>
+        <text x="255" y="54" class="t c">EBS: anything that writes</text>
+        <text x="255" y="92" class="s c">gp3: the default, ~20% cheaper than gp2</text>
+        <text x="255" y="120" class="s c">io2 Block Express: very high IOPS</text>
+        <text x="255" y="148" class="s c">XFS: better parallel I/O</text>
+        <text x="255" y="176" class="s c">Retain in production, Delete in dev</text>
+
+        <rect x="510" y="20" width="470" height="200" rx="10" class="f-yellow"/>
+        <text x="745" y="54" class="t c">EFS: shared reads</text>
+        <text x="745" y="92" class="s c">ML models, shared configuration</text>
+        <text x="745" y="120" class="s c">many pods read, none write</text>
+        <text x="745" y="148" class="s c">ReadOnlyMany, readOnly: true</text>
+        <text x="745" y="182" class="s c red">not for databases: latency too high</text>
+
+        <rect x="20" y="240" width="470" height="180" rx="10" class="f-green"/>
+        <text x="255" y="274" class="t c">Backup</text>
+        <text x="255" y="312" class="s c">Velero: EBS snapshots plus</text>
+        <text x="255" y="338" class="s c">the Kubernetes object definitions</text>
+        <text x="255" y="366" class="s c">pg_dump: a logically consistent copy</text>
+        <text x="255" y="394" class="s c">S3 with lifecycle policies, offsite</text>
+
+        <rect x="510" y="240" width="470" height="180" rx="10" class="f-orange"/>
+        <text x="745" y="274" class="t c">Network</text>
+        <text x="745" y="312" class="s c">cluster placement groups keep</text>
+        <text x="745" y="338" class="s c">"chatty" replicas close</text>
+        <text x="745" y="366" class="s c">ENA uses SR-IOV, ENA Express adds SRD</text>
+        <text x="745" y="394" class="s c">prefix delegation: more pods per node</text>
+
+        <rect x="20" y="440" width="960" height="100" rx="10" class="f-paper"/>
+        <text x="500" y="474" class="t c">Local NVMe: fast data you can afford to lose</text>
+        <text x="500" y="512" class="s c">Karpenter's RAID0 instance store policy puts every emptyDir on it, gone with the pod</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Databases write, so they get EBS. <strong>gp3</strong> is the default and about 20% cheaper than gp2, and <strong>io2 Block Express</strong> is for databases that need very high IOPS. In production the reclaim policy is <code>Retain</code>, so deleting a PVC doesn't delete the data. XFS handles parallel I/O better than ext4. EFS is too slow for a database, but it suits model weights and shared configuration that many pods only read.</p>
+  <p>Backups come in two kinds. Velero snapshots the EBS volumes and saves the Kubernetes objects, and a native tool such as <code>pg_dump</code> gives a logically consistent copy. Both go to S3. Cluster placement groups keep chatty replicas physically close, and prefix delegation lifts the per-node pod limit. Local NVMe disks are fast, but their data can be lost, so they hold only temporary data.</p>
+  {{step2}}
+</section>
+
+<section class="ill-sec" id="ill-place">
+  <h2 class="ill-h">Spread the replicas, then tune the node</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 690" role="img" aria-labelledby="s3t">
+      <title id="s3t">Without rules, all three Cassandra replicas landed in one AZ, and its outage took the whole database down. Topology spread constraints fix it: across zones maxSkew 1 is hard (DoNotSchedule), across nodes maxSkew 2 is soft (ScheduleAnyway). Six replicas end up two per zone. On a large two-socket server each socket has its own cores and local RAM; reaching the other socket's RAM crosses Intel UPI or AMD Infinity Fabric, which adds latency. The kubelet fix is cpuManagerPolicy static and topologyManagerPolicy single-numa-node: Guaranteed pods with whole-number CPUs get their own cores, with CPU and memory from one NUMA node. The I/O scheduler: none for NVMe, including EBS on Nitro; mq-deadline for SATA SSDs and older EBS; bfq for multi-tenant nodes, giving each process a budget of disk time.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="250" rx="10" class="f-paper"/>
+        <text x="500" y="54" class="s c red">Without rules, all three replicas landed in one AZ, and its outage took the database down</text>
+        <rect x="40" y="74" width="290" height="110" rx="8" class="f-yellow"/>
+        <text x="185" y="104" class="t c">zone a</text>
+        <rect x="60" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="120" y="150" class="s c">replica</text>
+        <rect x="190" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="250" y="150" class="s c">replica</text>
+        <rect x="355" y="74" width="290" height="110" rx="8" class="f-yellow"/>
+        <text x="500" y="104" class="t c">zone b</text>
+        <rect x="375" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="435" y="150" class="s c">replica</text>
+        <rect x="505" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="565" y="150" class="s c">replica</text>
+        <rect x="670" y="74" width="290" height="110" rx="8" class="f-yellow"/>
+        <text x="815" y="104" class="t c">zone c</text>
+        <rect x="690" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="750" y="150" class="s c">replica</text>
+        <rect x="820" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="880" y="150" class="s c">replica</text>
+        <text x="500" y="218" class="s c">across zones: maxSkew 1, hard (DoNotSchedule)</text>
+        <text x="500" y="246" class="s c">across nodes: maxSkew 2, soft (ScheduleAnyway)</text>
+
+        <rect x="20" y="290" width="960" height="210" rx="10" class="f-blue"/>
+        <rect x="40" y="310" width="260" height="100" rx="8" class="f-yellow"/>
+        <text x="170" y="346" class="t c">socket 0</text>
+        <text x="170" y="380" class="s c">cores + local RAM</text>
+        <rect x="700" y="310" width="260" height="100" rx="8" class="f-yellow"/>
+        <text x="830" y="346" class="t c">socket 1</text>
+        <text x="830" y="380" class="s c">cores + local RAM</text>
+        <path d="M310 360 L688 360 M678 352 L689 360 L678 368" class="arrow"/>
+        <text x="500" y="342" class="s c">reading the other socket's RAM</text>
+        <text x="500" y="390" class="s c red">crosses UPI or Infinity Fabric: slower</text>
+        <text x="500" y="446" class="s c">kubelet: cpuManagerPolicy static, topologyManagerPolicy single-numa-node</text>
+        <text x="500" y="476" class="s c">Guaranteed pods with whole CPUs get their own cores, CPU and RAM from one NUMA node</text>
+
+        <rect x="20" y="520" width="300" height="150" rx="10" class="f-green"/>
+        <text x="170" y="554" class="t c">none</text>
+        <text x="170" y="590" class="s c">NVMe, and EBS on Nitro</text>
+        <text x="170" y="616" class="s c">the device queues itself</text>
+        <rect x="350" y="520" width="300" height="150" rx="10" class="f-green"/>
+        <text x="500" y="554" class="t c">mq-deadline</text>
+        <text x="500" y="590" class="s c">SATA SSDs, older EBS</text>
+        <text x="500" y="616" class="s c">consistent latency</text>
+        <rect x="680" y="520" width="300" height="150" rx="10" class="f-green"/>
+        <text x="830" y="554" class="t c">bfq</text>
+        <text x="830" y="590" class="s c">multi-tenant nodes:</text>
+        <text x="830" y="616" class="s c">each process gets a</text>
+        <text x="830" y="642" class="s c">budget of disk time</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A Cassandra cluster spanned three zones, yet all three replicas landed in the zone with the most free capacity. When that zone went down, so did the database. Topology spread constraints stop this. Across zones, <code>maxSkew: 1</code> is a hard rule, so the replica count per zone never differs by more than one. Across nodes, <code>maxSkew: 2</code> is only a preference.</p>
+  <p>On a large two-socket server, each socket has its own cores and its own RAM. A query running on one socket whose data sits in the other socket's RAM is slower. With the kubelet's static CPU manager and the <code>single-numa-node</code> topology policy, a Guaranteed pod with whole CPUs gets its own cores, and its memory comes from the same NUMA node. The disk queue matters too. On NVMe, the <code>none</code> I/O scheduler leaves the queueing to the device.</p>
+  {{step3}}
+</section>
+
+<section class="ill-sec" id="ill-zones">
+  <h2 class="ill-h">Each disk lives in one zone</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 720" role="img" aria-labelledby="s4t">
+      <title id="s4t">An EBS volume is locked to one Availability Zone, so a pod can't move to another zone and take its disk along. Strategy 1, a StatefulSet per AZ such as db-az-a and db-az-b, each pinned with a nodeSelector, while the database replicates across zones itself. Strategy 2, WaitForFirstConsumer: the volume is made in the pod's zone, but if that AZ fails the pod is stuck. Strategy 3, active-passive: one replica in AZ-A, protected by regional EBS snapshots and a pg_dump CronJob to S3; on failover, restore the snapshot in AZ-B and move the nodeSelector. How EBS counts IOPS: one IOPS is one I/O of 256 KiB or less, so a 1 MB write is 1024 divided by 256, 4 IOPS. gp2 volumes earn credits while idle and burst to 3,000 IOPS; after hours of load they drop to 3 IOPS per GiB, minimum 100. gp3 has a flat 3,000 IOPS baseline and no burst credits. Watch BurstBalance on gp2, where 0% means the cliff, and VolumeQueueLength.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">An EBS volume is locked to one Availability Zone.</text>
+        <text x="500" y="80" class="s c red">A pod can't move to another zone and take its disk along.</text>
+
+        <rect x="20" y="116" width="300" height="230" rx="10" class="f-blue"/>
+        <text x="170" y="150" class="t c">① A StatefulSet per AZ</text>
+        <text x="170" y="188" class="s c">db-az-a, db-az-b, …</text>
+        <text x="170" y="214" class="s c">each pinned by nodeSelector</text>
+        <text x="170" y="252" class="s c">the database replicates</text>
+        <text x="170" y="278" class="s c">across zones itself</text>
+        <rect x="350" y="116" width="300" height="230" rx="10" class="f-yellow"/>
+        <text x="500" y="150" class="t c">② WaitForFirstConsumer</text>
+        <text x="500" y="188" class="s c">the volume is made</text>
+        <text x="500" y="214" class="s c">in the pod's zone</text>
+        <text x="500" y="252" class="s c red">if that AZ fails,</text>
+        <text x="500" y="278" class="s c red">the pod is stuck</text>
+        <rect x="680" y="116" width="300" height="230" rx="10" class="f-orange"/>
+        <text x="830" y="150" class="t c">③ Active-passive</text>
+        <text x="830" y="188" class="s c">one replica in AZ-A</text>
+        <text x="830" y="214" class="s c">EBS snapshots (regional)</text>
+        <text x="830" y="240" class="s c">+ a pg_dump CronJob to S3</text>
+        <text x="830" y="278" class="s c">failover: restore in AZ-B,</text>
+        <text x="830" y="304" class="s c">move the nodeSelector</text>
+
+        <text x="500" y="392" class="t c">How EBS counts IOPS</text>
+        <rect x="20" y="410" width="300" height="200" rx="10" class="f-green"/>
+        <text x="170" y="444" class="t c">The unit</text>
+        <text x="170" y="482" class="s c">1 IOPS = one I/O</text>
+        <text x="170" y="508" class="s c">of 256 KiB or less</text>
+        <text x="170" y="546" class="s c">a 1 MB write =</text>
+        <text x="170" y="572" class="s c">1024 ÷ 256 = 4 IOPS</text>
+        <rect x="350" y="410" width="300" height="200" rx="10" class="f-pink"/>
+        <text x="500" y="444" class="t c">gp2: the cliff</text>
+        <text x="500" y="482" class="s c">idle volumes earn credits,</text>
+        <text x="500" y="508" class="s c">burst to 3,000 IOPS</text>
+        <text x="500" y="546" class="s c red">hours of load: down to</text>
+        <text x="500" y="572" class="s c red">3 IOPS per GiB (min 100)</text>
+        <rect x="680" y="410" width="300" height="200" rx="10" class="f-blue"/>
+        <text x="830" y="444" class="t c">gp3: flat</text>
+        <text x="830" y="482" class="s c">3,000 IOPS baseline,</text>
+        <text x="830" y="508" class="s c">no burst credits</text>
+        <text x="830" y="546" class="s c">provision more</text>
+        <text x="830" y="572" class="s c">if you need it</text>
+
+        <rect x="20" y="630" width="960" height="70" rx="10" class="f-paper"/>
+        <text x="500" y="672" class="s c">Watch BurstBalance on gp2 (0% means the cliff), and VolumeQueueLength on gp3</text>
+      </g>
+    </svg>
+  </figure>
+  <p>An EBS volume can't leave its zone, so a pod that moves zones loses its disk. There are three ways to live with that. A StatefulSet per zone lets the database replicate across zones itself, the way Postgres streaming, Cassandra multi-DC and Kafka do. <code>WaitForFirstConsumer</code> creates each volume in its pod's zone, but the pod is stuck if that zone fails. For a single Postgres primary, active-passive keeps one replica in AZ-A and restores the latest regional snapshot in AZ-B when AZ-A goes down.</p>
+  <p>EBS counts one IOPS per I/O of up to 256 KiB, so a 1 MB write costs 4 IOPS. A gp2 volume earns burst credits while idle and spends them to reach 3,000 IOPS. Hours of heavy writes empty the tank, and it drops to 3 IOPS per GiB. gp3 has a flat 3,000 IOPS baseline with no credits to run out of.</p>
+  {{step4}}
+</section>
+
+<section class="ill-sec" id="ill-pvc">
+  <h2 class="ill-h">From a PVC to a disk in the pod</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 720" role="img" aria-labelledby="s5t">
+      <title id="s5t">The volume attachment flow in five steps. 1 Request: you create a PVC. 2 Create: the CSI controller calls the EC2 API to create an EBS volume. 3 Attach: once the scheduler knows the pod's node, the controller calls AttachVolume for that instance. 4 Format: the CSI node pod sees the new device, for example /dev/nvme1n1, and formats it. 5 Mount: the node pod mounts it on the host and it is mapped into the container. With Immediate binding the volume is made at once, maybe in us-east-1a while the pod needs us-east-1b; WaitForFirstConsumer waits for the scheduler's node and makes the volume in its zone. The apartment analogy: the PVC is the rental application, I need 50 GB of fast storage; the StorageClass is the brochure, Gold for io2 and Silver for gp3; the PV is the physical apartment, the real EBS disk. Settings that bite: Multi-Attach, io1 and io2 only, up to 16 instances, needs a clustered filesystem like GFS2 or the app's own locking; ext4 data=writeback can leave garbage blocks after a crash, so keep data=ordered; noatime is a small free saving.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="176" height="130" rx="10" class="f-yellow"/>
+        <text x="108" y="54" class="t c">1 Request</text>
+        <text x="108" y="92" class="s c">you create</text>
+        <text x="108" y="118" class="s c">a PVC</text>
+        <path d="M198 85 L214 85 M207 79 L215 85 L207 91" class="arrow"/>
+        <rect x="216" y="20" width="176" height="130" rx="10" class="f-blue"/>
+        <text x="304" y="54" class="t c">2 Create</text>
+        <text x="304" y="92" class="s c">CSI controller:</text>
+        <text x="304" y="118" class="s c">CreateVolume</text>
+        <path d="M394 85 L410 85 M403 79 L411 85 L403 91" class="arrow"/>
+        <rect x="412" y="20" width="176" height="130" rx="10" class="f-blue"/>
+        <text x="500" y="54" class="t c">3 Attach</text>
+        <text x="500" y="92" class="s c">AttachVolume to</text>
+        <text x="500" y="118" class="s c">the pod's node</text>
+        <path d="M590 85 L606 85 M599 79 L607 85 L599 91" class="arrow"/>
+        <rect x="608" y="20" width="176" height="130" rx="10" class="f-green"/>
+        <text x="696" y="54" class="t c">4 Format</text>
+        <text x="696" y="92" class="s c">node pod formats</text>
+        <text x="696" y="118" class="s c">/dev/nvme1n1</text>
+        <path d="M786 85 L802 85 M795 79 L803 85 L795 91" class="arrow"/>
+        <rect x="804" y="20" width="176" height="130" rx="10" class="f-green"/>
+        <text x="892" y="54" class="t c">5 Mount</text>
+        <text x="892" y="92" class="s c">on the host, then</text>
+        <text x="892" y="118" class="s c">into the container</text>
+
+        <rect x="20" y="170" width="470" height="130" rx="10" class="f-pink"/>
+        <text x="255" y="204" class="t c">Immediate</text>
+        <text x="255" y="242" class="s c">the volume is made at once,</text>
+        <text x="255" y="268" class="s c red">maybe in us-east-1a, pod in us-east-1b</text>
+        <rect x="510" y="170" width="470" height="130" rx="10" class="f-green"/>
+        <text x="745" y="204" class="t c">WaitForFirstConsumer</text>
+        <text x="745" y="242" class="s c">waits for the scheduler's node,</text>
+        <text x="745" y="268" class="s c">then makes the volume in its zone</text>
+
+        <rect x="20" y="320" width="300" height="160" rx="10" class="f-yellow"/>
+        <text x="170" y="354" class="t c">PVC</text>
+        <text x="170" y="390" class="s c">the rental application</text>
+        <text x="170" y="428" class="s c">"I need 50 GB of</text>
+        <text x="170" y="454" class="s c">fast storage"</text>
+        <rect x="350" y="320" width="300" height="160" rx="10" class="f-orange"/>
+        <text x="500" y="354" class="t c">StorageClass</text>
+        <text x="500" y="390" class="s c">the brochure</text>
+        <text x="500" y="428" class="s c">Gold: io2</text>
+        <text x="500" y="454" class="s c">Silver: gp3</text>
+        <rect x="680" y="320" width="300" height="160" rx="10" class="f-blue"/>
+        <text x="830" y="354" class="t c">PV</text>
+        <text x="830" y="390" class="s c">the physical apartment</text>
+        <text x="830" y="428" class="s c">the real EBS disk</text>
+
+        <rect x="20" y="500" width="960" height="200" rx="10" class="f-paper"/>
+        <text x="500" y="534" class="t c">Disk settings that bite</text>
+        <text x="500" y="574" class="s c">Multi-Attach: io1 and io2 only, up to 16 instances.</text>
+        <text x="500" y="600" class="s c red">Two servers on one disk corrupt it, unless a clustered filesystem or the app does the locking.</text>
+        <text x="500" y="640" class="s c">ext4 data=writeback is faster, but a crash can leave garbage blocks. Keep data=ordered.</text>
+        <text x="500" y="676" class="s c">noatime: a small but free saving for databases.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A few seconds after a developer creates a PVC, a formatted disk appears in the pod. The EBS CSI driver does the work in two places. Its controller pods call the AWS API to create the volume and attach it to the node the scheduler picked. Its node pods, one per worker node, format the new device and mount it. With the default <code>Immediate</code> binding, the volume can be made in <code>us-east-1a</code> while the pod needs <code>us-east-1b</code>. <code>WaitForFirstConsumer</code> waits for the scheduler first.</p>
+  <p>The PVC is a rental application, the StorageClass is the brochure of tiers, and the PV is the apartment itself, the real EBS disk. Some disk settings can hurt. Multi-Attach lets up to 16 instances share an io1 or io2 volume, but without a clustered filesystem or locking in the app, the data gets corrupted. ext4's <code>data=writeback</code> can leave garbage after a crash. Databases such as MySQL skip the page cache with <code>O_DIRECT</code>, because they already cache data in their own buffer pool.</p>
+  {{step5}}
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Cattle and pets</dt><dd>Stateless pods that can be replaced at any time, and stateful pods that each have their own identity and data.</dd>
+    <dt>StatefulSet</dt><dd>A workload that starts pods in order and gives each a stable name and its own PVC.</dd>
+    <dt>PodDisruptionBudget (PDB)</dt><dd>A rule that limits how many pods voluntary disruptions such as drains may take down at once.</dd>
+    <dt>Quorum</dt><dd>The number of replicas a database needs up to keep working, such as 2 of a 3-node ring.</dd>
+    <dt>EBS</dt><dd>Network-attached block storage on AWS. Each volume lives in one Availability Zone.</dd>
+    <dt>Reclaim policy</dt><dd>What happens to the disk when its PVC is deleted: <code>Retain</code> keeps it, <code>Delete</code> removes it.</dd>
+    <dt>Topology spread constraint</dt><dd>A rule that spreads pods evenly across zones or nodes. <code>maxSkew</code> is the largest allowed difference.</dd>
+    <dt>NUMA node</dt><dd>One socket's cores together with the RAM attached to that socket.</dd>
+    <dt>I/O scheduler</dt><dd>The kernel's queue in front of a disk.</dd>
+    <dt>Burst credits</dt><dd>gp2's stored-up IOPS. Once they run out, the volume falls to its baseline.</dd>
+    <dt>CSI driver</dt><dd>The plug-in that turns Kubernetes storage requests into real disk operations, here on EBS.</dd>
+    <dt>WaitForFirstConsumer</dt><dd>A binding mode that waits until the pod is scheduled, then creates the volume in that node's zone.</dd>
+    <dt>O_DIRECT</dt><dd>A way for a database to read and write the disk without going through the kernel's page cache.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Databases get their own On-Demand node group, kept apart with a taint. A StatefulSet gives them order and stable names, and a PDB protects quorum during drains.</li>
+    <li>Use gp3 by default, io2 Block Express for very high IOPS and <code>Retain</code> in production. Back up with Velero and a native dump, both to S3.</li>
+    <li>Spread replicas across zones with a hard <code>maxSkew: 1</code>. On big servers, keep a database's CPU and memory on one NUMA node.</li>
+    <li>EBS can't leave its zone, so pick one of three cross-zone strategies. Large writes cost more IOPS than you'd expect, and gp2 bursting has a cliff.</li>
+    <li>The CSI driver creates, attaches, formats and mounts the disk. <code>WaitForFirstConsumer</code> puts it in the pod's zone.</li>
+  </ul>
+</section>

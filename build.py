@@ -479,6 +479,13 @@ GUIDES = {
         "Who can reach the Kubernetes API, and what are they allowed to do?",
         "How do you encrypt tenant traffic and control where it goes?",
     ],
+    "d-stateful": [
+        "Why do databases need their own nodes, and what does a StatefulSet add?",
+        ("Which disks, backups and network do the databases get?", 2),
+        ("How do you spread the replicas and tune the node so queries stay fast?", 3),
+        ("How does a database survive losing a zone, and how does EBS count IOPS?", 2),
+        ("How does a PVC become a formatted disk, and which disk settings can hurt?", 3),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}

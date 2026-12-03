@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Stateful workloads: databases on Kubernetes: the path · Kubernetes deep dives</title>
+<meta name="description" content="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
+   scenario entries on the right; every diagram sits on a white "sheet". */
+:root {
+  --paper: #f3f5f7;
+  --sheet: #ffffff;
+  --ink: #141a22;
+  --muted: #56606d;
+  --line: #d5dbe2;
+  --accent: #1d4ed8;
+  --accent-soft: #e3eafc;
+  --mark: #b45309;
+  --mark-soft: #fdf0dc;
+  --tool: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+    --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+  --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px;
+  border-right: 1px solid var(--line); }
+.rail .brand { font: 600 18px/1.25 var(--font-display); margin: 0 0 18px; }
+.rail h3 { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 22px 0 8px; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+  font-size: 14px; line-height: 1.35; }
+.rail a b { font: 500 12px var(--font-mono); color: var(--accent); margin-right: 6px; }
+.rail a:hover, .rail a.current { background: var(--accent-soft); }
+
+main { padding: 48px clamp(16px, 4vw, 56px) 80px; max-width: 1560px; min-width: 0; }
+.hero h1 { font: 700 clamp(32px, 4.4vw, 52px)/1.05 var(--font-display); margin: 0 0 14px; text-wrap: balance; }
+.hero .sub { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
+.hero .prose { max-width: 70ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.stats li { font: 500 13px var(--font-mono); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums; }
+
+.part { margin: 64px 0 8px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.part h2 { font: 700 30px/1.15 var(--font-display); margin: 0 0 6px; }
+.part p { color: var(--muted); margin: 0; max-width: 70ch; }
+
+.entry { margin: 40px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+.entry-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.tag { font: 500 13px var(--font-mono); color: var(--accent); }
+.deep .tag { color: var(--mark); }
+.entry h2 { font: 600 clamp(24px, 2.6vw, 32px)/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12px var(--font-mono); background: var(--accent-soft); color: var(--accent);
+  padding: 3px 8px; border-radius: 4px; }
+
+.diagram { margin: 0 0 22px; position: relative; }
+.diagram .open { position: relative; display: block; width: 100%; padding: 14px; border: 1px solid var(--line);
+  background: var(--sheet); border-radius: 10px; cursor: zoom-in; }
+.diagram .open { overflow-x: auto; overflow-y: hidden; }
+.diagram img { display: block; height: auto; max-width: none; }
+.diagram .scrollnote { display: block; margin-top: 6px; font: 500 12px var(--font-mono); color: var(--muted); }
+.diagram .hint { position: absolute; right: 12px; bottom: 12px; font: 500 12px var(--font-mono);
+  background: #141a22; color: #fff; padding: 5px 9px; border-radius: 5px; opacity: .85; }
+
+.prose { max-width: 72ch; }
+.prose h3x { font: 600 19px/1.3 var(--font-display); margin: 26px 0 6px; letter-spacing: .01em; }
+.prose p, .prose li { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 22px; margin: 0 0 12px; }
+.prose code { font: 14px var(--font-mono); background: var(--mark-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.related { font-size: 14px; color: var(--muted); }
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+
+.byline { font: 500 14px var(--font-mono); color: var(--muted); margin: -8px 0 18px; }
+.railnote { margin-top: 22px; font-size: 13px; }
+.rail li.notes a b { color: var(--mark); }
+.toc { margin: 0 0 22px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-soft, transparent); max-width: 72ch; }
+.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 28px; font-size: 14px; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+.prose h3 { font: 600 22px/1.25 var(--font-display); margin: 44px 0 8px; padding-top: 14px; border-top: 1px dashed var(--line); text-wrap: balance; }
+.prose h3:first-child { margin-top: 8px; }
+.prose figure.diagram { margin: 16px 0 16px; max-width: none; }
+.prose { max-width: 980px; }
+.prose > p, .prose > ul, .prose > ol, .prose > blockquote { max-width: 72ch; }
+.prose blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--mark); background: var(--mark-soft); border-radius: 0 6px 6px 0; }
+.prose blockquote p { margin: 0; }
+.prose pre { max-width: 88ch; margin: 8px 0 14px 22px; padding: 12px 14px; background: #0f1720; color: #e6edf3; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--font-mono); }
+.prose pre code { background: none; padding: 0; font: inherit; color: inherit; }
+.prose mark.kw-tool { background: none; color: var(--tool); font-weight: 600; }
+.prose pre.snippet .ln { display: block; min-height: 1.55em; white-space: pre; }
+.prose pre.snippet .tk { color: #7dd3fc; }
+.prose pre.snippet .tc { color: #8b949e; font-style: italic; }
+.prose pre.snippet .kl { background: rgba(250, 204, 21, .16); box-shadow: inset 3px 0 #facc15; margin: 0 -14px; padding: 0 14px; color: #fff3c4; }
+.prose pre.snippet .kl .tk { color: #fde68a; font-weight: 600; }
+.prose pre.snippet .kl .tc { color: #e5c76b; }
+.prose pre.snippet.numbered { counter-reset: kl; }
+.prose pre.snippet.numbered .ln { padding-left: 26px; }
+.prose pre.snippet.numbered .kl { position: relative; padding-left: 40px; }
+.prose pre.snippet.numbered .kl::before { counter-increment: kl; content: counter(kl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #facc15; color: #1e293b; font: 700 10px/16px var(--font-mono); text-align: center; }
+.legend mark { margin-right: 2px; }
+.prose table code { white-space: nowrap; }
+.prose table { border-collapse: collapse; margin: 10px 0 14px; font-size: 14.5px; max-width: 100%; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose thead th { background: var(--accent-soft); font-weight: 600; }
+/* colour-coded plugin tables: a row has the colour of the pod-spec field that triggers it */
+.prose table.plugmap td:first-child { padding-left: 16px; }
+.prose table.plugmap tr.g1 td { background: hsla(2, 80%, 55%, 0.18); }
+.prose table.plugmap tr.g1 td:first-child { box-shadow: inset 6px 0 0 hsl(2, 70%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g2 td { background: hsla(28, 90%, 55%, 0.2); }
+.prose table.plugmap tr.g2 td:first-child { box-shadow: inset 6px 0 0 hsl(28, 80%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g3 td { background: hsla(52, 95%, 50%, 0.24); }
+.prose table.plugmap tr.g3 td:first-child { box-shadow: inset 6px 0 0 hsl(52, 85%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g4 td { background: hsla(85, 70%, 50%, 0.22); }
+.prose table.plugmap tr.g4 td:first-child { box-shadow: inset 6px 0 0 hsl(85, 60%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g5 td { background: hsla(140, 60%, 45%, 0.2); }
+.prose table.plugmap tr.g5 td:first-child { box-shadow: inset 6px 0 0 hsl(140, 50%, 33%); padding-left: 16px; }
+.prose table.plugmap tr.g6 td { background: hsla(172, 70%, 42%, 0.2); }
+.prose table.plugmap tr.g6 td:first-child { box-shadow: inset 6px 0 0 hsl(172, 60%, 30%); padding-left: 16px; }
+.prose table.plugmap tr.g7 td { background: hsla(195, 85%, 50%, 0.2); }
+.prose table.plugmap tr.g7 td:first-child { box-shadow: inset 6px 0 0 hsl(195, 75%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g8 td { background: hsla(220, 80%, 58%, 0.2); }
+.prose table.plugmap tr.g8 td:first-child { box-shadow: inset 6px 0 0 hsl(220, 70%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g9 td { background: hsla(258, 65%, 62%, 0.2); }
+.prose table.plugmap tr.g9 td:first-child { box-shadow: inset 6px 0 0 hsl(258, 55%, 50%); padding-left: 16px; }
+.prose table.plugmap tr.g10 td { background: hsla(295, 65%, 58%, 0.2); }
+.prose table.plugmap tr.g10 td:first-child { box-shadow: inset 6px 0 0 hsl(295, 55%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g11 td { background: hsla(328, 85%, 58%, 0.2); }
+.prose table.plugmap tr.g11 td:first-child { box-shadow: inset 6px 0 0 hsl(328, 75%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g12 td { background: hsla(210, 12%, 50%, 0.24); }
+.prose table.plugmap tr.g12 td:first-child { box-shadow: inset 6px 0 0 hsl(210, 10%, 38%); padding-left: 16px; }
+.prose table.mini td:not(:first-child), .prose table.mini th:not(:first-child) { text-align: center; }
+.prose table.mini tr.sum td { font-weight: 600; background: rgba(127,127,127,.06); }
+.prose table.mini td.no { color: #b91c1c; font-weight: 600; }
+.prose table.mini td.yes { color: #15803d; font-weight: 600; }
+.prose div.anchor { scroll-margin-top: 80px; }
+.prose .acc-region { margin: 6px 0 14px; }
+.prose .acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+.prose .acc-tools button { font: 500 12.5px var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); cursor: pointer; }
+.prose .acc-tools button:hover { background: var(--accent-soft); }
+.prose details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: rgba(127,127,127,.03); }
+.prose details.acc[open] { background: transparent; box-shadow: 0 1px 0 var(--line); }
+.prose details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; }
+.prose details.acc > summary::-webkit-details-marker { display: none; }
+.prose details.acc > summary::after { content: "▸"; margin-left: auto; color: var(--accent); transition: transform .15s; }
+.prose details.acc[open] > summary::after { transform: rotate(90deg); }
+.prose details.acc > summary:hover { color: var(--accent); }
+.prose .acc-num { flex: none; min-width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.prose details.acc.gd { margin-top: 18px; border-style: dashed; }
+.prose details.acc.gd > summary .acc-title { text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; color: var(--accent); }
+.prose .acc-count { font-weight: 400; font-size: 13px; color: var(--muted); }
+.prose details.acc.gd .acc-body { padding-left: 16px; }
+.prose .acc-body { padding: 0 16px 10px 48px; }
+.prose details.acc.step .acc-body { padding-left: 16px; }
+.prose details.acc.step > summary .acc-title { font-weight: 600; }
+.prose .acc-body > p:first-child { margin-top: 0; }
+.prose mark.kw { background: none; color: var(--accent); font-weight: 600; }
+.prose mark.kw-act { background: var(--mark-soft); color: var(--mark); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+.prose > p > strong:first-child, .prose blockquote > p > strong:first-child { font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-right: 4px; }
+.prose strong { color: var(--ink); }
+.key-legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+.post .tag { color: var(--mark); }
+.design .tag { color: var(--tool); }
+.rail li.design a b { color: var(--tool); }
+@media (max-width: 700px) { .toc ol { columns: 1; } }
+
+/* Full-screen viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; background: rgba(12,15,20,.94); }
+.viewer.on { display: flex; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; flex-wrap: wrap; }
+.vbar .vt { flex: 1; min-width: 0; font: 600 16px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar button, .vbar a { font: 500 13px var(--font-mono); color: #fff; background: #2a3340; border: 1px solid #3c4756;
+  border-radius: 6px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+.vbar button:hover, .vbar a:hover { background: #3a4656; }
+.stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: #fff; margin: 0 14px 14px; border-radius: 8px; }
+.stage.drag { cursor: grabbing; }
+.stage img { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-drag: none; max-width: none; max-height: none; }
+.vhelp { color: #c9d1db; font: 12px var(--font-mono); padding: 0 14px 10px; }
+
+/* one page per entry */
+.entry-head .home { font: 500 13px var(--font-mono); text-decoration: none; }
+.entry-head h1 { font: 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+.entry { margin-top: 0; padding-top: 0; border-top: 0; }
+.toc .toc-h { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+.toc ol { columns: 1; }
+.toc ol.sub { columns: 1; list-style: none; padding: 0; margin: 3px 0 8px; display: flex; flex-wrap: wrap; gap: 3px 0; font-size: 13.5px; }
+.toc ol.sub li { margin: 0; }
+.toc ol.sub li:not(:last-child)::after { content: "·"; color: var(--muted); margin: 0 8px; }
+.toc > ol > li { margin-top: 6px; font-weight: 600; }
+.toc ol.sub li { font-weight: 400; }
+.prose h4 { font: 600 18px/1.3 var(--font-display); margin: 30px 0 6px; text-wrap: balance; }
+.prose h4 + pre, .prose h4 + figure { margin-top: 8px; }
+.open-layout .prose pre { margin-left: 0; }
+.open-layout .prose blockquote { max-width: 72ch; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin: 56px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-weight: 600; }
+.rail .rail-toc { list-style: none; margin: 2px 0 8px 10px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-soft); }
+.rail .rail-toc a { font-size: 13px; padding: 3px 6px; color: var(--muted); }
+.rail .rail-toc a:hover { color: var(--ink); }
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; background: rgba(127,127,127,.03); }
+.card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.card .cnum { font: 500 12px var(--font-mono); color: var(--accent); }
+.card .ct { font: 600 18px/1.25 var(--font-display); }
+.card .cd { font-size: 14px; color: var(--muted); }
+.card .cm { font: 500 12px var(--font-mono); color: var(--muted); }
+#designs .card .cnum { color: var(--tool); }
+
+/* Reading companion: the empty right margin of an entry page. It fills in as you read:
+   a section map that lights up, and the key terms you scroll past "fly" over into it. */
+.companion { display: none; }
+@media (min-width: 1360px) {
+  .read-grid { display: grid; grid-template-columns: minmax(0, 980px) 280px; gap: 0 44px; align-items: start; }
+  .read-main { min-width: 0; }
+  .companion { display: block; position: sticky; top: 20px; }
+}
+.cmp { --tool-soft: color-mix(in srgb, var(--tool) 14%, transparent); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 40px); font-size: 13px; line-height: 1.4; }
+.cmp-reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+  transition-delay: calc(var(--k, 0) * 140ms); }
+.companion.awake .cmp-reveal { opacity: 1; transform: none; }
+.cmp-card { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--accent-soft) 22%, transparent); }
+.cmp-label { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cmp-count { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cmp-meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--tool)); transition: transform .35s ease-out; }
+.cmp-stats { margin: 8px 0 0; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-stats b { color: var(--ink); }
+.cmp-map { flex: 0 1 auto; min-height: 96px; overflow-y: auto; position: relative; scrollbar-width: thin; overscroll-behavior: contain; }
+.cmp-map ol { list-style: none; margin: 0; padding: 0; }
+.cmp-sec { position: relative; padding: 0 0 10px 24px; }
+.cmp-sec::before, .cmp-sec::after { content: ""; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 2px; border-radius: 2px; }
+.cmp-sec::before { background: var(--line); }
+.cmp-sec::after { background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); transition: transform .3s ease-out; }
+.cmp-sec:last-child::before, .cmp-sec:last-child::after { display: none; }
+.cmp-sec > a { display: block; color: var(--muted); text-decoration: none; font-weight: 500; opacity: .55; transition: opacity .5s, color .5s; }
+.cmp-sec > a::before { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--paper); transition: background .4s, border-color .4s, box-shadow .4s; }
+.cmp-sec.seen > a { opacity: 1; }
+.cmp-sec.done > a::before { background: var(--accent); border-color: var(--accent); }
+.cmp-sec.current > a { color: var(--ink); opacity: 1; font-weight: 600; }
+.cmp-sec.current > a::before { border-color: var(--accent); background: var(--sheet); animation: cmpPulse 2.2s ease-out infinite; }
+.cmp-sec > a:hover { color: var(--accent); opacity: 1; }
+.cmp-subwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.2,.8,.2,1); }
+.cmp-sec.current .cmp-subwrap { grid-template-rows: 1fr; }
+.cmp-sub { position: relative; min-height: 0; overflow: hidden auto; max-height: 30vh; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
+.cmp-sec.current .cmp-sub { padding-top: 6px; }
+.cmp-sub li { opacity: 0; }
+.cmp-sec.current .cmp-sub li { animation: cmpIn .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--k, 0) * 40ms); }
+.cmp-sub a { display: flex; gap: 6px; padding: 2px 4px; border-radius: 5px; color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.cmp-sub a::before { content: "○"; flex: none; width: 1em; color: var(--line); transition: color .3s; }
+.cmp-sub a.done::before { content: "✓"; color: var(--tool); }
+.cmp-sub a.here { color: var(--ink); background: var(--accent-soft); }
+.cmp-sub a.here::before { content: "●"; color: var(--accent); }
+.cmp-sub a:hover { color: var(--accent); }
+.cmp-terms { display: flex; flex-direction: column; flex: 1 1 200px; min-height: 200px; }
+.cmp-empty { margin: 0; color: var(--muted); font-style: italic; }
+.cmp-chips { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; min-height: 0;
+  scrollbar-width: thin; }
+.cmp-chip, .cmp-ghost { font: 500 12px/1.2 var(--font-body); padding: 3px 8px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.cmp-chip { cursor: pointer; background: var(--accent-soft); color: var(--accent); }
+.cmp-chip.act, .cmp-ghost.act { background: var(--mark-soft); color: var(--mark); }
+.cmp-chip.tool, .cmp-ghost.tool { background: var(--tool-soft, rgba(15,118,110,.14)); color: var(--tool); }
+.cmp-ghost { background: var(--accent-soft); color: var(--accent); }
+.cmp-chip:hover { border-color: currentColor; }
+.cmp-chips li.wait { visibility: hidden; }
+.cmp-chips li.pop .cmp-chip { animation: cmpPop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.cmp-legend { display: flex; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 11.5px; }
+.cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: var(--accent); }
+.cmp-legend i.act { background: var(--mark); }
+.cmp-legend i.tool { background: var(--tool); }
+.cmp-ghost { position: fixed; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 6px 18px rgba(20,26,34,.18); will-change: transform; }
+.prose mark.cmp-absorb { animation: cmpGlow 1s ease-out; border-radius: 3px; }
+.prose mark.cmp-flash { animation: cmpGlow 1.6s ease-out 2; border-radius: 3px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cmpPop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes cmpGlow { 0% { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-reveal, .cmp-sec::after, .cmp-meter span, .cmp-subwrap { transition: none; }
+  .cmp-sec.current .cmp-sub li, .cmp-chips li.pop .cmp-chip, .cmp-sec.current > a::before { animation: none; }
+  .cmp-sub li { opacity: 1; }
+}
+@media print { .companion { display: none !important; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+  .rail nav { max-height: 40vh; overflow-y: auto; }
+  main { padding-top: 28px; }
+}
+
+/* ---------- Guided path: a long deep dive as stepping stones ---------- */
+.guide-banner { display: grid; gap: 2px; max-width: 72ch; margin: 0 0 16px; padding: 12px 16px; border-radius: 8px;
+  background: var(--mark-soft); border-left: 4px solid var(--mark); }
+.guide-banner a { font-weight: 600; color: var(--ink); }
+.guide-banner span { font-size: 14px; color: var(--muted); }
+.guide-hub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; max-width: 1200px; }
+.guide-intro { max-width: 60ch; }
+.stairs { width: 100%; height: auto; overflow: visible; }
+.stairs .stone rect { stroke: #141a22; stroke-width: 2.5; transition: transform .15s ease; }
+.stairs .stone:hover rect, .stairs .stone:focus-visible rect { stroke: #b45309; stroke-width: 3.5; }
+.stairs .stone:focus-visible { outline: none; }
+.stairs .sn { font: 700 26px var(--font-display); fill: #b45309; }
+.stairs .st { font: 600 17px var(--font-display); fill: #141a22; }
+.stairs .ss { font: 400 13px var(--font-body); fill: #3a4350; }
+.stone-cards { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; max-width: 1200px; }
+.stone-card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border-radius: 10px; text-decoration: none; color: #141a22;
+  background: var(--stone); border: 2px solid #141a22; box-shadow: 4px 4px 0 #141a22; transition: transform .15s ease, box-shadow .15s ease; }
+.stone-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #141a22; }
+.sc-num { font: 500 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: #8a3f06; }
+.sc-title { font: 700 20px/1.2 var(--font-display); }
+.sc-q { font-size: 15px; line-height: 1.45; }
+.sc-meta { margin-top: auto; font: 500 13px var(--font-mono); color: #3a4350; }
+.guide-alt { margin: 28px 0 0; color: var(--muted); }
+.step-q { margin: 0; font-size: 18px; color: var(--muted); max-width: 60ch; }
+.path-bar { margin: 4px 0 24px; }
+.path-bar ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.path-bar li { position: relative; }
+.path-bar li:not(:last-child)::after { content: ""; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 2px dashed var(--line); }
+.path-bar a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px;
+  color: var(--ink); text-decoration: none; font-size: 14px; background: var(--sheet-soft, transparent); }
+.path-bar a:hover { border-color: var(--accent); }
+.path-bar .pb-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 600 12px var(--font-mono);
+  border: 1.5px solid currentColor; }
+.path-bar li.done .pb-n { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.path-bar li.done .pb-n::before { content: "\2713"; }
+.path-bar li.done .pb-n { font-size: 0; }
+.path-bar li.done .pb-n::before { font-size: 12px; }
+.path-bar li.here a { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.path-bar .pb-here { font: 500 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: var(--mark); color: #fff; }
+.step-topics { max-width: 72ch; margin: 0 0 22px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.step-topics summary { cursor: pointer; font-weight: 600; }
+.step-topics ol { margin: 10px 0 4px; padding-left: 22px; font-size: 14px; }
+/* ---------- Roadmap page: the whole story in pictures, hand-drawn like the illustrated courses ---------- */
+.ill { max-width: 1100px; margin: 36px 0 0; }
+.ill-h { font: 700 clamp(26px, 3vw, 34px)/1.15 "Kalam", var(--font-display); margin: 0 0 14px; }
+.ill-sec { margin: 0 0 48px; }
+.ill-sec > p { max-width: 70ch; }
+.ill-fig { margin: 0 0 16px; padding: clamp(10px, 2vw, 22px); background: #fff; border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .08), 0 18px 28px -20px rgba(20, 26, 34, .5); position: relative; }
+.ill-fig::before { content: ""; position: absolute; top: -10px; left: 50%; width: 110px; height: 22px; transform: translateX(-50%) rotate(-2deg);
+  background: rgba(255, 222, 140, .8); }
+.ill-fig svg { display: block; width: 100%; height: auto; }
+.ill-fig text { font-family: "Kalam", var(--font-body); fill: #141a22; }
+.ill-fig .t { font-size: 22px; font-weight: 700; }
+.ill-fig .s { font-size: 17px; }
+.ill-fig .c { text-anchor: middle; }
+.ill-fig .r { text-anchor: end; }
+.ill-fig .red { fill: #c42e2e; font-weight: 700; }
+.ill-fig .ink rect, .ill-fig .nodes rect { stroke: #141a22; stroke-width: 2.4; }
+.ill-fig .nodes rect { fill: #fff; }
+.ill-fig .cross path { stroke: #c42e2e; stroke-width: 3.2; stroke-linecap: round; fill: none; }
+.ill-fig .arrow { stroke: #141a22; stroke-width: 3; fill: none; marker-end: none; }
+.ill-fig .rule { stroke: #141a22; stroke-width: 1.5; stroke-dasharray: 5 5; fill: none; }
+.ill-fig .f-yellow { fill: #ffe873; } .ill-fig .f-blue { fill: #a6dcf7; } .ill-fig .f-green { fill: #bdeba3; }
+.ill-fig .f-orange { fill: #ffc777; } .ill-fig .f-pink { fill: #ffb3cf; } .ill-fig .f-paper { fill: #f5f7f9; }
+.ill-more { margin: 10px 0 0; font: 700 18px "Kalam", var(--font-body); }
+.ill-more a { color: var(--ink); text-decoration: underline wavy; text-underline-offset: 5px; }
+.ill-note { max-width: 70ch; margin: 0 0 40px; padding: 18px 22px 16px; color: #141a22; font-family: "Kalam", var(--font-body); font-size: 18px; line-height: 1.45;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .1), 0 16px 20px -14px rgba(20, 26, 34, .55); transform: rotate(-.6deg); }
+.ill-yellow { background: #ffe873; } .ill-blue { background: #a6dcf7; transform: rotate(.5deg); } .ill-green { background: #bdeba3; }
+.ill-note-title { margin: 0 0 6px; font-weight: 700; font-size: 24px; }
+.ill-note p { margin: 0; }
+.ill-note dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.ill-note dt { font-weight: 700; }
+.ill-note dd { margin: 0; }
+.ill-note ul { margin: 0; padding-left: 20px; }
+.guide-steps-h { margin-top: 12px; }
+@media (max-width: 700px) { .ill-note dl { grid-template-columns: 1fr; } .ill-note dd { margin-bottom: 6px; } }
+@media (max-width: 900px) { .guide-hub { grid-template-columns: 1fr; } .stairs { max-width: 560px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="rail">
+    <p class="brand"><a href="index.html" style="color:inherit;text-decoration:none">Kubernetes deep dives</a></p>
+    <nav aria-label="Contents">
+      <h3>Deep dives</h3><ul><li class=""><a href="deep-dives/d01-scheduler.html"><b>01</b> Kubernetes Scheduler</a></li><li class=""><a href="deep-dives/d02-gpu.html"><b>02</b> Kubernetes and GPU</a></li><li class=""><a href="deep-dives/d03-multischeduler.html"><b>03</b> Kubernetes Multi-Scheduler</a></li><li class=""><a href="deep-dives/d04-batch-realtime.html"><b>04</b> Batch and real-time: sharing a cluster</a></li><li class=""><a href="deep-dives/d05-cgroups.html"><b>05</b> cgroups</a></li><li class=""><a href="deep-dives/d06-challenges-1.html"><b>06</b> Challenges 1</a></li><li class=""><a href="deep-dives/d07-multitenancy.html"><b>07</b> Kubernetes Multi-tenancy</a></li><li class=""><a href="deep-dives/d08-stateful.html" class="current" aria-current="page"><b>08</b> Kubernetes Stateful workloads</a><ol class="rail-toc"><li><a href="deep-dives/d08-stateful-step-1.html">1. Workloads, node groups and sche…</a></li><li><a href="deep-dives/d08-stateful-step-2.html">2. Storage and StatefulSet mechani…</a></li><li><a href="deep-dives/d08-stateful-step-3.html">3. Spreading across AZs and nodes</a></li><li><a href="deep-dives/d08-stateful-step-4.html">4. EBS is AZ-locked: three strateg…</a></li><li><a href="deep-dives/d08-stateful-step-5.html">5. File system, mount options and …</a></li></ol></li><li class=""><a href="deep-dives/d09-pod-networking.html"><b>09</b> EKS Pod Networking</a></li><li class=""><a href="deep-dives/d10-networking.html"><b>10</b> Kubernetes Networking</a></li><li class=""><a href="deep-dives/d11-challenges-2.html"><b>11</b> Challenges 2</a></li><li class=""><a href="deep-dives/d12-optimization.html"><b>12</b> EKS Optimization</a></li><li class=""><a href="deep-dives/d13-security.html"><b>13</b> Kubernetes Security</a></li><li class=""><a href="deep-dives/d14-storage-basics.html"><b>14</b> StorageClass, PV and PVC</a></li><li class=""><a href="deep-dives/d15-ai-hardware-network.html"><b>15</b> AI hardware and network path</a></li><li class=""><a href="deep-dives/d16-data-and-model-loading.html"><b>16</b> Training data and model loading</a></li><li class=""><a href="deep-dives/d17-finetune-examples.html"><b>17</b> Fine-tuning and worked examples</a></li><li class=""><a href="deep-dives/d18-data-pipeline-platforms.html"><b>18</b> Data and pipeline platforms</a></li></ul>
+<h3>Designs</h3><ul><li class="design"><a href="designs/ds01-sandboxing.html"><b>01</b> Sandboxing and secure execution</a></li><li class="design"><a href="designs/ds02-multicluster-compute.html"><b>02</b> Multi-cluster CPU and GPU platform</a></li><li class="design"><a href="designs/ds05-networking.html"><b>05</b> Networking across clouds and clusters</a></li><li class="design"><a href="designs/ds07-scaling-rl.html"><b>07</b> Scaling RL</a></li><li class="design"><a href="designs/ds08-long-horizon.html"><b>08</b> Long-horizon reasoning</a></li><li class="design"><a href="designs/ds40-inference-engine-comparison.html"><b>40</b> Comparing inference engines</a></li></ul>
+<h3>Further research</h3><ul><li class="notes"><a href="notes/p01-serving-llms.html">Serving LLMs on Kubernetes</a></li><li class="notes"><a href="notes/p02-model-data.html">Getting model weights into pods</a></li><li class="notes"><a href="notes/p03-running-in-production.html">Running LLMs in production</a></li><li class="notes"><a href="notes/p04-observing-llms.html">Observing LLMs</a></li><li class="notes"><a href="notes/p05-customizing-models.html">Customizing models</a></li><li class="notes"><a href="notes/p06-ai-applications.html">RAG and agents on Kubernetes</a></li><li class="notes"><a href="notes/p07-agents-in-production.html">Running agents in production</a></li></ul>
+    </nav>
+  </aside>
+  <main>
+    
+<article class="entry tab guided" aria-labelledby="d-stateful-path-h">
+  <header class="entry-head">
+    <a class="home" href="index.html">← Kubernetes deep dives</a>
+    <span class="tag">Deep dive 08 · the roadmap · 5 steps · about 17 min in all</span>
+    <h1 id="d-stateful-path-h">Stateful workloads: databases on Kubernetes</h1>
+  </header>
+  <div class="guide-hub">
+    <div class="prose guide-intro"><p>A team moves PostgreSQL, Kafka and Cassandra onto Kubernetes next to stateless services. This deep dive is everything I'd check before trusting that setup in production.</p>
+<p>This page tells the whole story in five pictures. When you want the details, each step is its own short page, and every page shows where you are on the path.</p></div>
+    <svg class="stairs" viewBox="0 0 1000 362" role="group" aria-label="The steps of this deep dive"><a href="deep-dives/d08-stateful-step-1.html" class="stone" aria-label="Step 1: Workloads, node groups and scheduling"><rect x="10" y="290" width="300" height="62" rx="6" fill="#dbe6fd"/><text class="sn" x="24" y="330">1</text><text class="st" x="52" y="317">Workloads, node groups and sche…</text><text class="ss" x="52" y="338">2 min</text></a><a href="deep-dives/d08-stateful-step-2.html" class="stone" aria-label="Step 2: Storage and StatefulSet mechanics"><rect x="180" y="220" width="300" height="62" rx="6" fill="#fdf0dc"/><text class="sn" x="194" y="260">2</text><text class="st" x="222" y="247">Storage and StatefulSet mechani…</text><text class="ss" x="222" y="268">2 topics · 4 min</text></a><a href="deep-dives/d08-stateful-step-3.html" class="stone" aria-label="Step 3: Spreading across AZs and nodes"><rect x="350" y="150" width="300" height="62" rx="6" fill="#d7f0ec"/><text class="sn" x="364" y="190">3</text><text class="st" x="392" y="177">Spreading across AZs and nodes</text><text class="ss" x="392" y="198">3 topics · 3 min</text></a><a href="deep-dives/d08-stateful-step-4.html" class="stone" aria-label="Step 4: EBS is AZ-locked: three strategies"><rect x="520" y="80" width="300" height="62" rx="6" fill="#fbe1e6"/><text class="sn" x="534" y="120">4</text><text class="st" x="562" y="107">EBS is AZ-locked: three strateg…</text><text class="ss" x="562" y="128">2 topics · 3 min</text></a><a href="deep-dives/d08-stateful-step-5.html" class="stone" aria-label="Step 5: File system, mount options and O_DIRECT"><rect x="690" y="10" width="300" height="62" rx="6" fill="#ece4fb"/><text class="sn" x="704" y="50">5</text><text class="st" x="732" y="37">File system, mount options and …</text><text class="ss" x="732" y="58">3 topics · 5 min</text></a></svg>
+  </div>
+  <div class="ill"><!-- The roadmap page for deep dive 08: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>PostgreSQL, Kafka and Cassandra move onto a cluster that so far only ran stateless services. A database keeps its data on a disk, and on AWS that disk is an EBS volume that lives in one zone. So the databases get their own nodes, the right disks and backups, and replicas spread across zones. Then the page follows a PVC all the way down to a formatted disk inside the pod.</p>
+</section>
+
+<section class="ill-sec" id="ill-pets">
+  <h2 class="ill-h">Cattle and pets go on different nodes</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 600" role="img" aria-labelledby="s1t">
+      <title id="s1t">The first try put the databases on cheap Spot nodes next to everything else, and one Spot reclaim took out two Cassandra replicas at once. Stateless services are cattle: short-lived, scaled horizontally, CPU- or network-bound, fast to start and stop, and they tolerate failure. Their node group is about 70% Spot and 30% On-Demand, scaled fast by Karpenter. Stateful apps are pets: they need a stable identity, are I/O-bound, scale vertically, start and stop slowly and are sensitive to failure. Their node group is On-Demand only, with EBS-optimized instances and the taint stateful=true:NoSchedule. A StatefulSet creates pods one at a time from 0 to N, gives each a stable DNS name through a headless Service and a PVC name such as data-db-0 that survives restarts. A PodDisruptionBudget with minAvailable 2 keeps the quorum of a 3-node ring during voluntary disruptions only, not Spot reclaims.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">The first try: the databases on cheap Spot nodes, next to everything else</text>
+        <text x="500" y="80" class="s c red">one Spot reclaim took out two Cassandra replicas at once</text>
+
+        <rect x="20" y="116" width="470" height="244" rx="10" class="f-blue"/>
+        <text x="255" y="150" class="t c">Stateless: cattle</text>
+        <text x="255" y="188" class="s c">short-lived, scaled horizontally</text>
+        <text x="255" y="214" class="s c">CPU- or network-bound</text>
+        <text x="255" y="240" class="s c">start fast, tolerate failure</text>
+        <text x="255" y="284" class="s c">node group: ~70% Spot, 30% On-Demand</text>
+        <text x="255" y="310" class="s c">scaled fast by Karpenter</text>
+
+        <rect x="510" y="116" width="470" height="244" rx="10" class="f-orange"/>
+        <text x="745" y="150" class="t c">Stateful: pets</text>
+        <text x="745" y="188" class="s c">stable identity, I/O-bound</text>
+        <text x="745" y="214" class="s c">scale vertically, start slowly</text>
+        <text x="745" y="240" class="s c">sensitive to failure</text>
+        <text x="745" y="284" class="s c">node group: On-Demand only,</text>
+        <text x="745" y="310" class="s c">EBS-optimized instances</text>
+        <text x="745" y="336" class="s c">taint stateful=true:NoSchedule</text>
+
+        <rect x="20" y="380" width="960" height="200" rx="10" class="f-green"/>
+        <text x="500" y="414" class="t c">What a StatefulSet gives the database</text>
+        <rect x="40" y="432" width="300" height="130" rx="8" class="f-paper"/>
+        <text x="190" y="466" class="t c">Order</text>
+        <text x="190" y="500" class="s c">pods start one at a time,</text>
+        <text x="190" y="526" class="s c">0 to N, for quorum</text>
+        <rect x="350" y="432" width="300" height="130" rx="8" class="f-paper"/>
+        <text x="500" y="466" class="t c">Stable names</text>
+        <text x="500" y="500" class="s c">DNS via a headless Service</text>
+        <text x="500" y="526" class="s c">PVC names like data-db-0</text>
+        <rect x="660" y="432" width="300" height="130" rx="8" class="f-paper"/>
+        <text x="810" y="466" class="t c">PDB minAvailable: 2</text>
+        <text x="810" y="500" class="s c">quorum of a 3-node ring</text>
+        <text x="810" y="526" class="s c red">voluntary disruptions only</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The team's first try put PostgreSQL and Cassandra on cheap Spot nodes next to everything else, and one Spot reclaim took out two Cassandra replicas at once. Stateless services are <strong>cattle</strong>: they start fast and tolerate failure, so their node group can be about 70% Spot. Databases are <strong>pets</strong>: they need a stable identity, start slowly and suffer when they fail. Their node group is On-Demand only, and the taint <code>stateful=true:NoSchedule</code> keeps other pods off it.</p>
+  <p>A StatefulSet creates the pods one at a time, gives each a stable DNS name through a headless Service, and keeps a predictable PVC name such as <code>data-db-0</code> across restarts. A PodDisruptionBudget with <code>minAvailable: 2</code> stops drains, upgrades and Karpenter consolidation from breaking the quorum of a 3-node ring. It can't stop hardware failures or Spot reclaims, which is why the node group matters.</p>
+  <p class="ill-more"><a href="deep-dives/d08-stateful-step-1.html">The details are in Step 1: Workloads, node groups and sche… →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-disks">
+  <h2 class="ill-h">Pick the disks, the backups and the network</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 560" role="img" aria-labelledby="s2t">
+      <title id="s2t">EBS is for anything that writes: gp3 is the default and about 20% cheaper than gp2, io2 Block Express is for very high IOPS, XFS gives better parallel I/O, and the reclaim policy is Retain in production and Delete in development. EFS is for shared reads such as ML models and shared configuration, mounted ReadOnlyMany and readOnly true, and not for databases because its latency is too high. Backup: Velero takes EBS snapshots plus the Kubernetes object definitions, pg_dump makes a logically consistent backup, and backups go to S3 with lifecycle policies. Network: cluster placement groups keep chatty replicas close, ENA uses SR-IOV and ENA Express adds SRD, and prefix delegation raises the number of pods per node. Local NVMe is for fast data that can be lost; with Karpenter's RAID0 instance store policy every emptyDir lands on it.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="200" rx="10" class="f-blue"/>
+        <text x="255" y="54" class="t c">EBS: anything that writes</text>
+        <text x="255" y="92" class="s c">gp3: the default, ~20% cheaper than gp2</text>
+        <text x="255" y="120" class="s c">io2 Block Express: very high IOPS</text>
+        <text x="255" y="148" class="s c">XFS: better parallel I/O</text>
+        <text x="255" y="176" class="s c">Retain in production, Delete in dev</text>
+
+        <rect x="510" y="20" width="470" height="200" rx="10" class="f-yellow"/>
+        <text x="745" y="54" class="t c">EFS: shared reads</text>
+        <text x="745" y="92" class="s c">ML models, shared configuration</text>
+        <text x="745" y="120" class="s c">many pods read, none write</text>
+        <text x="745" y="148" class="s c">ReadOnlyMany, readOnly: true</text>
+        <text x="745" y="182" class="s c red">not for databases: latency too high</text>
+
+        <rect x="20" y="240" width="470" height="180" rx="10" class="f-green"/>
+        <text x="255" y="274" class="t c">Backup</text>
+        <text x="255" y="312" class="s c">Velero: EBS snapshots plus</text>
+        <text x="255" y="338" class="s c">the Kubernetes object definitions</text>
+        <text x="255" y="366" class="s c">pg_dump: a logically consistent copy</text>
+        <text x="255" y="394" class="s c">S3 with lifecycle policies, offsite</text>
+
+        <rect x="510" y="240" width="470" height="180" rx="10" class="f-orange"/>
+        <text x="745" y="274" class="t c">Network</text>
+        <text x="745" y="312" class="s c">cluster placement groups keep</text>
+        <text x="745" y="338" class="s c">"chatty" replicas close</text>
+        <text x="745" y="366" class="s c">ENA uses SR-IOV, ENA Express adds SRD</text>
+        <text x="745" y="394" class="s c">prefix delegation: more pods per node</text>
+
+        <rect x="20" y="440" width="960" height="100" rx="10" class="f-paper"/>
+        <text x="500" y="474" class="t c">Local NVMe: fast data you can afford to lose</text>
+        <text x="500" y="512" class="s c">Karpenter's RAID0 instance store policy puts every emptyDir on it, gone with the pod</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Databases write, so they get EBS. <strong>gp3</strong> is the default and about 20% cheaper than gp2, and <strong>io2 Block Express</strong> is for databases that need very high IOPS. In production the reclaim policy is <code>Retain</code>, so deleting a PVC doesn't delete the data. XFS handles parallel I/O better than ext4. EFS is too slow for a database, but it suits model weights and shared configuration that many pods only read.</p>
+  <p>Backups come in two kinds. Velero snapshots the EBS volumes and saves the Kubernetes objects, and a native tool such as <code>pg_dump</code> gives a logically consistent copy. Both go to S3. Cluster placement groups keep chatty replicas physically close, and prefix delegation lifts the per-node pod limit. Local NVMe disks are fast, but their data can be lost, so they hold only temporary data.</p>
+  <p class="ill-more"><a href="deep-dives/d08-stateful-step-2.html">The details are in Step 2: Storage and StatefulSet mechani… →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-place">
+  <h2 class="ill-h">Spread the replicas, then tune the node</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 690" role="img" aria-labelledby="s3t">
+      <title id="s3t">Without rules, all three Cassandra replicas landed in one AZ, and its outage took the whole database down. Topology spread constraints fix it: across zones maxSkew 1 is hard (DoNotSchedule), across nodes maxSkew 2 is soft (ScheduleAnyway). Six replicas end up two per zone. On a large two-socket server each socket has its own cores and local RAM; reaching the other socket's RAM crosses Intel UPI or AMD Infinity Fabric, which adds latency. The kubelet fix is cpuManagerPolicy static and topologyManagerPolicy single-numa-node: Guaranteed pods with whole-number CPUs get their own cores, with CPU and memory from one NUMA node. The I/O scheduler: none for NVMe, including EBS on Nitro; mq-deadline for SATA SSDs and older EBS; bfq for multi-tenant nodes, giving each process a budget of disk time.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="250" rx="10" class="f-paper"/>
+        <text x="500" y="54" class="s c red">Without rules, all three replicas landed in one AZ, and its outage took the database down</text>
+        <rect x="40" y="74" width="290" height="110" rx="8" class="f-yellow"/>
+        <text x="185" y="104" class="t c">zone a</text>
+        <rect x="60" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="120" y="150" class="s c">replica</text>
+        <rect x="190" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="250" y="150" class="s c">replica</text>
+        <rect x="355" y="74" width="290" height="110" rx="8" class="f-yellow"/>
+        <text x="500" y="104" class="t c">zone b</text>
+        <rect x="375" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="435" y="150" class="s c">replica</text>
+        <rect x="505" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="565" y="150" class="s c">replica</text>
+        <rect x="670" y="74" width="290" height="110" rx="8" class="f-yellow"/>
+        <text x="815" y="104" class="t c">zone c</text>
+        <rect x="690" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="750" y="150" class="s c">replica</text>
+        <rect x="820" y="122" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="880" y="150" class="s c">replica</text>
+        <text x="500" y="218" class="s c">across zones: maxSkew 1, hard (DoNotSchedule)</text>
+        <text x="500" y="246" class="s c">across nodes: maxSkew 2, soft (ScheduleAnyway)</text>
+
+        <rect x="20" y="290" width="960" height="210" rx="10" class="f-blue"/>
+        <rect x="40" y="310" width="260" height="100" rx="8" class="f-yellow"/>
+        <text x="170" y="346" class="t c">socket 0</text>
+        <text x="170" y="380" class="s c">cores + local RAM</text>
+        <rect x="700" y="310" width="260" height="100" rx="8" class="f-yellow"/>
+        <text x="830" y="346" class="t c">socket 1</text>
+        <text x="830" y="380" class="s c">cores + local RAM</text>
+        <path d="M310 360 L688 360 M678 352 L689 360 L678 368" class="arrow"/>
+        <text x="500" y="342" class="s c">reading the other socket's RAM</text>
+        <text x="500" y="390" class="s c red">crosses UPI or Infinity Fabric: slower</text>
+        <text x="500" y="446" class="s c">kubelet: cpuManagerPolicy static, topologyManagerPolicy single-numa-node</text>
+        <text x="500" y="476" class="s c">Guaranteed pods with whole CPUs get their own cores, CPU and RAM from one NUMA node</text>
+
+        <rect x="20" y="520" width="300" height="150" rx="10" class="f-green"/>
+        <text x="170" y="554" class="t c">none</text>
+        <text x="170" y="590" class="s c">NVMe, and EBS on Nitro</text>
+        <text x="170" y="616" class="s c">the device queues itself</text>
+        <rect x="350" y="520" width="300" height="150" rx="10" class="f-green"/>
+        <text x="500" y="554" class="t c">mq-deadline</text>
+        <text x="500" y="590" class="s c">SATA SSDs, older EBS</text>
+        <text x="500" y="616" class="s c">consistent latency</text>
+        <rect x="680" y="520" width="300" height="150" rx="10" class="f-green"/>
+        <text x="830" y="554" class="t c">bfq</text>
+        <text x="830" y="590" class="s c">multi-tenant nodes:</text>
+        <text x="830" y="616" class="s c">each process gets a</text>
+        <text x="830" y="642" class="s c">budget of disk time</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A Cassandra cluster spanned three zones, yet all three replicas landed in the zone with the most free capacity. When that zone went down, so did the database. Topology spread constraints stop this. Across zones, <code>maxSkew: 1</code> is a hard rule, so the replica count per zone never differs by more than one. Across nodes, <code>maxSkew: 2</code> is only a preference.</p>
+  <p>On a large two-socket server, each socket has its own cores and its own RAM. A query running on one socket whose data sits in the other socket's RAM is slower. With the kubelet's static CPU manager and the <code>single-numa-node</code> topology policy, a Guaranteed pod with whole CPUs gets its own cores, and its memory comes from the same NUMA node. The disk queue matters too. On NVMe, the <code>none</code> I/O scheduler leaves the queueing to the device.</p>
+  <p class="ill-more"><a href="deep-dives/d08-stateful-step-3.html">The details are in Step 3: Spreading across AZs and nodes →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-zones">
+  <h2 class="ill-h">Each disk lives in one zone</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 720" role="img" aria-labelledby="s4t">
+      <title id="s4t">An EBS volume is locked to one Availability Zone, so a pod can't move to another zone and take its disk along. Strategy 1, a StatefulSet per AZ such as db-az-a and db-az-b, each pinned with a nodeSelector, while the database replicates across zones itself. Strategy 2, WaitForFirstConsumer: the volume is made in the pod's zone, but if that AZ fails the pod is stuck. Strategy 3, active-passive: one replica in AZ-A, protected by regional EBS snapshots and a pg_dump CronJob to S3; on failover, restore the snapshot in AZ-B and move the nodeSelector. How EBS counts IOPS: one IOPS is one I/O of 256 KiB or less, so a 1 MB write is 1024 divided by 256, 4 IOPS. gp2 volumes earn credits while idle and burst to 3,000 IOPS; after hours of load they drop to 3 IOPS per GiB, minimum 100. gp3 has a flat 3,000 IOPS baseline and no burst credits. Watch BurstBalance on gp2, where 0% means the cliff, and VolumeQueueLength.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">An EBS volume is locked to one Availability Zone.</text>
+        <text x="500" y="80" class="s c red">A pod can't move to another zone and take its disk along.</text>
+
+        <rect x="20" y="116" width="300" height="230" rx="10" class="f-blue"/>
+        <text x="170" y="150" class="t c">① A StatefulSet per AZ</text>
+        <text x="170" y="188" class="s c">db-az-a, db-az-b, …</text>
+        <text x="170" y="214" class="s c">each pinned by nodeSelector</text>
+        <text x="170" y="252" class="s c">the database replicates</text>
+        <text x="170" y="278" class="s c">across zones itself</text>
+        <rect x="350" y="116" width="300" height="230" rx="10" class="f-yellow"/>
+        <text x="500" y="150" class="t c">② WaitForFirstConsumer</text>
+        <text x="500" y="188" class="s c">the volume is made</text>
+        <text x="500" y="214" class="s c">in the pod's zone</text>
+        <text x="500" y="252" class="s c red">if that AZ fails,</text>
+        <text x="500" y="278" class="s c red">the pod is stuck</text>
+        <rect x="680" y="116" width="300" height="230" rx="10" class="f-orange"/>
+        <text x="830" y="150" class="t c">③ Active-passive</text>
+        <text x="830" y="188" class="s c">one replica in AZ-A</text>
+        <text x="830" y="214" class="s c">EBS snapshots (regional)</text>
+        <text x="830" y="240" class="s c">+ a pg_dump CronJob to S3</text>
+        <text x="830" y="278" class="s c">failover: restore in AZ-B,</text>
+        <text x="830" y="304" class="s c">move the nodeSelector</text>
+
+        <text x="500" y="392" class="t c">How EBS counts IOPS</text>
+        <rect x="20" y="410" width="300" height="200" rx="10" class="f-green"/>
+        <text x="170" y="444" class="t c">The unit</text>
+        <text x="170" y="482" class="s c">1 IOPS = one I/O</text>
+        <text x="170" y="508" class="s c">of 256 KiB or less</text>
+        <text x="170" y="546" class="s c">a 1 MB write =</text>
+        <text x="170" y="572" class="s c">1024 ÷ 256 = 4 IOPS</text>
+        <rect x="350" y="410" width="300" height="200" rx="10" class="f-pink"/>
+        <text x="500" y="444" class="t c">gp2: the cliff</text>
+        <text x="500" y="482" class="s c">idle volumes earn credits,</text>
+        <text x="500" y="508" class="s c">burst to 3,000 IOPS</text>
+        <text x="500" y="546" class="s c red">hours of load: down to</text>
+        <text x="500" y="572" class="s c red">3 IOPS per GiB (min 100)</text>
+        <rect x="680" y="410" width="300" height="200" rx="10" class="f-blue"/>
+        <text x="830" y="444" class="t c">gp3: flat</text>
+        <text x="830" y="482" class="s c">3,000 IOPS baseline,</text>
+        <text x="830" y="508" class="s c">no burst credits</text>
+        <text x="830" y="546" class="s c">provision more</text>
+        <text x="830" y="572" class="s c">if you need it</text>
+
+        <rect x="20" y="630" width="960" height="70" rx="10" class="f-paper"/>
+        <text x="500" y="672" class="s c">Watch BurstBalance on gp2 (0% means the cliff), and VolumeQueueLength on gp3</text>
+      </g>
+    </svg>
+  </figure>
+  <p>An EBS volume can't leave its zone, so a pod that moves zones loses its disk. There are three ways to live with that. A StatefulSet per zone lets the database replicate across zones itself, the way Postgres streaming, Cassandra multi-DC and Kafka do. <code>WaitForFirstConsumer</code> creates each volume in its pod's zone, but the pod is stuck if that zone fails. For a single Postgres primary, active-passive keeps one replica in AZ-A and restores the latest regional snapshot in AZ-B when AZ-A goes down.</p>
+  <p>EBS counts one IOPS per I/O of up to 256 KiB, so a 1 MB write costs 4 IOPS. A gp2 volume earns burst credits while idle and spends them to reach 3,000 IOPS. Hours of heavy writes empty the tank, and it drops to 3 IOPS per GiB. gp3 has a flat 3,000 IOPS baseline with no credits to run out of.</p>
+  <p class="ill-more"><a href="deep-dives/d08-stateful-step-4.html">The details are in Step 4: EBS is AZ-locked: three strateg… →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-pvc">
+  <h2 class="ill-h">From a PVC to a disk in the pod</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 720" role="img" aria-labelledby="s5t">
+      <title id="s5t">The volume attachment flow in five steps. 1 Request: you create a PVC. 2 Create: the CSI controller calls the EC2 API to create an EBS volume. 3 Attach: once the scheduler knows the pod's node, the controller calls AttachVolume for that instance. 4 Format: the CSI node pod sees the new device, for example /dev/nvme1n1, and formats it. 5 Mount: the node pod mounts it on the host and it is mapped into the container. With Immediate binding the volume is made at once, maybe in us-east-1a while the pod needs us-east-1b; WaitForFirstConsumer waits for the scheduler's node and makes the volume in its zone. The apartment analogy: the PVC is the rental application, I need 50 GB of fast storage; the StorageClass is the brochure, Gold for io2 and Silver for gp3; the PV is the physical apartment, the real EBS disk. Settings that bite: Multi-Attach, io1 and io2 only, up to 16 instances, needs a clustered filesystem like GFS2 or the app's own locking; ext4 data=writeback can leave garbage blocks after a crash, so keep data=ordered; noatime is a small free saving.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="176" height="130" rx="10" class="f-yellow"/>
+        <text x="108" y="54" class="t c">1 Request</text>
+        <text x="108" y="92" class="s c">you create</text>
+        <text x="108" y="118" class="s c">a PVC</text>
+        <path d="M198 85 L214 85 M207 79 L215 85 L207 91" class="arrow"/>
+        <rect x="216" y="20" width="176" height="130" rx="10" class="f-blue"/>
+        <text x="304" y="54" class="t c">2 Create</text>
+        <text x="304" y="92" class="s c">CSI controller:</text>
+        <text x="304" y="118" class="s c">CreateVolume</text>
+        <path d="M394 85 L410 85 M403 79 L411 85 L403 91" class="arrow"/>
+        <rect x="412" y="20" width="176" height="130" rx="10" class="f-blue"/>
+        <text x="500" y="54" class="t c">3 Attach</text>
+        <text x="500" y="92" class="s c">AttachVolume to</text>
+        <text x="500" y="118" class="s c">the pod's node</text>
+        <path d="M590 85 L606 85 M599 79 L607 85 L599 91" class="arrow"/>
+        <rect x="608" y="20" width="176" height="130" rx="10" class="f-green"/>
+        <text x="696" y="54" class="t c">4 Format</text>
+        <text x="696" y="92" class="s c">node pod formats</text>
+        <text x="696" y="118" class="s c">/dev/nvme1n1</text>
+        <path d="M786 85 L802 85 M795 79 L803 85 L795 91" class="arrow"/>
+        <rect x="804" y="20" width="176" height="130" rx="10" class="f-green"/>
+        <text x="892" y="54" class="t c">5 Mount</text>
+        <text x="892" y="92" class="s c">on the host, then</text>
+        <text x="892" y="118" class="s c">into the container</text>
+
+        <rect x="20" y="170" width="470" height="130" rx="10" class="f-pink"/>
+        <text x="255" y="204" class="t c">Immediate</text>
+        <text x="255" y="242" class="s c">the volume is made at once,</text>
+        <text x="255" y="268" class="s c red">maybe in us-east-1a, pod in us-east-1b</text>
+        <rect x="510" y="170" width="470" height="130" rx="10" class="f-green"/>
+        <text x="745" y="204" class="t c">WaitForFirstConsumer</text>
+        <text x="745" y="242" class="s c">waits for the scheduler's node,</text>
+        <text x="745" y="268" class="s c">then makes the volume in its zone</text>
+
+        <rect x="20" y="320" width="300" height="160" rx="10" class="f-yellow"/>
+        <text x="170" y="354" class="t c">PVC</text>
+        <text x="170" y="390" class="s c">the rental application</text>
+        <text x="170" y="428" class="s c">"I need 50 GB of</text>
+        <text x="170" y="454" class="s c">fast storage"</text>
+        <rect x="350" y="320" width="300" height="160" rx="10" class="f-orange"/>
+        <text x="500" y="354" class="t c">StorageClass</text>
+        <text x="500" y="390" class="s c">the brochure</text>
+        <text x="500" y="428" class="s c">Gold: io2</text>
+        <text x="500" y="454" class="s c">Silver: gp3</text>
+        <rect x="680" y="320" width="300" height="160" rx="10" class="f-blue"/>
+        <text x="830" y="354" class="t c">PV</text>
+        <text x="830" y="390" class="s c">the physical apartment</text>
+        <text x="830" y="428" class="s c">the real EBS disk</text>
+
+        <rect x="20" y="500" width="960" height="200" rx="10" class="f-paper"/>
+        <text x="500" y="534" class="t c">Disk settings that bite</text>
+        <text x="500" y="574" class="s c">Multi-Attach: io1 and io2 only, up to 16 instances.</text>
+        <text x="500" y="600" class="s c red">Two servers on one disk corrupt it, unless a clustered filesystem or the app does the locking.</text>
+        <text x="500" y="640" class="s c">ext4 data=writeback is faster, but a crash can leave garbage blocks. Keep data=ordered.</text>
+        <text x="500" y="676" class="s c">noatime: a small but free saving for databases.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A few seconds after a developer creates a PVC, a formatted disk appears in the pod. The EBS CSI driver does the work in two places. Its controller pods call the AWS API to create the volume and attach it to the node the scheduler picked. Its node pods, one per worker node, format the new device and mount it. With the default <code>Immediate</code> binding, the volume can be made in <code>us-east-1a</code> while the pod needs <code>us-east-1b</code>. <code>WaitForFirstConsumer</code> waits for the scheduler first.</p>
+  <p>The PVC is a rental application, the StorageClass is the brochure of tiers, and the PV is the apartment itself, the real EBS disk. Some disk settings can hurt. Multi-Attach lets up to 16 instances share an io1 or io2 volume, but without a clustered filesystem or locking in the app, the data gets corrupted. ext4's <code>data=writeback</code> can leave garbage after a crash. Databases such as MySQL skip the page cache with <code>O_DIRECT</code>, because they already cache data in their own buffer pool.</p>
+  <p class="ill-more"><a href="deep-dives/d08-stateful-step-5.html">The details are in Step 5: File system, mount options and … →</a></p>
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Cattle and pets</dt><dd>Stateless pods that can be replaced at any time, and stateful pods that each have their own identity and data.</dd>
+    <dt>StatefulSet</dt><dd>A workload that starts pods in order and gives each a stable name and its own PVC.</dd>
+    <dt>PodDisruptionBudget (PDB)</dt><dd>A rule that limits how many pods voluntary disruptions such as drains may take down at once.</dd>
+    <dt>Quorum</dt><dd>The number of replicas a database needs up to keep working, such as 2 of a 3-node ring.</dd>
+    <dt>EBS</dt><dd>Network-attached block storage on AWS. Each volume lives in one Availability Zone.</dd>
+    <dt>Reclaim policy</dt><dd>What happens to the disk when its PVC is deleted: <code>Retain</code> keeps it, <code>Delete</code> removes it.</dd>
+    <dt>Topology spread constraint</dt><dd>A rule that spreads pods evenly across zones or nodes. <code>maxSkew</code> is the largest allowed difference.</dd>
+    <dt>NUMA node</dt><dd>One socket's cores together with the RAM attached to that socket.</dd>
+    <dt>I/O scheduler</dt><dd>The kernel's queue in front of a disk.</dd>
+    <dt>Burst credits</dt><dd>gp2's stored-up IOPS. Once they run out, the volume falls to its baseline.</dd>
+    <dt>CSI driver</dt><dd>The plug-in that turns Kubernetes storage requests into real disk operations, here on EBS.</dd>
+    <dt>WaitForFirstConsumer</dt><dd>A binding mode that waits until the pod is scheduled, then creates the volume in that node's zone.</dd>
+    <dt>O_DIRECT</dt><dd>A way for a database to read and write the disk without going through the kernel's page cache.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Databases get their own On-Demand node group, kept apart with a taint. A StatefulSet gives them order and stable names, and a PDB protects quorum during drains.</li>
+    <li>Use gp3 by default, io2 Block Express for very high IOPS and <code>Retain</code> in production. Back up with Velero and a native dump, both to S3.</li>
+    <li>Spread replicas across zones with a hard <code>maxSkew: 1</code>. On big servers, keep a database's CPU and memory on one NUMA node.</li>
+    <li>EBS can't leave its zone, so pick one of three cross-zone strategies. Large writes cost more IOPS than you'd expect, and gp2 bursting has a cliff.</li>
+    <li>The CSI driver creates, attaches, formats and mounts the disk. <code>WaitForFirstConsumer</code> puts it in the pod's zone.</li>
+  </ul>
+</section>
+</div>
+  <h2 class="ill-h guide-steps-h" id="d-stateful-steps">Now take it step by step</h2>
+  <ol class="stone-cards"><li><a class="stone-card" href="deep-dives/d08-stateful-step-1.html" style="--stone:#dbe6fd"><span class="sc-num">Step 1</span><span class="sc-title">Workloads, node groups and scheduling</span><span class="sc-q">Why do databases need their own nodes, and what does a StatefulSet add?</span><span class="sc-meta">about 2 min · <b>start here</b></span></a></li><li><a class="stone-card" href="deep-dives/d08-stateful-step-2.html" style="--stone:#fdf0dc"><span class="sc-num">Step 2</span><span class="sc-title">Storage and StatefulSet mechanics</span><span class="sc-q">Which disks, backups and network do the databases get?</span><span class="sc-meta">2 topics · about 4 min</span></a></li><li><a class="stone-card" href="deep-dives/d08-stateful-step-3.html" style="--stone:#d7f0ec"><span class="sc-num">Step 3</span><span class="sc-title">Spreading across AZs and nodes</span><span class="sc-q">How do you spread the replicas and tune the node so queries stay fast?</span><span class="sc-meta">3 topics · about 3 min</span></a></li><li><a class="stone-card" href="deep-dives/d08-stateful-step-4.html" style="--stone:#fbe1e6"><span class="sc-num">Step 4</span><span class="sc-title">EBS is AZ-locked: three strategies</span><span class="sc-q">How does a database survive losing a zone, and how does EBS count IOPS?</span><span class="sc-meta">2 topics · about 3 min</span></a></li><li><a class="stone-card" href="deep-dives/d08-stateful-step-5.html" style="--stone:#ece4fb"><span class="sc-num">Step 5</span><span class="sc-title">File system, mount options and O_DIRECT</span><span class="sc-q">How does a PVC become a formatted disk, and which disk settings can hurt?</span><span class="sc-meta">3 topics · about 5 min</span></a></li></ol>
+  <p class="guide-alt">Prefer one long page? <a href="deep-dives/d08-stateful.html">Read the whole deep dive on one page</a>.</p>
+</article>
+    <footer>
+      <p>Facts about Kubernetes, Kueue and AWS reflect public documentation at the time of writing.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt">
+  <div class="vbar">
+    <span class="vt" id="vt"></span>
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zfit">Fit</button>
+    <button type="button" id="z100">100%</button>
+    <a id="vraw" href="#" target="_blank" rel="noopener">Open SVG</a>
+    <button type="button" id="vclose">Close (Esc)</button>
+  </div>
+  <div class="stage" id="stage"><img id="vimg" alt=""></div>
+  <div class="vhelp">Scroll or pinch to zoom · drag to pan · double-click to zoom in</div>
+</div>
+
+<script>
+// Accordions: expand / collapse all, and open the right item when a link points inside one.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".acc-tools button");
+  if (!b) return;
+  var open = b.getAttribute("data-acc") === "open";
+  b.closest(".acc-region").querySelectorAll("details.acc").forEach(function (d) { d.open = open; });
+});
+function openToHash() {
+  if (!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!el) return;
+  var d = el.closest("details.acc"), changed = false;
+  while (d) { if (!d.open) { d.open = true; changed = true; } d = d.parentElement && d.parentElement.closest("details.acc"); }
+  if (changed) setTimeout(function () { el.scrollIntoView({block: "start"}); }, 0);
+}
+window.addEventListener("hashchange", openToHash);
+window.addEventListener("load", openToHash);
+
+(function () {
+  var viewer = document.getElementById('viewer'), stage = document.getElementById('stage'),
+      img = document.getElementById('vimg'), vt = document.getElementById('vt'), raw = document.getElementById('vraw');
+  var s = 1, x = 0, y = 0, lastFocus = null, pts = new Map(), pinch = null;
+
+  function apply() {
+    var n = natural();
+    img.style.width = (n.w * s) + 'px'; img.style.height = (n.h * s) + 'px';
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+  }
+  var nat = null;
+  function natural() { return nat || { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 }; }
+  function fit() {
+    var n = natural(), r = stage.getBoundingClientRect();
+    s = Math.min(r.width / n.w, r.height / n.h) * 0.98;
+    x = (r.width - n.w * s) / 2; y = (r.height - n.h * s) / 2; apply();
+  }
+  function zoomAt(f, cx, cy) {
+    var ns = Math.min(12, Math.max(0.05, s * f));
+    x = cx - (cx - x) * (ns / s); y = cy - (cy - y) * (ns / s); s = ns; apply();
+  }
+  function center(f) { var r = stage.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); }
+
+  function open(src, title, btn) {
+    lastFocus = btn; vt.textContent = title; raw.href = src;
+    viewer.classList.add('on'); document.body.style.overflow = 'hidden';
+    nat = null; img.style.width = ''; img.style.height = '';
+    img.onload = function () {
+      nat = { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 };
+      fit();
+      if (s < 1) { var r = stage.getBoundingClientRect(); s = 1; x = 16; y = Math.max(16, (r.height - nat.h) / 2); apply(); }
+    };
+    img.src = src; if (img.complete && img.naturalWidth) img.onload();
+    document.getElementById('vclose').focus();
+  }
+  function close() {
+    viewer.classList.remove('on'); document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+
+  document.querySelectorAll('.diagram .open').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.dataset.src, b.dataset.title, b); });
+  });
+  document.getElementById('vclose').addEventListener('click', close);
+  document.getElementById('zin').addEventListener('click', function () { center(1.4); });
+  document.getElementById('zout').addEventListener('click', function () { center(1 / 1.4); });
+  document.getElementById('zfit').addEventListener('click', fit);
+  document.getElementById('z100').addEventListener('click', function () {
+    var r = stage.getBoundingClientRect(); zoomAt(1 / s, r.width / 2, r.height / 2);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('on')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') center(1.25);
+    else if (e.key === '-') center(0.8);
+    else if (e.key === '0') fit();
+  });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault(); var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect(); zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+  });
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('drag');
+    if (pts.size === 2) { var a = Array.from(pts.values()); pinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts.has(e.pointerId)) return;
+    var p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), r = stage.getBoundingClientRect();
+      zoomAt(d / pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); pinch = d;
+    } else if (pts.size === 1) { x += dx; y += dy; apply(); }
+  });
+  function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  window.addEventListener('resize', function () { if (viewer.classList.contains('on')) fit(); });
+
+
+  // Inline diagrams: real size (readable 12px text) unless the diagram is narrower than the column.
+  function sizeInline(im) {
+    var w = im.naturalWidth, box = im.parentElement.clientWidth - 28;
+    if (!w) return;
+    im.style.width = (w > box ? w : Math.min(w * 1.25, box)) + 'px';
+    var note = im.parentElement.parentElement.querySelector('.scrollnote');
+    if (w > box && !note) {
+      note = document.createElement('span'); note.className = 'scrollnote';
+      note.textContent = 'Wide diagram: scroll sideways, or open full screen to zoom.';
+      im.parentElement.parentElement.appendChild(note);
+    }
+  }
+  document.querySelectorAll('.diagram img').forEach(function (im) {
+    if (im.complete) sizeInline(im); else im.addEventListener('load', function () { sizeInline(im); });
+  });
+  // Pictures change the page height as they load; land on the linked section again once they're in.
+  window.addEventListener('load', function () {
+    if (!location.hash) return;
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+
+  // Keep the current page visible in the index rail.
+  var cur = document.querySelector('.rail a.current');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block: 'center'});
+})();
+</script>
+<script>
+// Reading companion: builds itself from the page. Sections light up as you reach them, and every key term
+// you read past flies from the text into the "Picked up" list.
+(function () {
+  var aside = document.querySelector('.companion'), prose = document.querySelector('.read-main .prose');
+  if (!aside || !prose) return;
+  var wide = window.matchMedia('(min-width: 1360px)'), still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var heads = [].slice.call(prose.querySelectorAll('h3[id], h4[id]'));
+  var marks = [].slice.call(prose.querySelectorAll('mark.kw, mark.kw-act, mark.kw-tool'));
+  if (heads.length < 3 && marks.length < 6) { aside.remove(); return; }
+  var page = location.href.split('#')[0];
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function go(target, e) {
+    if (e) e.preventDefault();
+    var d = target.closest('details.acc');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details.acc'); }
+    target.scrollIntoView({ block: target.matches('mark') ? 'center' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (target.id) history.replaceState(null, '', page + '#' + target.id);
+    return target;
+  }
+
+  // sections: every h3 with the h4s under it
+  var secs = [];
+  heads.forEach(function (h) {
+    if (h.tagName === 'H3' || !secs.length) secs.push({ h: h, subs: [] });
+    else secs[secs.length - 1].subs.push(h);
+  });
+
+  // key terms: one per word family, in reading order (same grouping as the build's highlighter)
+  function norm(w) { w = w.toLowerCase().trim(); return w.length > 4 ? w.replace(/(?:ations?|ions?|ings?|e[sd]|s|e)$/, '') : w; }
+  var terms = [], byKey = {};
+  marks.forEach(function (m) {
+    var k = norm(m.textContent);
+    if (!byKey[k]) {
+      byKey[k] = { text: m.textContent.trim(), marks: [], got: false,
+                   kind: m.classList.contains('kw-act') ? 'act' : m.classList.contains('kw-tool') ? 'tool' : 'idea' };
+      terms.push(byKey[k]);
+    }
+    byKey[k].marks.push(m);
+  });
+
+  // panel
+  var box = el('div', 'cmp');
+  var head = el('div', 'cmp-card cmp-reveal'); head.style.setProperty('--k', 0);
+  head.appendChild(el('p', 'cmp-label', 'Your progress'));
+  var meter = el('div', 'cmp-meter'), fill = el('span'); meter.appendChild(fill); head.appendChild(meter);
+  var stats = el('p', 'cmp-stats'), pctEl = el('b', null, '0%'), leftEl = el('span');
+  stats.appendChild(pctEl); stats.appendChild(document.createTextNode(' read · ')); stats.appendChild(leftEl);
+  head.appendChild(stats); box.appendChild(head);
+
+  if (secs.length > 1) {
+    var map = el('nav', 'cmp-card cmp-map cmp-reveal'); map.style.setProperty('--k', 1);
+    map.setAttribute('aria-label', 'Sections');
+    map.appendChild(el('p', 'cmp-label', 'Sections'));
+    var ol = el('ol');
+    secs.forEach(function (s) {
+      s.li = el('li', 'cmp-sec');
+      var a = el('a', null, s.h.textContent); a.href = page + '#' + s.h.id;
+      a.addEventListener('click', function (e) { go(s.h, e); });
+      s.li.appendChild(a);
+      if (s.subs.length) {
+        var wrap = el('div', 'cmp-subwrap'), sub = el('ol', 'cmp-sub');
+        s.subEl = sub; s.links = [];
+        s.subs.forEach(function (h, k) {
+          var li = el('li'), b = el('a', null, h.textContent); li.style.setProperty('--k', k);
+          b.href = page + '#' + h.id; b.addEventListener('click', function (e) { go(h, e); });
+          li.appendChild(b); sub.appendChild(li); s.links.push(b);
+        });
+        wrap.appendChild(sub); s.li.appendChild(wrap);
+      }
+      ol.appendChild(s.li);
+    });
+    map.appendChild(ol); box.appendChild(map);
+  }
+
+  var chips = null, countEl = null, empty = null, got = 0;
+  if (terms.length) {
+    var tb = el('section', 'cmp-card cmp-terms cmp-reveal'); tb.style.setProperty('--k', 2);
+    tb.setAttribute('aria-label', 'Key terms picked up');
+    var lab = el('p', 'cmp-label', 'Picked up'); countEl = el('span', 'cmp-count'); lab.appendChild(countEl); tb.appendChild(lab);
+    empty = el('p', 'cmp-empty', 'Key terms collect here as you read past them. Click one to jump back to it.');
+    tb.appendChild(empty);
+    chips = el('ul', 'cmp-chips'); chips.setAttribute('aria-live', 'polite'); tb.appendChild(chips);
+    var leg = el('p', 'cmp-legend');
+    [['act', 'actions'], ['', 'ideas'], ['tool', 'tools']].forEach(function (x) {
+      var s = el('span'); s.appendChild(el('i', x[0])); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    });
+    tb.appendChild(leg); box.appendChild(tb);
+    countEl.textContent = '0 of ' + terms.length;
+  }
+  aside.appendChild(box);
+
+  var words = (prose.textContent.match(/\S+/g) || []).length;
+
+  function shown(n) { return n.getClientRects().length > 0; }
+  function collect(line, vh) {
+    if (!chips) return;
+    var batch = [];
+    terms.forEach(function (t) {
+      if (t.got) return;
+      for (var i = 0; i < t.marks.length; i++) {
+        var m = t.marks[i];
+        if (!shown(m)) continue;
+        var r = m.getBoundingClientRect();
+        if (r.top < line) { t.got = true; t.from = m; t.rect = r; batch.push(t); return; }
+      }
+    });
+    if (!batch.length) return;
+    got += batch.length;
+    countEl.textContent = got + ' of ' + terms.length;
+    if (empty) { empty.remove(); empty = null; }
+    var flights = 0;
+    batch.forEach(function (t, k) {
+      var li = el('li'), c = el('button', 'cmp-chip ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      c.type = 'button'; c.title = 'Jump to "' + t.text + '"';
+      c.addEventListener('click', function () {
+        var m = go(t.from); m.classList.remove('cmp-flash'); void m.offsetWidth; m.classList.add('cmp-flash');
+      });
+      li.appendChild(c); chips.appendChild(li);
+      var visible = t.rect.bottom > 0 && t.rect.top < vh;
+      if (still.matches || !visible || flights >= 6 || !wide.matches) { li.classList.add('pop'); return; }
+      flights++; li.classList.add('wait'); t.li = li; t.delay = flights * 90;
+    });
+    chips.scrollTop = chips.scrollHeight;
+    batch.forEach(function (t) {
+      if (!t.li) return;
+      var li = t.li, m = t.from, to = li.firstChild.getBoundingClientRect(), from = m.getBoundingClientRect();
+      var g = el('span', 'cmp-ghost ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      g.style.left = to.left + 'px'; g.style.top = to.top + 'px';
+      document.body.appendChild(g);
+      var dx = from.left - to.left, dy = from.top - to.top, mx = dx * 0.45, my = dy * 0.45 - 60;
+      m.classList.remove('cmp-absorb'); void m.offsetWidth; m.classList.add('cmp-absorb');
+      var anim = g.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + dx + 'px,' + (dy - 6) + 'px) scale(1.08)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1.15)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1 }
+      ], { duration: 900, delay: t.delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' });
+      function land() { g.remove(); li.classList.remove('wait'); li.classList.add('pop'); }
+      anim.onfinish = land; anim.oncancel = land;
+      delete t.li;
+    });
+  }
+
+  var lastCur = null;
+  function showCurrent(cur) {
+    if (!map || cur === lastCur) return;
+    lastCur = cur;
+    function fit() {
+      var li = secs[Math.max(cur, 0)].li, top = li.offsetTop, h = map.clientHeight;
+      if (map.scrollHeight <= h) return;
+      var a = li.firstChild, end = top + a.offsetHeight + 24;
+      if (top < map.scrollTop + 28 || end > map.scrollTop + h)
+        map.scrollTo({ top: Math.max(0, top - h / 4), behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    fit(); setTimeout(fit, 550);  // again once the opening sub-list has settled
+  }
+  var queued = false, awake = false;
+  var ready = false;  // terms start flying once the panel has faded in
+  function wake() {
+    if (awake) return;
+    awake = true; aside.classList.add('awake');
+    setTimeout(function () { ready = true; soon(); }, still.matches ? 0 : 650);
+  }
+  function update() {
+    queued = false;
+    if (!wide.matches) return;
+    var vh = window.innerHeight, line = vh * 0.32;
+    var pr = prose.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (line - pr.top) / Math.max(1, pr.height)));
+    if (window.scrollY + vh >= document.documentElement.scrollHeight - 4) p = 1;
+    fill.style.transform = 'scaleX(' + p + ')';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    var mins = Math.ceil(words * (1 - p) / 230);
+    leftEl.textContent = p >= 1 ? 'finished' : (mins <= 1 ? 'about a minute left' : 'about ' + mins + ' min left');
+
+    if (secs.length > 1) {
+      var tops = secs.map(function (s) { return s.h.getBoundingClientRect().top; });
+      var cur = -1;
+      tops.forEach(function (t, i) { if (t < line) cur = i; });
+      showCurrent(cur);
+      secs.forEach(function (s, i) {
+        var end = i + 1 < secs.length ? tops[i + 1] : pr.bottom;
+        var sp = i < cur ? 1 : i > cur ? 0 : Math.min(1, Math.max(0, (line - tops[i]) / Math.max(1, end - tops[i])));
+        s.li.style.setProperty('--p', sp.toFixed(3));
+        s.li.classList.toggle('done', i < cur);
+        s.li.classList.toggle('current', i === cur);
+        s.li.classList.toggle('seen', i <= cur + 1);
+        if (!s.links) return;
+        var here = -1;
+        s.subs.forEach(function (h, k) { if (shown(h) && h.getBoundingClientRect().top < line) here = k; });
+        s.links.forEach(function (a, k) { a.classList.toggle('done', k < here); a.classList.toggle('here', k === here); });
+        if (i === cur && here >= 0 && s.here !== here) {
+          s.here = here;
+          var a = s.links[here], sub = s.subEl;
+          if (a.offsetTop < sub.scrollTop || a.offsetTop + a.offsetHeight > sub.scrollTop + sub.clientHeight)
+            sub.scrollTo({ top: a.offsetTop - sub.clientHeight / 3, behavior: still.matches ? 'auto' : 'smooth' });
+        }
+      });
+    }
+    if (ready) collect(vh * 0.62, vh);
+  }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', function () { wake(); soon(); }, { passive: true });
+  window.addEventListener('resize', soon);
+  document.addEventListener('toggle', soon, true);
+  if (wide.addEventListener) wide.addEventListener('change', soon);
+  // the panel arrives on the first scroll; if the reader lands mid-page or just waits, it arrives anyway
+  if (window.scrollY > 40 || location.hash) setTimeout(function () { wake(); soon(); }, 300);
+  setTimeout(function () { wake(); soon(); }, 2500);
+  soon();
+})();
+</script>
+
+</body>
+</html>
