@@ -1,0 +1,306 @@
+<!-- The roadmap page for deep dive 03: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>The default scheduler places pods one at a time. It knows nothing about jobs, teams or how GPUs are wired. Other tools fill those gaps: a second scheduler profile, a replacement scheduler such as Volcano or KAI, or Kueue in front of the scheduler. Each pod still goes to exactly one scheduler, and every scheduler relies on the same device plugin to know what hardware a node has.</p>
+</section>
+
+<section class="ill-sec" id="ill-lanes">
+  <h2 class="ill-h">Same stages, three kinds of scheduler</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 490" role="img" aria-labelledby="m1t">
+      <title id="m1t">Every scheduling decision runs through the same stages: queue sort, filter, postFilter, score, reserve and permit, bind. A pending pod's schedulerName picks one of three lanes. The default-scheduler is built in, with every plugin on and score weights of 1, 2 and 3. Your own copy of kube-scheduler has the same plugins with your profile, for example InterPodAffinity weighted 100 and MostAllocated scoring. A replacement scheduler such as Volcano, KAI or YuniKorn works in sessions with its own queues, PodGroups and scoring. All three share the same nodes and API server and don't coordinate, so two can pick the same free space and the kubelet rejects the pod that arrives second.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="150" height="70" rx="8" class="f-paper"/>
+        <text x="95" y="48" class="s c">Queue sort</text><text x="95" y="74" class="s c">which pod next</text>
+        <rect x="182" y="20" width="150" height="70" rx="8" class="f-paper"/>
+        <text x="257" y="48" class="s c">Filter</text><text x="257" y="74" class="s c">remove nodes</text>
+        <rect x="344" y="20" width="150" height="70" rx="8" class="f-paper"/>
+        <text x="419" y="48" class="s c">PostFilter</text><text x="419" y="74" class="s c">only if none fit</text>
+        <rect x="506" y="20" width="150" height="70" rx="8" class="f-paper"/>
+        <text x="581" y="48" class="s c">Score</text><text x="581" y="74" class="s c">rank the rest</text>
+        <rect x="668" y="20" width="150" height="70" rx="8" class="f-paper"/>
+        <text x="743" y="48" class="s c">Reserve / Permit</text><text x="743" y="74" class="s c">hold the node</text>
+        <rect x="830" y="20" width="150" height="70" rx="8" class="f-paper"/>
+        <text x="905" y="48" class="s c">Bind</text><text x="905" y="74" class="s c">write nodeName</text>
+
+        <rect x="20" y="120" width="170" height="252" rx="10" class="f-yellow"/>
+        <text x="105" y="200" class="t c">A pending</text>
+        <text x="105" y="228" class="t c">pod</text>
+        <text x="105" y="272" class="s c">its schedulerName</text>
+        <text x="105" y="296" class="s c">picks one lane</text>
+        <path d="M192 156 L212 156 M204 149 L213 156 L204 163" class="arrow"/>
+        <path d="M192 246 L212 246 M204 239 L213 246 L204 253" class="arrow"/>
+        <path d="M192 336 L212 336 M204 329 L213 336 L204 343" class="arrow"/>
+
+        <rect x="220" y="120" width="760" height="72" rx="8" class="f-blue"/>
+        <text x="240" y="150" class="t">default-scheduler</text>
+        <text x="240" y="176" class="s">built in, every plugin on, score weights ×1, ×2, ×3</text>
+        <rect x="220" y="210" width="760" height="72" rx="8" class="f-orange"/>
+        <text x="240" y="240" class="t">your own kube-scheduler</text>
+        <text x="240" y="266" class="s">same plugins, your profile: InterPodAffinity ×100, MostAllocated</text>
+        <rect x="220" y="300" width="760" height="72" rx="8" class="f-green"/>
+        <text x="240" y="330" class="t">a replacement scheduler</text>
+        <text x="240" y="356" class="s">Volcano, KAI, YuniKorn: sessions, queues, PodGroups, own scoring</text>
+
+        <rect x="20" y="392" width="960" height="44" rx="6" class="f-paper"/>
+        <text x="500" y="420" class="s c">All three share the same nodes and the same API server, and they don't coordinate.</text>
+        <text x="500" y="472" class="s c red">Two can pick the same free space. The kubelet rejects the pod that arrives second.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Every scheduling decision runs through the same stages, and each stage is made of <strong>plugins</strong>. Filter plugins remove nodes, score plugins rank the ones left, and only scoring has weights. A <code>KubeSchedulerConfiguration</code> says which plugins run, with what weights and settings, in one <strong>profile</strong> per scheduler name. On EKS you can't add profiles to the default scheduler, so a different profile means running your own copy.</p>
+  <p>A pod picks exactly one scheduler with <code>schedulerName</code>. A replacement such as Volcano brings its own queues and gang scheduling, and the built-in weights don't apply to its pods. The schedulers share the nodes but don't coordinate. The usual fix is to give each one its own nodes, or to send all pods of one kind, such as all GPU pods, to one scheduler.</p>
+  {{step1}}
+</section>
+
+<section class="ill-sec" id="ill-route">
+  <h2 class="ill-h">How a pod finds its scheduler, and a scheduler one level down</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 470" role="img" aria-labelledby="m2t">
+      <title id="m2t">On EKS, a Fargate profile matches pods in namespace staging with the label type: serverless. The EKS mutating webhook injects schedulerName: fargate-scheduler into matching pods. Pods named default-scheduler go to EC2 nodes; pods named fargate-scheduler each get a micro-VM. The API server only stores pods, and each scheduler takes the pods with its own name. Below: in a Ray job on Kubernetes, Kubernetes places four pods, a head pod with the driver, GCS and autoscaler, two GPU pods for the Generator and the Trainer, and a CPU pod that runs 1,000 tests 32 at a time. Ray places the actors and tasks inside them.</title>
+      <g class="ink">
+        <text x="20" y="34" class="t">Which scheduler takes the pod (EKS with Fargate)</text>
+        <rect x="20" y="56" width="220" height="154" rx="10" class="f-yellow"/>
+        <text x="130" y="88" class="t c">1. Profile</text>
+        <text x="130" y="120" class="s c">a Fargate profile:</text>
+        <text x="130" y="144" class="s c">namespace staging,</text>
+        <text x="130" y="168" class="s c">label type: serverless</text>
+        <path d="M242 133 L258 133 M250 126 L259 133 L250 140" class="arrow"/>
+        <rect x="265" y="56" width="230" height="154" rx="10" class="f-orange"/>
+        <text x="380" y="88" class="t c">2. Webhook</text>
+        <text x="380" y="120" class="s c">EKS checks the pod</text>
+        <text x="380" y="144" class="s c">and on a match adds</text>
+        <text x="380" y="168" class="s c">schedulerName:</text>
+        <text x="380" y="192" class="s c">fargate-scheduler</text>
+        <path d="M497 133 L513 133 M505 126 L514 133 L505 140" class="arrow"/>
+        <rect x="520" y="56" width="460" height="68" rx="8" class="f-blue"/>
+        <text x="750" y="84" class="s c">default-scheduler</text>
+        <text x="750" y="108" class="s c">places the pod on an EC2 node</text>
+        <rect x="520" y="142" width="460" height="68" rx="8" class="f-green"/>
+        <text x="750" y="170" class="s c">fargate-scheduler</text>
+        <text x="750" y="194" class="s c">starts one micro-VM for each pod</text>
+        <text x="500" y="244" class="s c">The API server only stores pods. Each scheduler takes the pods with its own name.</text>
+
+        <text x="20" y="292" class="t">Ray: a scheduler inside the pods</text>
+        <rect x="20" y="306" width="960" height="146" rx="10" class="f-paper"/>
+        <rect x="40" y="320" width="215" height="92" rx="8" class="f-pink"/>
+        <text x="147" y="348" class="t c">head pod</text>
+        <text x="147" y="374" class="s c">driver, GCS,</text>
+        <text x="147" y="396" class="s c">autoscaler</text>
+        <rect x="275" y="320" width="215" height="92" rx="8" class="f-blue"/>
+        <text x="382" y="348" class="t c">GPU pod</text>
+        <text x="382" y="374" class="s c">the Generator</text>
+        <text x="382" y="396" class="s c">actor</text>
+        <rect x="510" y="320" width="215" height="92" rx="8" class="f-blue"/>
+        <text x="617" y="348" class="t c">GPU pod</text>
+        <text x="617" y="374" class="s c">the Trainer</text>
+        <text x="617" y="396" class="s c">actor</text>
+        <rect x="745" y="320" width="215" height="92" rx="8" class="f-green"/>
+        <text x="852" y="348" class="t c">CPU pod</text>
+        <text x="852" y="374" class="s c">1,000 tests,</text>
+        <text x="852" y="396" class="s c">32 at a time</text>
+        <text x="500" y="438" class="s c">Kubernetes places the four pods. Ray places the actors and tasks inside them.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Nobody on the team sets <code>schedulerName</code>, yet the staging pods land on Fargate. A Fargate profile matches pods by namespace and label, and EKS's mutating webhook writes <code>schedulerName: fargate-scheduler</code> into each matching pod before scheduling starts. The API server doesn't route pods. Every scheduler watches for pods without a node and takes only the ones with its own name.</p>
+  <p><strong>Ray</strong> works one level down. Its scheduler places tasks and actors inside pods that already exist, from what the Python code asks for, such as <code>num_gpus=1</code>. So waiting can happen in two places: a pod Pending in Kubernetes, or a task waiting inside Ray for a free slot.</p>
+  {{step2}}
+</section>
+
+<section class="ill-sec" id="ill-gang">
+  <h2 class="ill-h">Gang scheduling: all of the job, or none of it</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 460" role="img" aria-labelledby="m3t">
+      <title id="m3t">A job has 8 GPU workers and the cluster has room for 6. The default scheduler places pods one at a time, so 6 start and sit idle and 2 stay Pending. A gang scheduler starts none until all 8 fit, then starts them together. Four ways to get this: 1, the coscheduling plugin in a second scheduler holds pods at permit; 2, Kueue admits the whole job and the normal scheduler places the pods; 3, Volcano or KAI place the whole job at once; 4, Kubernetes' own Workload API, beta in 1.37 and off by default, with no documented way to switch it on in EKS yet.</title>
+      <g class="ink">
+        <text x="20" y="34" class="t">A job with 8 GPU workers, and room for 6</text>
+        <rect x="20" y="52" width="470" height="180" rx="10" class="f-pink"/>
+        <text x="255" y="84" class="t c">Default: one pod at a time</text>
+        <rect x="40" y="104" width="46" height="46" rx="4" class="f-orange"/><text x="63" y="133" class="s c">1</text>
+        <rect x="95" y="104" width="46" height="46" rx="4" class="f-orange"/><text x="118" y="133" class="s c">2</text>
+        <rect x="150" y="104" width="46" height="46" rx="4" class="f-orange"/><text x="173" y="133" class="s c">3</text>
+        <rect x="205" y="104" width="46" height="46" rx="4" class="f-orange"/><text x="228" y="133" class="s c">4</text>
+        <rect x="260" y="104" width="46" height="46" rx="4" class="f-orange"/><text x="283" y="133" class="s c">5</text>
+        <rect x="315" y="104" width="46" height="46" rx="4" class="f-orange"/><text x="338" y="133" class="s c">6</text>
+        <rect x="370" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="393" y="133" class="s c">7</text>
+        <rect x="425" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="448" y="133" class="s c">8</text>
+        <text x="255" y="182" class="s c">6 start and sit idle on their GPUs</text>
+        <text x="255" y="210" class="s c red">2 stay Pending</text>
+        <rect x="510" y="52" width="470" height="180" rx="10" class="f-green"/>
+        <text x="745" y="84" class="t c">Gang: all or nothing</text>
+        <rect x="530" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="553" y="133" class="s c">1</text>
+        <rect x="585" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="608" y="133" class="s c">2</text>
+        <rect x="640" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="663" y="133" class="s c">3</text>
+        <rect x="695" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="718" y="133" class="s c">4</text>
+        <rect x="750" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="773" y="133" class="s c">5</text>
+        <rect x="805" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="828" y="133" class="s c">6</text>
+        <rect x="860" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="883" y="133" class="s c">7</text>
+        <rect x="915" y="104" width="46" height="46" rx="4" class="f-paper"/><text x="938" y="133" class="s c">8</text>
+        <text x="745" y="182" class="s c">none start until all 8 fit,</text>
+        <text x="745" y="210" class="s c">then all 8 start together</text>
+        <text x="500" y="266" class="s c">PyTorch workers wait until every rank has joined, so a partial start never recovers.</text>
+
+        <rect x="20" y="290" width="225" height="150" rx="10" class="f-blue"/>
+        <text x="132" y="322" class="t c">1. A plugin</text>
+        <text x="132" y="352" class="s c">coscheduling, in a</text>
+        <text x="132" y="376" class="s c">second scheduler,</text>
+        <text x="132" y="400" class="s c">holds pods at permit</text>
+        <rect x="265" y="290" width="225" height="150" rx="10" class="f-yellow"/>
+        <text x="377" y="322" class="t c">2. A gate</text>
+        <text x="377" y="352" class="s c">Kueue admits the job</text>
+        <text x="377" y="376" class="s c">as a whole, the normal</text>
+        <text x="377" y="400" class="s c">scheduler places pods</text>
+        <rect x="510" y="290" width="225" height="150" rx="10" class="f-orange"/>
+        <text x="622" y="322" class="t c">3. A new scheduler</text>
+        <text x="622" y="352" class="s c">Volcano or KAI</text>
+        <text x="622" y="376" class="s c">place the whole</text>
+        <text x="622" y="400" class="s c">job at once</text>
+        <rect x="755" y="290" width="225" height="150" rx="10" class="f-paper"/>
+        <text x="867" y="322" class="t c">4. Built in</text>
+        <text x="867" y="352" class="s c">the Workload API,</text>
+        <text x="867" y="376" class="s c">beta in 1.37, off</text>
+        <text x="867" y="400" class="s c">by default,</text>
+        <text x="867" y="424" class="s c red">not on EKS yet</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Distributed training needs all its workers at once. The default scheduler places pods one at a time, so a job with 8 GPU workers in a cluster with room for 6 starts 6 workers that sit idle for hours. A <strong>gang scheduler</strong> starts none of the job's pods until there is room for all of them.</p>
+  <p>There are four ways to get this. The coscheduling plugin holds pods at the permit stage, Kueue holds the whole job back until its queue has quota, and Volcano or KAI replace the scheduler for these pods. Kubernetes' own gang scheduling is beta in 1.37 and off by default, and EKS has no documented way to switch it on yet. Serving a model split across 2 nodes has the same need, because one placed shard can't answer a single request.</p>
+  {{step3}}
+</section>
+
+<section class="ill-sec" id="ill-topo">
+  <h2 class="ill-h">Topology: keep pods that talk a lot close together</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 480" role="img" aria-labelledby="m4t">
+      <title id="m4t">Spread, the default: LeastAllocated scoring puts two chatty pods on two nodes, so every exchange crosses the slower network. Packed: MostAllocated puts them on one node, where they talk over NVLink with an order of magnitude or more bandwidth. Too big for one node: a required podAffinity on hostname fits 8 one-GPU pods on a p4d, and pod 9 waits for good. Tensor parallelism sends traffic after every layer, so keep it inside one node on NVLink. Pipeline parallelism hands data across once per stage, so it tolerates the links between nodes. Bigger groups need a rack or zone label, Kueue's Topology-Aware Scheduling, KAI or Volcano.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="300" height="270" rx="10" class="f-pink"/>
+        <text x="170" y="52" class="t c">Spread (the default)</text>
+        <rect x="40" y="78" width="115" height="84" rx="6" class="f-paper"/>
+        <text x="97" y="112" class="s c">node 1</text>
+        <rect x="62" y="124" width="70" height="28" rx="4" class="f-yellow"/><text x="97" y="144" class="s c">pod 1</text>
+        <rect x="185" y="78" width="115" height="84" rx="6" class="f-paper"/>
+        <text x="242" y="112" class="s c">node 2</text>
+        <rect x="207" y="124" width="70" height="28" rx="4" class="f-yellow"/><text x="242" y="144" class="s c">pod 2</text>
+        <text x="170" y="200" class="s c">LeastAllocated picks</text>
+        <text x="170" y="224" class="s c">the emptier nodes, so</text>
+        <text x="170" y="248" class="s c red">every exchange crosses</text>
+        <text x="170" y="272" class="s c red">the slower network</text>
+
+        <rect x="350" y="20" width="300" height="270" rx="10" class="f-green"/>
+        <text x="500" y="52" class="t c">Packed on one node</text>
+        <rect x="370" y="78" width="260" height="84" rx="6" class="f-paper"/>
+        <text x="500" y="112" class="s c">node 1</text>
+        <rect x="390" y="124" width="70" height="28" rx="4" class="f-yellow"/><text x="425" y="144" class="s c">pod 1</text>
+        <text x="500" y="144" class="s c">NVLink</text>
+        <rect x="540" y="124" width="70" height="28" rx="4" class="f-yellow"/><text x="575" y="144" class="s c">pod 2</text>
+        <text x="500" y="200" class="s c">MostAllocated fills</text>
+        <text x="500" y="224" class="s c">one node first, and</text>
+        <text x="500" y="248" class="s c">NVLink has an order of</text>
+        <text x="500" y="272" class="s c">magnitude more bandwidth</text>
+
+        <rect x="680" y="20" width="300" height="270" rx="10" class="f-yellow"/>
+        <text x="830" y="52" class="t c">Too big for one node</text>
+        <rect x="700" y="78" width="170" height="84" rx="6" class="f-paper"/>
+        <g class="nodes">
+          <rect x="712" y="88" width="30" height="26" rx="3"/><rect x="752" y="88" width="30" height="26" rx="3"/><rect x="792" y="88" width="30" height="26" rx="3"/><rect x="832" y="88" width="30" height="26" rx="3"/>
+          <rect x="712" y="124" width="30" height="26" rx="3"/><rect x="752" y="124" width="30" height="26" rx="3"/><rect x="792" y="124" width="30" height="26" rx="3"/><rect x="832" y="124" width="30" height="26" rx="3"/>
+        </g>
+        <rect x="885" y="78" width="80" height="84" rx="6" class="f-paper"/>
+        <text x="925" y="112" class="s c">pod 9</text>
+        <text x="925" y="140" class="s c red">waits</text>
+        <text x="830" y="200" class="s c">a required podAffinity</text>
+        <text x="830" y="224" class="s c">on hostname: 8 one-GPU</text>
+        <text x="830" y="248" class="s c">pods fill a p4d, and</text>
+        <text x="830" y="272" class="s c red">pod 9 waits for good</text>
+
+        <rect x="20" y="316" width="960" height="100" rx="10" class="f-blue"/>
+        <text x="40" y="354" class="s"><tspan font-weight="700">Tensor parallelism:</tspan> traffic after every layer, so keep it inside one node on NVLink.</text>
+        <text x="40" y="392" class="s"><tspan font-weight="700">Pipeline parallelism:</tspan> once per stage, so it tolerates the links between nodes.</text>
+        <text x="500" y="458" class="s c">Bigger groups: a rack or zone label, Kueue's Topology-Aware Scheduling, KAI or Volcano.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Two training pods that talk all the time land on two different nodes, because the default <strong>LeastAllocated</strong> scoring spreads pods out. Every gradient exchange then crosses the network instead of NVLink. <strong>Bin-packing</strong> with MostAllocated puts them on the same GPU node.</p>
+  <p>A required <code>podAffinity</code> on <code>kubernetes.io/hostname</code> forces the pods onto one node, but only while the group fits there. A p4d has 8 GPUs, so with one GPU per pod, pod 9 stays Pending for good. Bigger groups need a wider level such as a rack or a zone, through Kueue's Topology-Aware Scheduling, KAI or Volcano.</p>
+  {{step4}}
+</section>
+
+<section class="ill-sec" id="ill-share">
+  <h2 class="ill-h">Sharing GPUs between teams, and the layers that do it</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 470" role="img" aria-labelledby="m5t">
+      <title id="m5t">Kueue lending idle GPUs: marketing has a quota of 10 GPUs and data science has 50, in the same cohort. On Friday night marketing is idle and data science needs 60, so Kueue lends marketing's 10. On Saturday morning marketing submits a job, and Kueue takes the 10 back by preemption. A ResourceQuota can't lend: idle GPUs in one namespace never help another team. On the right, the usual setup has layers: Kueue decides when a job may start, with quota, queues and borrowing; a scheduler such as kube-scheduler with plugins, KAI or Volcano places the pods; and the GPU Operator, with the device plugin, GPU Feature Discovery labels and the MIG manager, tells every scheduler what hardware each node has.</title>
+      <g class="ink">
+        <text x="20" y="34" class="t">Kueue: lending idle GPUs in a cohort</text>
+        <text x="20" y="82" class="t">Friday</text>
+        <text x="20" y="106" class="s">night</text>
+        <rect x="130" y="60" width="300" height="50" rx="4" class="f-blue"/>
+        <text x="280" y="92" class="s c">data science: its 50</text>
+        <rect x="430" y="60" width="130" height="50" rx="4" class="f-orange"/>
+        <text x="495" y="92" class="s c">+10 lent</text>
+        <text x="130" y="138" class="s">marketing is idle, data science needs 60</text>
+
+        <text x="20" y="190" class="t">Saturday</text>
+        <text x="20" y="214" class="s">morning</text>
+        <rect x="130" y="168" width="300" height="50" rx="4" class="f-blue"/>
+        <text x="280" y="200" class="s c">data science: its 50</text>
+        <rect x="430" y="168" width="130" height="50" rx="4" class="f-green"/>
+        <text x="495" y="200" class="s c">marketing: 10</text>
+        <text x="130" y="246" class="s">marketing submits a job, and Kueue takes</text>
+        <text x="130" y="270" class="s">its 10 back by preemption</text>
+
+        <rect x="20" y="300" width="560" height="94" rx="8" class="f-paper"/>
+        <text x="300" y="336" class="s c red">A ResourceQuota can't lend:</text>
+        <text x="300" y="366" class="s c">idle GPUs in one namespace never help another team</text>
+
+        <text x="795" y="34" class="t c">Usually both layers</text>
+        <rect x="610" y="56" width="370" height="100" rx="10" class="f-yellow"/>
+        <text x="795" y="88" class="t c">Kueue</text>
+        <text x="795" y="116" class="s c">decides when a job may start:</text>
+        <text x="795" y="140" class="s c">quota, queues, borrowing</text>
+        <rect x="610" y="170" width="370" height="100" rx="10" class="f-green"/>
+        <text x="795" y="202" class="t c">A scheduler</text>
+        <text x="795" y="230" class="s c">kube-scheduler with plugins,</text>
+        <text x="795" y="254" class="s c">KAI or Volcano, places the pods</text>
+        <rect x="610" y="284" width="370" height="110" rx="10" class="f-pink"/>
+        <text x="795" y="316" class="t c">Under every scheduler</text>
+        <text x="795" y="344" class="s c">the GPU Operator: device plugin,</text>
+        <text x="795" y="368" class="s c">GFD labels, MIG manager</text>
+        <text x="500" y="446" class="s c">If the device plugin isn't running, GPU pods simply stay Pending.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A namespace <strong>ResourceQuota</strong> is static. If marketing doesn't use its 10 GPUs, no one else can borrow them, and a team at its limit gets an error instead of a place in line. <strong>Kueue</strong> puts jobs in queues. When two teams' ClusterQueues sit in the same <strong>cohort</strong>, idle quota is lent out and taken back by preemption when its owner needs it. Taking it back needs <code>reclaimWithinCohort</code>, which defaults to <code>Never</code>.</p>
+  <p>Volcano replaces the scheduler and treats a job's pods as one gang, so 100 workers can wait until their master is placed. Kueue doesn't place pods at all. It decides when a job may start, and the normal scheduler does the rest. The usual production answer is both layers, and every scheduler relies on the device plugin or the GPU Operator to know what hardware each node has.</p>
+  {{step5}}
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Plugin</dt><dd>One piece of a scheduler that runs at one or more stages, such as filter or score.</dd>
+    <dt>Profile</dt><dd>One scheduler name in a <code>KubeSchedulerConfiguration</code>, with its own plugins, weights and settings.</dd>
+    <dt>schedulerName</dt><dd>The field in a pod that says which scheduler handles it.</dd>
+    <dt>Mutating webhook</dt><dd>A hook that changes a pod before it is stored. On EKS it adds the Fargate scheduler's name.</dd>
+    <dt>Task and actor</dt><dd>Ray's units of work. A task runs once and ends. An actor is a long-lived process that keeps its state, such as a model in GPU memory.</dd>
+    <dt>Gang scheduling</dt><dd>Starting all of a job's pods together, or none of them.</dd>
+    <dt>PodGroup</dt><dd>A set of pods scheduled as one group. Kubernetes, the scheduler-plugins project and Volcano each have their own object with this name.</dd>
+    <dt>LeastAllocated and MostAllocated</dt><dd>Two scoring strategies. The first prefers emptier nodes and spreads pods. The second fills nodes up, which is bin-packing.</dd>
+    <dt>NVLink</dt><dd>The fast direct link between GPUs in one server.</dd>
+    <dt>ClusterQueue, LocalQueue and cohort</dt><dd>In Kueue, a cluster-wide budget, a team's entry point into it, and a set of budgets that can lend to each other.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Every pod goes to exactly one scheduler, picked by <code>schedulerName</code>. Schedulers sharing nodes don't coordinate.</li>
+    <li>A second profile changes weights and scoring. A replacement scheduler brings queues, gangs and its own rules.</li>
+    <li>Gang scheduling starts a job's pods all together or not at all, so a partial start doesn't hold GPUs.</li>
+    <li>Pods that talk a lot belong on one node with NVLink. Groups too big for a node need a wider level, such as a rack.</li>
+    <li>Kueue decides when a job may start and lends idle quota between teams. A scheduler then places the pods.</li>
+  </ul>
+</section>

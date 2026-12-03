@@ -450,6 +450,13 @@ GUIDES = {
         "How can a pod describe the exact GPU it needs?",
         "What changes when one server mixes GPUs, or one GPU is cut into slices?",
     ],
+    "d-multischeduler": [
+        ("What runs inside a scheduler, and what can you change?", 2),
+        "How does each pod reach the right scheduler?",
+        "How do you start all of a job's pods, or none of them?",
+        "How do you keep pods that talk a lot on fast links?",
+        ("How do teams share GPUs, and which tool fits?", 5),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
