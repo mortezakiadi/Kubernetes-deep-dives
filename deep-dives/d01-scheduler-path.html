@@ -8,7 +8,7 @@
 <meta name="description" content="Why a pod stays Pending, how nodes get points, and why a soft rule can lose.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
 <style>
 /* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
    scenario entries on the right; every diagram sits on a white "sheet". */
@@ -360,6 +360,42 @@ footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line);
 .step-topics { max-width: 72ch; margin: 0 0 22px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
 .step-topics summary { cursor: pointer; font-weight: 600; }
 .step-topics ol { margin: 10px 0 4px; padding-left: 22px; font-size: 14px; }
+/* ---------- Roadmap page: the whole story in pictures, hand-drawn like the illustrated courses ---------- */
+.ill { max-width: 1100px; margin: 36px 0 0; }
+.ill-h { font: 700 clamp(26px, 3vw, 34px)/1.15 "Kalam", var(--font-display); margin: 0 0 14px; }
+.ill-sec { margin: 0 0 48px; }
+.ill-sec > p { max-width: 70ch; }
+.ill-fig { margin: 0 0 16px; padding: clamp(10px, 2vw, 22px); background: #fff; border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .08), 0 18px 28px -20px rgba(20, 26, 34, .5); position: relative; }
+.ill-fig::before { content: ""; position: absolute; top: -10px; left: 50%; width: 110px; height: 22px; transform: translateX(-50%) rotate(-2deg);
+  background: rgba(255, 222, 140, .8); }
+.ill-fig svg { display: block; width: 100%; height: auto; }
+.ill-fig text { font-family: "Kalam", var(--font-body); fill: #141a22; }
+.ill-fig .t { font-size: 22px; font-weight: 700; }
+.ill-fig .s { font-size: 17px; }
+.ill-fig .c { text-anchor: middle; }
+.ill-fig .r { text-anchor: end; }
+.ill-fig .red { fill: #c42e2e; font-weight: 700; }
+.ill-fig .ink rect, .ill-fig .nodes rect { stroke: #141a22; stroke-width: 2.4; }
+.ill-fig .nodes rect { fill: #fff; }
+.ill-fig .cross path { stroke: #c42e2e; stroke-width: 3.2; stroke-linecap: round; fill: none; }
+.ill-fig .arrow { stroke: #141a22; stroke-width: 3; fill: none; marker-end: none; }
+.ill-fig .rule { stroke: #141a22; stroke-width: 1.5; stroke-dasharray: 5 5; fill: none; }
+.ill-fig .f-yellow { fill: #ffe873; } .ill-fig .f-blue { fill: #a6dcf7; } .ill-fig .f-green { fill: #bdeba3; }
+.ill-fig .f-orange { fill: #ffc777; } .ill-fig .f-pink { fill: #ffb3cf; } .ill-fig .f-paper { fill: #f5f7f9; }
+.ill-more { margin: 10px 0 0; font: 700 18px "Kalam", var(--font-body); }
+.ill-more a { color: var(--ink); text-decoration: underline wavy; text-underline-offset: 5px; }
+.ill-note { max-width: 70ch; margin: 0 0 40px; padding: 18px 22px 16px; color: #141a22; font-family: "Kalam", var(--font-body); font-size: 18px; line-height: 1.45;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .1), 0 16px 20px -14px rgba(20, 26, 34, .55); transform: rotate(-.6deg); }
+.ill-yellow { background: #ffe873; } .ill-blue { background: #a6dcf7; transform: rotate(.5deg); } .ill-green { background: #bdeba3; }
+.ill-note-title { margin: 0 0 6px; font-weight: 700; font-size: 24px; }
+.ill-note p { margin: 0; }
+.ill-note dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.ill-note dt { font-weight: 700; }
+.ill-note dd { margin: 0; }
+.ill-note ul { margin: 0; padding-left: 20px; }
+.guide-steps-h { margin-top: 12px; }
+@media (max-width: 700px) { .ill-note dl { grid-template-columns: 1fr; } .ill-note dd { margin-bottom: 6px; } }
 @media (max-width: 900px) { .guide-hub { grid-template-columns: 1fr; } .stairs { max-width: 560px; } }
 </style>
 </head>
@@ -378,14 +414,251 @@ footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line);
 <article class="entry tab guided" aria-labelledby="d-scheduler-path-h">
   <header class="entry-head">
     <a class="home" href="index.html">← Kubernetes deep dives</a>
-    <span class="tag">Deep dive 01 · 4 steps · about 49 min in all</span>
+    <span class="tag">Deep dive 01 · the roadmap · 4 steps · about 49 min in all</span>
     <h1 id="d-scheduler-path-h">How kube-scheduler picks a node</h1>
   </header>
   <div class="guide-hub">
     <div class="prose guide-intro"><p>Every new pod goes through the same decision. First the scheduler <strong>chooses</strong> a node in two phases. It <em><mark class="kw-act">filters</mark></em> out the nodes that can't run the pod, and then it <em><mark class="kw-act">scores</mark></em> the ones that are left. After that it <strong>binds</strong> the pod to the winner. <mark class="kw-act">Binding</mark> is a separate last step that only records the choice. This page walks through that decision one step at a time.</p>
-<p>You don't have to read it in one go. Each step below is its own short page, and every page shows where you are on the path.</p></div>
+<p>This page tells the whole story in five pictures. When you want the details, each step is its own short page, and every page shows where you are on the path.</p></div>
     <svg class="stairs" viewBox="0 0 830 292" role="group" aria-label="The steps of this deep dive"><a href="deep-dives/d01-scheduler-step-1.html" class="stone" aria-label="Step 1: Phase 1: filtering"><rect x="10" y="220" width="300" height="62" rx="6" fill="#dbe6fd"/><text class="sn" x="24" y="260">1</text><text class="st" x="52" y="247">Filtering</text><text class="ss" x="52" y="268">19 topics · 28 min</text></a><a href="deep-dives/d01-scheduler-step-2.html" class="stone" aria-label="Step 2: Phase 2: scoring plugins"><rect x="180" y="150" width="300" height="62" rx="6" fill="#fdf0dc"/><text class="sn" x="194" y="190">2</text><text class="st" x="222" y="177">Scoring plugins</text><text class="ss" x="222" y="198">6 topics · 7 min</text></a><a href="deep-dives/d01-scheduler-step-3.html" class="stone" aria-label="Step 3: Score × weight"><rect x="350" y="80" width="300" height="62" rx="6" fill="#d7f0ec"/><text class="sn" x="364" y="120">3</text><text class="st" x="392" y="107">Score × weight</text><text class="ss" x="392" y="128">8 topics · 7 min</text></a><a href="deep-dives/d01-scheduler-step-4.html" class="stone" aria-label="Step 4: When a preferred affinity loses"><rect x="520" y="10" width="300" height="62" rx="6" fill="#fbe1e6"/><text class="sn" x="534" y="50">4</text><text class="st" x="562" y="37">When a preferred affinity loses</text><text class="ss" x="562" y="58">5 topics · 7 min</text></a></svg>
   </div>
+  <div class="ill"><!-- The roadmap page for deep dive 01: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Every new pod goes through the same three moves. The scheduler throws out the nodes that can't run it, gives points to the ones that are left, and then writes the winner onto the pod. Two facts explain most surprises: it counts what pods <em>ask for</em>, not what they use, and a soft rule is only one vote among several.</p>
+</section>
+
+<section class="ill-sec" id="ill-journey">
+  <h2 class="ill-h">The whole journey</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 330" role="img" aria-labelledby="f1t">
+      <title id="f1t">A new pod meets 12 nodes. Filtering removes the nodes that can't run it. Scoring gives the rest points. The pod is bound to the node with the most points.</title>
+      <g class="ink">
+        <rect x="10" y="120" width="160" height="90" rx="8" class="f-yellow"/>
+        <text x="90" y="156" class="t c">new pod</text>
+        <text x="90" y="184" class="s c">"put me somewhere"</text>
+        <path d="M172 165 L192 165 M184 158 L193 165 L184 172" class="arrow"/>
+        <g transform="translate(200 60)">
+          <rect x="0" y="0" width="220" height="210" rx="10" class="f-blue"/>
+          <text x="110" y="-14" class="t c">1. Filter</text>
+          <text x="110" y="236" class="s c">pass or fail, one check at a time</text>
+          <g class="nodes">
+            <rect x="20" y="20" width="40" height="34" rx="4"/><rect x="70" y="20" width="40" height="34" rx="4"/><rect x="120" y="20" width="40" height="34" rx="4"/><rect x="170" y="20" width="34" height="34" rx="4"/>
+            <rect x="20" y="70" width="40" height="34" rx="4"/><rect x="70" y="70" width="40" height="34" rx="4"/><rect x="120" y="70" width="40" height="34" rx="4"/><rect x="170" y="70" width="34" height="34" rx="4"/>
+            <rect x="20" y="120" width="40" height="34" rx="4"/><rect x="70" y="120" width="40" height="34" rx="4"/><rect x="120" y="120" width="40" height="34" rx="4"/><rect x="170" y="120" width="34" height="34" rx="4"/>
+          </g>
+          <g class="cross">
+            <path d="M25 25 L55 49 M55 25 L25 49"/><path d="M125 25 L155 49 M155 25 L125 49"/><path d="M174 25 L200 49 M200 25 L174 49"/>
+            <path d="M25 75 L55 99 M55 75 L25 99"/><path d="M75 75 L105 99 M105 75 L75 99"/><path d="M174 75 L200 99 M200 75 L174 99"/>
+            <path d="M75 125 L105 149 M105 125 L75 149"/><path d="M125 125 L155 149 M155 125 L125 149"/><path d="M174 125 L200 149 M200 125 L174 149"/>
+          </g>
+          <text x="110" y="186" class="s c">12 nodes in, 3 left</text>
+        </g>
+        <path d="M425 165 L482 165 M474 158 L483 165 L474 172" class="arrow"/>
+        <g transform="translate(490 60)">
+          <rect x="0" y="0" width="250" height="210" rx="10" class="f-orange"/>
+          <text x="125" y="-14" class="t c">2. Score</text>
+          <text x="125" y="236" class="s c">points from each plugin, times its weight</text>
+          <text x="20" y="52" class="s">node A</text><rect x="82" y="36" width="150" height="22" rx="3" class="f-green"/>
+          <text x="20" y="102" class="s">node B</text><rect x="82" y="86" width="95" height="22" rx="3" class="f-paper"/>
+          <text x="20" y="152" class="s">node C</text><rect x="82" y="136" width="60" height="22" rx="3" class="f-paper"/>
+          <text x="125" y="190" class="s c">most points wins</text>
+        </g>
+        <path d="M745 165 L802 165 M794 158 L803 165 L794 172" class="arrow"/>
+        <g transform="translate(810 95)">
+          <rect x="0" y="0" width="170" height="140" rx="10" class="f-green"/>
+          <text x="85" y="-14" class="t c">3. Bind</text>
+          <rect x="35" y="30" width="100" height="44" rx="5" class="f-paper"/>
+          <text x="85" y="58" class="s c">node A</text>
+          <rect x="55" y="86" width="60" height="30" rx="5" class="f-yellow"/>
+          <text x="85" y="106" class="s c">pod</text>
+          <text x="85" y="166" class="s c">the choice is written down</text>
+        </g>
+      </g>
+    </svg>
+  </figure>
+  <p>The scheduler decides in two phases and then records the result. <strong>Filtering</strong> keeps only the nodes that can run the pod. <strong>Scoring</strong> ranks the nodes that are left. <strong>Binding</strong> is a separate last step that writes the chosen node onto the pod.</p>
+  <p>If filtering leaves no nodes at all, the pod waits in <code>Pending</code>. Once a pod is running, its rules are not checked again, so changing a label later doesn't move it.</p>
+  <p class="ill-more"><a href="deep-dives/d01-scheduler-step-1.html">The details are in Step 1: Filtering →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-filter">
+  <h2 class="ill-h">Filtering: busy on paper, idle in real life</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 340" role="img" aria-labelledby="f2t">
+      <title id="f2t">One node with 3.9 allocatable cores. Its pods request 3.8 cores but use only 1.4. A new pod asks for 0.5 cores, only 0.1 is left on paper, so the node fails the fit check even though about 2.5 cores sit idle.</title>
+      <g class="ink">
+        <text x="30" y="40" class="t">One node, two views of the same 3.9 cores</text>
+        <text x="30" y="98" class="s">What pods ask for</text>
+        <text x="30" y="118" class="s">(the scheduler's view)</text>
+        <g transform="translate(240 70)">
+          <rect x="0" y="0" width="520" height="56" rx="4" class="f-paper"/>
+          <rect x="0" y="0" width="200" height="56" class="f-blue"/><text x="100" y="34" class="s c">pod A 1.5</text>
+          <rect x="200" y="0" width="200" height="56" class="f-blue"/><text x="300" y="34" class="s c">pod B 1.5</text>
+          <rect x="400" y="0" width="107" height="56" class="f-blue"/><text x="453" y="34" class="s c">pod C 0.8</text>
+          <text x="514" y="84" class="s red r">only 0.1 left</text>
+        </g>
+        <text x="30" y="198" class="s">What pods really use</text>
+        <text x="30" y="218" class="s">(the dashboard's view)</text>
+        <g transform="translate(240 170)">
+          <rect x="0" y="0" width="520" height="56" rx="4" class="f-paper"/>
+          <rect x="0" y="0" width="40" height="56" class="f-green"/>
+          <rect x="40" y="0" width="67" height="56" class="f-green"/>
+          <rect x="107" y="0" width="80" height="56" class="f-green"/>
+          <text x="94" y="84" class="s c">1.4 used, about 35%</text>
+          <text x="355" y="34" class="s c">about 2.5 sitting idle</text>
+        </g>
+        <g transform="translate(820 90)">
+          <rect x="0" y="0" width="150" height="110" rx="8" class="f-yellow"/>
+          <text x="75" y="32" class="s c">new pod asks</text>
+          <text x="75" y="58" class="t c">0.5 cores</text>
+          <text x="75" y="88" class="s c red">0.5 &gt; 0.1, no fit</text>
+        </g>
+        <text x="30" y="300" class="s">The other checks work the same way, pass or fail: nodeSelector labels, taints and tolerations,</text>
+        <text x="30" y="324" class="s">required node affinity, required pod anti-affinity, topology spread and free ports.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The fit check counts <strong>requests</strong>, not real usage. A request is a promise: if pod A suddenly needs its full 1.5 cores, it must be able to get them. So a node can sit at 35% CPU on the dashboard and still be full on paper.</p>
+  <p>When all 12 nodes look like this, the pod stays <code>Pending</code> with <code>0/12 nodes are available: 12 Insufficient cpu</code>. The usual fix is to make the requests match real usage, rather than to add nodes.</p>
+  <p class="ill-more"><a href="deep-dives/d01-scheduler-step-1.html">The details are in Step 1: Filtering →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-score">
+  <h2 class="ill-h">Scoring: a panel of judges</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 260" role="img" aria-labelledby="f3t">
+      <title id="f3t">Four judges grade every node that passed filtering from 0 to 100. LeastAllocated asks which node is emptiest. BalancedResourceAllocation asks whether CPU and memory stay even. ImageLocality asks whether the image is already there. Affinity asks whether the node matches the pod's preferences.</title>
+      <g class="ink">
+        <g transform="translate(20 20)">
+          <rect x="0" y="0" width="225" height="170" rx="10" class="f-blue"/>
+          <text x="112" y="36" class="t c">LeastAllocated</text>
+          <text x="112" y="62" class="s c">"Which node is</text><text x="112" y="84" class="s c">the emptiest?"</text>
+          <text x="112" y="140" class="s c">spreads pods out</text>
+        </g>
+        <g transform="translate(265 20)">
+          <rect x="0" y="0" width="225" height="170" rx="10" class="f-green"/>
+          <text x="112" y="36" class="t c">Balanced</text>
+          <text x="112" y="62" class="s c">"Would CPU and memory</text><text x="112" y="84" class="s c">stay even here?"</text>
+          <text x="112" y="140" class="s c">stops lopsided nodes</text>
+        </g>
+        <g transform="translate(510 20)">
+          <rect x="0" y="0" width="225" height="170" rx="10" class="f-orange"/>
+          <text x="112" y="36" class="t c">ImageLocality</text>
+          <text x="112" y="62" class="s c">"Is the image</text><text x="112" y="84" class="s c">already here?"</text>
+          <text x="112" y="140" class="s c">faster start-up</text>
+        </g>
+        <g transform="translate(755 20)">
+          <rect x="0" y="0" width="225" height="170" rx="10" class="f-pink"/>
+          <text x="112" y="36" class="t c">Affinity</text>
+          <text x="112" y="62" class="s c">"Does it match the</text><text x="112" y="84" class="s c">pod's preferences?"</text>
+          <text x="112" y="140" class="s c">your soft rules</text>
+        </g>
+        <text x="500" y="236" class="s c">Each judge gives every node a grade from 0 to 100. A grade never removes a node, it only adds points.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>After filtering, each scoring plugin grades every remaining node from 0 to 100. LeastAllocated is the default and favours emptier nodes. On EKS, one cluster setting switches it to MostAllocated, which packs pods together instead.</p>
+  <p>Like the fit check, these plugins read the pods' <em>requests</em>. Accurate requests are what make them useful.</p>
+  <p class="ill-more"><a href="deep-dives/d01-scheduler-step-2.html">The details are in Step 2: Scoring plugins →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-weight">
+  <h2 class="ill-h">Score × weight: how the points add up</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 330" role="img" aria-labelledby="f4t">
+      <title id="f4t">Node A: NodeResourcesFit 60 times 1, ImageLocality 0 times 1, NodeAffinity 100 times 2, total 260. Node B: 20, 90 and 0, total 110. Node A wins. If ImageLocality's weight is raised to 3, node B gets 290 and wins.</title>
+      <g class="ink">
+        <text x="40" y="40" class="t">plugin</text><text x="430" y="40" class="t c">weight</text><text x="530" y="40" class="t c">node A</text><text x="780" y="40" class="t c">node B</text>
+        <path d="M30 54 L970 54" class="rule"/>
+        <text x="40" y="96" class="s">NodeResourcesFit (emptier is better)</text><text x="430" y="96" class="s c">× 1</text>
+        <text x="530" y="96" class="s c">60 → 60</text><text x="780" y="96" class="s c">20 → 20</text>
+        <text x="40" y="146" class="s">ImageLocality (image cached on B)</text><text x="430" y="146" class="s c">× 1</text>
+        <text x="530" y="146" class="s c">0 → 0</text><text x="780" y="146" class="s c">90 → 90</text>
+        <text x="40" y="196" class="s">NodeAffinity (prefers zone a)</text><text x="430" y="196" class="s c">× 2</text>
+        <text x="530" y="196" class="s c">100 → 200</text><text x="780" y="196" class="s c">0 → 0</text>
+        <path d="M30 216 L970 216" class="rule"/>
+        <rect x="455" y="228" width="150" height="46" rx="8" class="f-green"/><text x="530" y="258" class="t c">260 wins</text>
+        <rect x="705" y="228" width="150" height="46" rx="8" class="f-paper"/><text x="780" y="258" class="t c">110</text>
+        <text x="40" y="312" class="s red">Raise ImageLocality's weight to 3, and node B gets 20 + 270 + 0 = 290, which beats 260.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>For each plugin, points are the score times the plugin's weight, and the node with the most points wins. The <strong>score</strong> measures quality: how good the node is by that plugin's standard. The <strong>weight</strong> measures importance. It lives in the scheduler's configuration, never in the pod.</p>
+  <p>The defaults in this example are NodeResourcesFit 1, ImageLocality 1 and NodeAffinity 2. A pod with no rules at all is still scored.</p>
+  <p class="ill-more"><a href="deep-dives/d01-scheduler-step-3.html">The details are in Step 3: Score × weight →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-lose">
+  <h2 class="ill-h">When a soft rule loses</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 360" role="img" aria-labelledby="f5t">
+      <title id="f5t">Node 1 gets 75, 100, 89.8 and 200 from the spread rule, total 464.8. Node 2, next to the Redis cache, gets 34.4, 84.4 and 200 from affinity, total 318.8. Node 1 wins. Two fixes: make the affinity required, or raise InterPodAffinity's weight to 4 so node 2 gets 518.8.</title>
+      <g class="ink">
+        <g transform="translate(30 20)">
+          <rect x="0" y="0" width="420" height="220" rx="10" class="f-green"/>
+          <text x="210" y="36" class="t c">node 1, zone a</text>
+          <text x="24" y="74" class="s">NodeResourcesFit</text><text x="396" y="74" class="s r">75</text>
+          <text x="24" y="102" class="s">BalancedResourceAllocation</text><text x="396" y="102" class="s r">100</text>
+          <text x="24" y="130" class="s">ImageLocality (image cached)</text><text x="396" y="130" class="s r">89.8</text>
+          <text x="24" y="158" class="s">your spread rule (no api pods here)</text><text x="396" y="158" class="s r">200</text>
+          <path d="M24 172 L396 172" class="rule"/>
+          <text x="210" y="204" class="t c">464.8 wins</text>
+        </g>
+        <g transform="translate(550 20)">
+          <rect x="0" y="0" width="420" height="220" rx="10" class="f-paper"/>
+          <text x="210" y="36" class="t c">node 2, zone b, next to Redis</text>
+          <text x="24" y="74" class="s">NodeResourcesFit</text><text x="396" y="74" class="s r">34.4</text>
+          <text x="24" y="102" class="s">BalancedResourceAllocation</text><text x="396" y="102" class="s r">84.4</text>
+          <text x="24" y="130" class="s">ImageLocality</text><text x="396" y="130" class="s r">0</text>
+          <text x="24" y="158" class="s">your affinity to Redis</text><text x="396" y="158" class="s r">200</text>
+          <path d="M24 172 L396 172" class="rule"/>
+          <text x="210" y="204" class="t c">318.8</text>
+        </g>
+        <g transform="translate(30 270)">
+          <rect x="0" y="0" width="420" height="76" rx="10" class="f-yellow"/>
+          <text x="20" y="32" class="t">Fix A: make it a hard rule</text>
+          <text x="20" y="58" class="s">node 1 is filtered out, node 2 is the only choice</text>
+        </g>
+        <g transform="translate(550 270)">
+          <rect x="0" y="0" width="420" height="76" rx="10" class="f-yellow"/>
+          <text x="20" y="32" class="t">Fix B: affinity weight 4</text>
+          <text x="20" y="58" class="s">node 2 gets 118.8 + 400 = 518.8 and wins</text>
+        </g>
+      </g>
+    </svg>
+  </figure>
+  <p>A team wants its API next to its Redis cache, so it adds a <em>preferred</em> affinity. It also adds a soft rule to spread API replicas across zones. The two soft rules disagree, and the spread rule plus three built-in plugins outvote the affinity.</p>
+  <p>A hard rule always wins, but if node 2 is full the pod waits in <code>Pending</code>. A higher weight keeps the rule soft. On EKS you can't change the default scheduler, so that needs a second scheduler that pods pick with <code>schedulerName</code>.</p>
+  <p class="ill-more"><a href="deep-dives/d01-scheduler-step-4.html">The details are in Step 4: When a preferred affinity loses →</a></p>
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Filtering</dt><dd>The pass-or-fail phase. A node that fails one check is out.</dd>
+    <dt>Scoring</dt><dd>The phase that grades the nodes that are left, 0 to 100 per plugin.</dd>
+    <dt>Binding</dt><dd>The last step, which records the chosen node on the pod.</dd>
+    <dt>Request</dt><dd>What a pod reserves. The scheduler counts this, not real usage.</dd>
+    <dt>Allocatable</dt><dd>A node's capacity minus what is held back for the kubelet, the OS and evictions.</dd>
+    <dt>Taint and toleration</dt><dd>A "keep out" sign on a node, and the pass that lets a pod in anyway.</dd>
+    <dt>Preferred and required</dt><dd>A preferred rule adds points. A required rule filters nodes out.</dd>
+    <dt>Plugin weight</dt><dd>The multiplier for a plugin's score, set in the scheduler's configuration.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Filter, then score, then bind. A pod with no passing node stays Pending.</li>
+    <li>The scheduler counts requests, so a quiet node can still be full.</li>
+    <li>Each plugin's score is multiplied by its weight, and the most points wins.</li>
+    <li>A preferred rule is one vote. Make it required, or give it more weight, if it must win.</li>
+    <li>Running pods are not moved when the rules change.</li>
+  </ul>
+</section>
+</div>
+  <h2 class="ill-h guide-steps-h" id="d-scheduler-steps">Now take it step by step</h2>
   <ol class="stone-cards"><li><a class="stone-card" href="deep-dives/d01-scheduler-step-1.html" style="--stone:#dbe6fd"><span class="sc-num">Step 1</span><span class="sc-title">Phase 1: filtering</span><span class="sc-q">Which nodes is the pod even allowed on?</span><span class="sc-meta">19 topics · about 28 min · <b>start here</b></span></a></li><li><a class="stone-card" href="deep-dives/d01-scheduler-step-2.html" style="--stone:#fdf0dc"><span class="sc-num">Step 2</span><span class="sc-title">Phase 2: scoring plugins</span><span class="sc-q">Of the nodes that are left, which one gets the most points?</span><span class="sc-meta">6 topics · about 7 min</span></a></li><li><a class="stone-card" href="deep-dives/d01-scheduler-step-3.html" style="--stone:#d7f0ec"><span class="sc-num">Step 3</span><span class="sc-title">Score × weight</span><span class="sc-q">How do the points from each plugin add up?</span><span class="sc-meta">8 topics · about 7 min</span></a></li><li><a class="stone-card" href="deep-dives/d01-scheduler-step-4.html" style="--stone:#fbe1e6"><span class="sc-num">Step 4</span><span class="sc-title">When a preferred affinity loses</span><span class="sc-q">Why can a soft rule lose, and how do you make it win?</span><span class="sc-meta">5 topics · about 7 min</span></a></li></ol>
   <p class="guide-alt">Prefer one long page? <a href="deep-dives/d01-scheduler.html">Read the whole deep dive on one page</a>.</p>
 </article>

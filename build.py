@@ -530,17 +530,29 @@ def guided_path(e, questions, render, rail, target, where, site_title, broken):
         f'<span class="sc-q">{html.escape(s["q"])}</span>'
         f'<span class="sc-meta">{s["topics"]} topics · about {s["mins"]} min'
         + (' · <b>start here</b>' if k == 0 else '') + '</span></a></li>' for k, s in enumerate(steps))
+    # an optional hand-written roadmap: the whole story in pictures, with a link to the step that has the details
+    roadmap = ""
+    rp = ROOT / "content" / "guides" / f"{meta['id']}.html"
+    if rp.exists():
+        roadmap = rp.read_text(encoding="utf-8")
+        for k, s in enumerate(steps):
+            roadmap = roadmap.replace("{{step%d}}" % (k + 1),
+                                      f'<p class="ill-more"><a href="{s["url"]}">The details are in Step {k + 1}: {html.escape(s["short"])} →</a></p>')
+        assert "{{step" not in roadmap, "roadmap points at a step that doesn't exist"
+        roadmap = f'<div class="ill">{roadmap}</div>'
     write(hub, f"{meta['title']}: the path", f"""
 <article class="entry tab guided" aria-labelledby="{meta['id']}-path-h">
   <header class="entry-head">
     <a class="home" href="index.html">← {site_title}</a>
-    <span class="tag">Deep dive {e['num']} · {len(steps)} steps · about {total} min in all</span>
+    <span class="tag">Deep dive {e['num']} · the roadmap · {len(steps)} steps · about {total} min in all</span>
     <h1 id="{meta['id']}-path-h">{title}</h1>
   </header>
   <div class="guide-hub">
-    <div class="prose guide-intro">{fix(intro)}<p>You don't have to read it in one go. Each step below is its own short page, and every page shows where you are on the path.</p></div>
+    <div class="prose guide-intro">{fix(intro)}<p>{'This page tells the whole story in five pictures. ' if roadmap else ''}When you want the details, each step is its own short page, and every page shows where you are on the path.</p></div>
     {_stairs(steps)}
   </div>
+  {roadmap}
+  <h2 class="ill-h guide-steps-h" id="{meta['id']}-steps">Now take it step by step</h2>
   <ol class="stone-cards">{cards}</ol>
   <p class="guide-alt">Prefer one long page? <a href="{e['url']}">Read the whole deep dive on one page</a>.</p>
 </article>""")
