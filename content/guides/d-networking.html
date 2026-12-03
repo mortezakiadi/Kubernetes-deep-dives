@@ -71,7 +71,7 @@
   <h2 class="ill-h">Fast paths between GPUs</h2>
   <figure class="ill-fig">
     <svg viewBox="0 0 1000 760" role="img" aria-labelledby="s2t">
-      <title id="s2t">A training job waits longer for gradients from other GPUs than it computes, because every packet still goes through software layers and the CPU. Three data paths, slowest to fastest. The standard path goes through software layers, the host hypervisor and a software virtual switch; it is CPU-intensive with latency at every hop. SR-IOV splits one physical NIC into virtual functions and bypasses the hypervisor and the switch, but the TCP/IP stack still runs on the CPU. RDMA copies GPU memory on one server straight to GPU memory on the other, without the OS or CPU. EFA on AWS uses RDMA between nodes, with CPU use for the copy close to zero, and works with NCCL. Step 1: install aws-efa-k8s-device-plugin so nodes advertise EFA devices. Step 2: pods request vpc.amazonaws.com/efa, 4 in the example. Without both, NCCL silently falls back to TCP. To check, set NCCL_DEBUG=INFO and look for NET/OFI Selected Provider is efa. Other levers: eBPF in the kernel, kube-proxy in IPVS mode, EC2 placement groups, CoreDNS autoscaling and NodeLocal DNSCache on every node.</title>
+      <title id="s2t">A training job waits longer for gradients from other GPUs than it computes, because every packet still goes through software layers and the CPU. Three data paths, slowest to fastest. The standard path goes through software layers, the host hypervisor and a software virtual switch; it is CPU-intensive with latency at every hop. SR-IOV splits one physical NIC into virtual functions and bypasses the hypervisor and the switch, but the TCP/IP stack still runs on the CPU. RDMA copies GPU memory on one server straight to GPU memory on the other, without the OS or CPU. EFA on AWS uses RDMA between nodes, with CPU use for the copy close to zero, and works with NCCL. Step 1: install aws-efa-k8s-device-plugin so nodes advertise EFA devices. Step 2: in the EKS Terraform module, advertise the EFA resource so training pods can request it. The example pod asks for vpc.amazonaws.com/efa: 4. Without these two steps, NCCL silently falls back to TCP. To check, set NCCL_DEBUG=INFO and look for NET/OFI Selected Provider is efa. Other levers: eBPF in the kernel, kube-proxy in IPVS mode, EC2 placement groups, CoreDNS autoscaling and NodeLocal DNSCache on every node.</title>
       <g class="ink">
         <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
         <text x="500" y="52" class="s c">Training waits longer for gradients from other GPUs than it computes</text>
@@ -102,12 +102,13 @@
         <rect x="20" y="390" width="960" height="230" rx="10" class="f-blue"/>
         <text x="500" y="424" class="t c">EFA: RDMA between AWS nodes, close to zero CPU, works with NCCL</text>
         <rect x="40" y="444" width="440" height="96" rx="8" class="f-yellow"/>
-        <text x="260" y="478" class="s c">1 install aws-efa-k8s-device-plugin</text>
-        <text x="260" y="512" class="s c">nodes advertise EFA devices</text>
+        <text x="260" y="486" class="s c">1 install aws-efa-k8s-device-plugin</text>
+        <text x="260" y="514" class="s c">nodes advertise EFA devices</text>
         <rect x="520" y="444" width="440" height="96" rx="8" class="f-yellow"/>
-        <text x="740" y="478" class="s c">2 pods request vpc.amazonaws.com/efa</text>
-        <text x="740" y="512" class="s c">4 of them in the example pod</text>
-        <text x="500" y="572" class="s c red">skip either step and NCCL silently falls back to TCP</text>
+        <text x="740" y="472" class="s c">2 in the EKS Terraform module,</text>
+        <text x="740" y="500" class="s c">advertise the EFA resource</text>
+        <text x="740" y="528" class="s c">example pod asks for vpc.amazonaws.com/efa: 4</text>
+        <text x="500" y="572" class="s c red">without these two steps, NCCL silently falls back to TCP</text>
         <text x="500" y="604" class="s c">check: NCCL_DEBUG=INFO should log "NET/OFI Selected Provider is efa"</text>
 
         <rect x="20" y="640" width="960" height="100" rx="10" class="f-paper"/>
@@ -117,7 +118,7 @@
     </svg>
   </figure>
   <p>On the standard path, data passes through the hypervisor, a software switch and the CPU. SR-IOV splits one physical NIC into virtual functions and skips the hypervisor, but the CPU still runs the TCP/IP stack. RDMA copies GPU memory on one server straight into GPU memory on another, without the OS or CPU. NCCL, the library that does the all-reduce and all-gather, should run over it. In a synchronized job the slowest node sets everyone's pace.</p>
-  <p>On AWS, EFA provides RDMA between nodes. Kubernetes only sees it after you install the EFA device plugin and pods request <code>vpc.amazonaws.com/efa</code>. Without that, NCCL silently falls back to TCP. To check, set <code>NCCL_DEBUG=INFO</code> and look for <code>NET/OFI Selected Provider is efa</code> in the log. The other levers on the page are eBPF, IPVS mode for kube-proxy, CoreDNS scaling with NodeLocal DNSCache, and placement groups.</p>
+  <p>On AWS, EFA provides RDMA between nodes. Kubernetes only offers it to pods after you install the EFA device plugin and advertise the EFA resource in the EKS Terraform module. A pod then asks for it as <code>vpc.amazonaws.com/efa</code>. Without those two steps, NCCL silently falls back to TCP. To check, set <code>NCCL_DEBUG=INFO</code> and look for <code>NET/OFI Selected Provider is efa</code> in the log. The other levers on the page are eBPF, IPVS mode for kube-proxy, CoreDNS scaling with NodeLocal DNSCache, and placement groups.</p>
   {{step2}}
 </section>
 
