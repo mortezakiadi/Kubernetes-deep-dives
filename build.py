@@ -465,6 +465,13 @@ GUIDES = {
         ("Can a batch job's network or disk traffic hurt the API?", 2),
     ],
     "d-cgroups": [],
+    "d-challenges-1": [
+        ("Why does a database pod wait forever for its disk?", 3),
+        ("How can a disk lose data, slow the app down, or cost more than compute?", 3),
+        "Why does a job that only reads files get OOM-killed?",
+        ("How do your own jobs and controllers end up fighting your cluster?", 2),
+        "Why is the web service slow when the CPU is only 60% busy?",
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}

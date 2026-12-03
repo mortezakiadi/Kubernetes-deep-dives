@@ -1,0 +1,294 @@
+<!-- The roadmap page for deep dive 06: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>This deep dive is a set of real incidents, each told as problem, why, fix. Many start with a limit nobody was watching: disk slots on a node, IOPS on a volume, memory charged for file cache, or a CPU limit far above its request. Others start when many jobs, or two controllers, act at the same moment. Storage comes first, then memory, then the loops.</p>
+</section>
+
+<section class="ill-sec" id="ill-disk-wait">
+  <h2 class="ill-h">Three ways a database pod waits for its disk</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 490" role="img" aria-labelledby="c1t">
+      <title id="c1t">Too many disks: 30 database pods on one node. Many Nitro instance types have 28 attachment slots, shared with network cards and NVMe disks, so pods 29 and 30 stay Pending with the event node(s) exceed max volume count, while CPU and RAM are left over. The fix is to spread the pods across more nodes with topology spread or anti-affinity. The stuck volume: a node crashes suddenly, and AWS still shows its volume attached to the dead node and won't move it. The new pod sits in ContainerCreating with a Multi-Attach error. The fix is to free the disk with the out-of-service taint or by deleting the Node object. The wrong AZ: the database nodes are in us-east-1b and the snapshot was restored in us-east-1a. EBS volumes are AZ-locked and can only attach to nodes in their own AZ. The fix is to restore next to the nodes; WaitForFirstConsumer helps. In all three, the disk can't attach to the node the pod was given.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="300" height="290" rx="10" class="f-yellow"/>
+        <text x="170" y="54" class="t c">Too many disks</text>
+        <text x="170" y="88" class="s c">30 database pods, one node</text>
+        <text x="170" y="114" class="s c">28 attachment slots on many</text>
+        <text x="170" y="140" class="s c">Nitro types, shared with</text>
+        <text x="170" y="166" class="s c">network cards and NVMe disks</text>
+        <text x="170" y="206" class="s c red">pods 29 and 30: Pending</text>
+        <text x="170" y="232" class="s c">node(s) exceed max volume count</text>
+        <text x="170" y="272" class="s c">with CPU and RAM left over</text>
+        <rect x="20" y="330" width="300" height="110" rx="10" class="f-green"/>
+        <text x="170" y="362" class="t c">Fix: spread them out</text>
+        <text x="170" y="392" class="s c">topology spread or anti-affinity</text>
+        <text x="170" y="418" class="s c">across more nodes</text>
+
+        <rect x="350" y="20" width="300" height="290" rx="10" class="f-blue"/>
+        <text x="500" y="54" class="t c">The stuck volume</text>
+        <text x="500" y="88" class="s c">a node crashes suddenly</text>
+        <text x="500" y="114" class="s c">AWS still shows its volume</text>
+        <text x="500" y="140" class="s c">attached to the dead node</text>
+        <text x="500" y="166" class="s c">and won't move it</text>
+        <text x="500" y="206" class="s c red">new pod: ContainerCreating</text>
+        <text x="500" y="232" class="s c">Multi-Attach error</text>
+        <rect x="350" y="330" width="300" height="110" rx="10" class="f-green"/>
+        <text x="500" y="362" class="t c">Fix: free the disk</text>
+        <text x="500" y="392" class="s c">out-of-service taint, or</text>
+        <text x="500" y="418" class="s c">delete the Node object</text>
+
+        <rect x="680" y="20" width="300" height="290" rx="10" class="f-pink"/>
+        <text x="830" y="54" class="t c">The wrong AZ</text>
+        <text x="830" y="88" class="s c">database nodes: us-east-1b</text>
+        <text x="830" y="114" class="s c">snapshot restored in</text>
+        <text x="830" y="140" class="s c">us-east-1a</text>
+        <text x="830" y="206" class="s c red">EBS volumes are AZ-locked</text>
+        <text x="830" y="232" class="s c">they can only attach to nodes</text>
+        <text x="830" y="258" class="s c">in their own AZ</text>
+        <rect x="680" y="330" width="300" height="110" rx="10" class="f-green"/>
+        <text x="830" y="362" class="t c">Fix: same AZ as nodes</text>
+        <text x="830" y="392" class="s c">restore next to the nodes;</text>
+        <text x="830" y="418" class="s c">WaitForFirstConsumer helps</text>
+
+        <text x="500" y="474" class="s c">In all three, the disk can't attach to the node the pod was given.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>An EC2 node can attach only so many EBS volumes. Many Nitro types have 28 slots, and network cards and NVMe disks use some of them. So 30 database pods packed on one big node leave pods 29 and 30 <code>Pending</code>, even with CPU and RAM to spare. Topology spread constraints or anti-affinity put the pods on more nodes.</p>
+  <p>When a node dies suddenly, AWS may still think its volume is attached, so the pod's new home can't get it. Once the old node is really gone, delete its Node object or add the <code>out-of-service</code> taint. A restored snapshot has a different trap: EBS is locked to one AZ, so a volume in <code>us-east-1a</code> can never reach nodes in <code>us-east-1b</code>.</p>
+  {{step1}}
+</section>
+
+<section class="ill-sec" id="ill-disk-harm">
+  <h2 class="ill-h">A forced delete, a throttled disk and a cross-AZ bill</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 460" role="img" aria-labelledby="c2t">
+      <title id="c2t">Force delete: kubectl delete with --force --grace-period=0 removes the pod from the API without waiting for the node to stop the old container. Two writers on one disk give a corrupted filesystem. The fix is to force-delete only if the node is gone, and to recover from a snapshot plus a WAL replay. IOPS throttling: gp3 includes 3,000 IOPS, the database needs 10,000, so AWS throttles the disk. Latency goes from 1 ms to over 100 ms, connections pile up, the pool fills and the whole app goes down. The fix is to provision iops: 10000 and watch the CloudWatch metrics. The cross-AZ bill: 3 Kafka nodes in 3 AZs store every message 3 times, 100 TB coming in crosses AZs twice, and every byte is charged, so the network bill passes the compute bill. The fix is to compress with Zstd or Snappy and use rack awareness to read from your own AZ.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="300" height="290" rx="10" class="f-pink"/>
+        <text x="170" y="54" class="t c">Force delete</text>
+        <text x="170" y="88" class="s c">--force --grace-period=0</text>
+        <text x="170" y="114" class="s c">removes the pod from the API</text>
+        <text x="170" y="140" class="s c">without waiting for the node</text>
+        <text x="170" y="166" class="s c">to stop the old container</text>
+        <text x="170" y="206" class="s c red">two writers on one disk:</text>
+        <text x="170" y="232" class="s c red">a corrupted filesystem</text>
+        <rect x="20" y="330" width="300" height="110" rx="10" class="f-green"/>
+        <text x="170" y="362" class="t c">Fix: wait for the node</text>
+        <text x="170" y="392" class="s c">force-delete only if it's gone;</text>
+        <text x="170" y="418" class="s c">recover: snapshot + WAL</text>
+
+        <rect x="350" y="20" width="300" height="290" rx="10" class="f-orange"/>
+        <text x="500" y="54" class="t c">IOPS throttling</text>
+        <text x="500" y="88" class="s c">gp3 includes 3,000 IOPS</text>
+        <text x="500" y="114" class="s c">the database needs 10,000</text>
+        <text x="500" y="140" class="s c">so AWS throttles the disk</text>
+        <text x="500" y="206" class="s c red">latency: 1 ms → 100 ms+</text>
+        <text x="500" y="232" class="s c">connections pile up, the pool</text>
+        <text x="500" y="258" class="s c">fills, the whole app goes down</text>
+        <rect x="350" y="330" width="300" height="110" rx="10" class="f-green"/>
+        <text x="500" y="362" class="t c">Fix: pay for the IOPS</text>
+        <text x="500" y="392" class="s c">provision iops: 10000</text>
+        <text x="500" y="418" class="s c">and watch CloudWatch</text>
+
+        <rect x="680" y="20" width="300" height="290" rx="10" class="f-blue"/>
+        <text x="830" y="54" class="t c">The cross-AZ bill</text>
+        <text x="830" y="88" class="s c">3 Kafka nodes in 3 AZs</text>
+        <text x="830" y="114" class="s c">every message stored 3 times</text>
+        <text x="830" y="140" class="s c">100 TB in crosses AZs twice</text>
+        <text x="830" y="166" class="s c">and every byte is charged</text>
+        <text x="830" y="206" class="s c red">the network bill passes</text>
+        <text x="830" y="232" class="s c red">the compute bill</text>
+        <rect x="680" y="330" width="300" height="110" rx="10" class="f-green"/>
+        <text x="830" y="362" class="t c">Fix: cut the crossings</text>
+        <text x="830" y="392" class="s c">compress with Zstd or Snappy</text>
+        <text x="830" y="418" class="s c">rack awareness: read your AZ</text>
+      </g>
+    </svg>
+  </figure>
+  <p><code>--force --grace-period=0</code> removes a pod from the API at once, without waiting for the kubelet. If the node is still alive, the old database can keep writing while the new one starts, and two writers corrupt the filesystem. So never force-delete a database pod unless its node is physically gone. If it happens, restore the last good snapshot and let the database replay its WAL.</p>
+  <p>A gp3 volume includes 3,000 IOPS. When the database needs 10,000, AWS throttles it, latency jumps from 1 ms to over 100 ms, and the connection pool fills until the app falls over. Provision the IOPS you need in the StorageClass. Money leaks the same quiet way: a 3-node Kafka cluster in 3 AZs sends each byte across AZs twice, and compression and rack awareness cut that bill.</p>
+  {{step2}}
+</section>
+
+<section class="ill-sec" id="ill-cache">
+  <h2 class="ill-h">Memory: file cache that looks like a leak</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 514" role="img" aria-labelledby="c3t">
+      <title id="c3t">One container with one memory limit. On the first read of the dataset, the job's memory plus inactive cache stays under the limit, and Kubernetes ignores inactive cache. On the second read the cache turns active, and the working set hits the limit: OOM kill. Same RAM, two views: to the kernel, cache is available because it can drop it at once; Kubernetes watches the working set, which includes active cache. Three fixes. No limit: request 8Gi with no limit, so the pod is killed only if the node runs out, or set the limit well above the request. Shared node: request equals limit at 16Gi for Guaranteed QoS, because it's better for one job to die than everyone. Watch and hint: watch container_memory_working_set_bytes and call posix_fadvise with DONTNEED.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="560" height="290" rx="10" class="f-paper"/>
+        <text x="300" y="52" class="t c">One container, one memory limit</text>
+        <text x="520" y="80" class="s c">limit</text>
+        <path d="M520 88 L520 262" class="rule"/>
+        <text x="40" y="108" class="s">1st read of the dataset</text>
+        <rect x="40" y="120" width="120" height="36" rx="4" class="f-blue"/>
+        <text x="100" y="144" class="s c">job</text>
+        <rect x="160" y="120" width="200" height="36" rx="4" class="f-yellow"/>
+        <text x="260" y="144" class="s c">inactive cache</text>
+        <text x="40" y="182" class="s">Kubernetes ignores inactive cache</text>
+        <text x="40" y="214" class="s">2nd read: the cache turns active</text>
+        <rect x="40" y="226" width="120" height="36" rx="4" class="f-blue"/>
+        <text x="100" y="250" class="s c">job</text>
+        <rect x="160" y="226" width="360" height="36" rx="4" class="f-orange"/>
+        <text x="340" y="250" class="s c">active cache</text>
+        <text x="300" y="292" class="s c red">The working set hits the limit: OOM kill</text>
+
+        <rect x="600" y="20" width="380" height="290" rx="10" class="f-blue"/>
+        <text x="790" y="52" class="t c">Same RAM, two views</text>
+        <rect x="620" y="72" width="340" height="100" rx="8" class="f-paper"/>
+        <text x="790" y="104" class="t c">The kernel</text>
+        <text x="790" y="132" class="s c">cache is available,</text>
+        <text x="790" y="158" class="s c">it can drop it at once</text>
+        <rect x="620" y="188" width="340" height="100" rx="8" class="f-paper"/>
+        <text x="790" y="220" class="t c">Kubernetes</text>
+        <text x="790" y="248" class="s c">watches the working set,</text>
+        <text x="790" y="274" class="s c">which includes active cache</text>
+
+        <rect x="20" y="334" width="300" height="160" rx="10" class="f-green"/>
+        <text x="170" y="366" class="t c">No limit</text>
+        <text x="170" y="398" class="s c">request 8Gi, no limit:</text>
+        <text x="170" y="424" class="s c">killed only if the node</text>
+        <text x="170" y="450" class="s c">runs out. Or set the limit</text>
+        <text x="170" y="476" class="s c">well above the request.</text>
+        <rect x="350" y="334" width="300" height="160" rx="10" class="f-yellow"/>
+        <text x="500" y="366" class="t c">Shared node</text>
+        <text x="500" y="398" class="s c">request = limit = 16Gi,</text>
+        <text x="500" y="424" class="s c">Guaranteed QoS: better one</text>
+        <text x="500" y="450" class="s c">job dies than everyone</text>
+        <rect x="680" y="334" width="300" height="160" rx="10" class="f-pink"/>
+        <text x="830" y="366" class="t c">Watch and hint</text>
+        <text x="830" y="398" class="s c">container_memory_</text>
+        <text x="830" y="424" class="s c">working_set_bytes</text>
+        <text x="830" y="460" class="s c">posix_fadvise DONTNEED</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A nightly ML job only reads a big dataset from disk, yet it keeps getting OOM-killed. The kernel keeps what it reads in the <strong>page cache</strong> so the next read is fast. On the first read that cache is inactive, and Kubernetes ignores it. Training reads the same data again, the cache turns active, and the <strong>working set</strong> jumps until the pod hits its limit. On a shared node the kubelet then starts evicting other pods too.</p>
+  <p>The two fixes pull in opposite directions. With only a request and no limit, the job can use the node's free cache and dies only if the node runs out. On a shared node, request equal to limit is safer, because one job dying beats the node evicting everyone. Either way, watch <code>container_memory_working_set_bytes</code>, and <code>posix_fadvise</code> lets the app tell the kernel which parts it is done with.</p>
+  {{step3}}
+</section>
+
+<section class="ill-sec" id="ill-loops">
+  <h2 class="ill-h">When your own jobs and controllers turn on you</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 500" role="img" aria-labelledby="c4t">
+      <title id="c4t">Thundering herd: 100 batch jobs with the same size of data finish in the same second and all write to the database at once. The connection pool runs out and the web service's queries fail. The fix is a queue in between, SQS, RabbitMQ or Kafka, or jitter: a random sleep before writing. Scheduler thrashing, a loop: a traffic spike makes the HPA add 50 web pods; the cluster is full, so 50 batch pods are preempted; the Job controller wants 50 and has 0; it creates them again and they grab the freed room, until the next scale-up. Create, evict, create, evict. restartPolicy doesn't stop it. The fix is to queue instead of retry: Kueue admits jobs only when room exists, and batch gets preemptionPolicy Never.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="330" rx="10" class="f-yellow"/>
+        <text x="255" y="52" class="t c">Thundering herd</text>
+        <text x="255" y="88" class="s c">100 batch jobs, same size of data,</text>
+        <text x="255" y="114" class="s c">finish in the same second</text>
+        <rect x="155" y="134" width="200" height="56" rx="8" class="f-paper"/>
+        <text x="255" y="168" class="s c">the database</text>
+        <text x="255" y="226" class="s c red">All write at once:</text>
+        <text x="255" y="252" class="s c red">the connection pool runs out</text>
+        <text x="255" y="292" class="s c">and the web service's queries fail</text>
+
+        <rect x="510" y="20" width="470" height="330" rx="10" class="f-pink"/>
+        <text x="745" y="52" class="t c">Scheduler thrashing</text>
+        <rect x="530" y="72" width="200" height="70" rx="8" class="f-yellow"/>
+        <text x="630" y="100" class="s c">spike: the HPA</text>
+        <text x="630" y="124" class="s c">adds 50 web pods</text>
+        <path d="M732 107 L756 107 M748 100 L757 107 L748 114" class="arrow"/>
+        <rect x="760" y="72" width="200" height="70" rx="8" class="f-orange"/>
+        <text x="860" y="100" class="s c">cluster full: 50</text>
+        <text x="860" y="124" class="s c">batch pods preempted</text>
+        <path d="M860 144 L860 186 M853 178 L860 187 L867 178" class="arrow"/>
+        <rect x="760" y="190" width="200" height="70" rx="8" class="f-blue"/>
+        <text x="860" y="218" class="s c">Job controller:</text>
+        <text x="860" y="242" class="s c">wants 50, has 0</text>
+        <path d="M758 225 L734 225 M742 218 L733 225 L742 232" class="arrow"/>
+        <rect x="530" y="190" width="200" height="70" rx="8" class="f-paper"/>
+        <text x="630" y="218" class="s c">creates them again,</text>
+        <text x="630" y="242" class="s c">they grab the room</text>
+        <path d="M630 188 L630 146 M623 154 L630 145 L637 154" class="arrow"/>
+        <text x="745" y="298" class="s c red">create → evict → create → evict</text>
+        <text x="745" y="326" class="s c">restartPolicy doesn't stop it</text>
+
+        <rect x="20" y="374" width="470" height="110" rx="10" class="f-green"/>
+        <text x="255" y="406" class="t c">Fix: a queue in between</text>
+        <text x="255" y="436" class="s c">SQS, RabbitMQ or Kafka; or</text>
+        <text x="255" y="462" class="s c">jitter: a random sleep before writing</text>
+        <rect x="510" y="374" width="470" height="110" rx="10" class="f-green"/>
+        <text x="745" y="406" class="t c">Fix: queue, don't retry</text>
+        <text x="745" y="436" class="s c">Kueue admits jobs only when room exists</text>
+        <text x="745" y="462" class="s c">preemptionPolicy: Never on batch</text>
+      </g>
+    </svg>
+  </figure>
+  <p>100 identical batch jobs started together, with the same amount of data each, finish in the same second. They all write to the database at once, the connection pool runs out, and the customer-facing web service fails its queries. A message queue in between absorbs the burst, with one consumer writing at a controlled pace. If there's no queue yet, a random sleep before each write spreads the load.</p>
+  <p>Thrashing is a loop between two controllers. The HPA adds 50 web pods during a spike, the scheduler preempts 50 batch pods to make room, and the Job controller creates them again, only for the next scale-up to evict them. <code>restartPolicy</code> doesn't help. Kueue does: it admits jobs only when capacity exists, and requeues a preempted job as a whole.</p>
+  {{step4}}
+</section>
+
+<section class="ill-sec" id="ill-cpu-gap">
+  <h2 class="ill-h">CPU: a small request with a big limit</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 464" role="img" aria-labelledby="c5t">
+      <title id="c5t">A batch job with a 1-core request and an 8-core limit. The scheduler reserved one core; in a burst the job keeps 7 more cores busy. Its quota is 8 × 100 ms = 800 ms per window, so the batch job is never throttled. The web pods on the node: node CPU average is 60% and nothing looks saturated, yet p99 latency spikes. The burst grabs cores, caches and memory bandwidth, and web pods with tight limits get throttled. The fix for CPU-heavy batch is to set the request close to the limit, for example request 6 and limit 8: a steady share, no 7-core surprise. I/O-bound batch, mostly waiting on network or disk, can keep low requests.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="560" height="290" rx="10" class="f-paper"/>
+        <text x="300" y="52" class="t c">Batch: 1-core request, 8-core limit</text>
+        <rect x="40" y="76" width="60" height="60" rx="6" class="f-green"/>
+        <rect x="106" y="76" width="60" height="60" rx="6" class="f-orange"/>
+        <rect x="172" y="76" width="60" height="60" rx="6" class="f-orange"/>
+        <rect x="238" y="76" width="60" height="60" rx="6" class="f-orange"/>
+        <rect x="304" y="76" width="60" height="60" rx="6" class="f-orange"/>
+        <rect x="370" y="76" width="60" height="60" rx="6" class="f-orange"/>
+        <rect x="436" y="76" width="60" height="60" rx="6" class="f-orange"/>
+        <rect x="502" y="76" width="60" height="60" rx="6" class="f-orange"/>
+        <text x="70" y="162" class="s c">reserved</text>
+        <text x="334" y="162" class="s c">7 more busy cores in a burst</text>
+        <text x="300" y="206" class="s c">quota: 8 × 100 ms = 800 ms per window,</text>
+        <text x="300" y="232" class="s c">so the batch job is never throttled</text>
+        <text x="300" y="276" class="s c red">The scheduler reserved only 1 core.</text>
+
+        <rect x="600" y="20" width="380" height="290" rx="10" class="f-blue"/>
+        <text x="790" y="52" class="t c">The web pods</text>
+        <text x="790" y="96" class="s c">node CPU average: 60%</text>
+        <text x="790" y="122" class="s c">nothing looks saturated</text>
+        <text x="790" y="170" class="s c red">p99 latency spikes</text>
+        <text x="790" y="210" class="s c">the burst grabs cores, caches</text>
+        <text x="790" y="236" class="s c">and memory bandwidth; web pods</text>
+        <text x="790" y="262" class="s c">with tight limits get throttled</text>
+
+        <rect x="20" y="334" width="960" height="110" rx="10" class="f-green"/>
+        <text x="500" y="368" class="t c">Fix: for CPU-heavy batch, set the request close to the limit</text>
+        <text x="500" y="398" class="s c">for example request 6, limit 8: a steady share, no 7-core surprise</text>
+        <text x="500" y="424" class="s c">I/O-bound batch, mostly waiting on network or disk, can keep low requests</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The web service's p99 latency spikes while the node's CPU averages 60%. The clue is a batch job on the same node with a 1-core request and an 8-core limit. Its quota is 800 ms per 100 ms window, so it bursts freely and is never throttled. The scheduler reserved only its 1 core, so the web pods suddenly compete with 7 extra busy cores.</p>
+  <p>The request only sets CPU shares. Under contention the burst still grabs cores, caches and memory bandwidth, and web pods with tight limits get throttled. For CPU-heavy batch, set the request close to the limit, like 6 and 8. Kubernetes then won't pack too much else next to it. I/O-bound batch work that mostly waits on network or disk can keep low requests.</p>
+  {{step5}}
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>EBS volume</dt><dd>A network disk on AWS. It is locked to one Availability Zone and can only attach to nodes there.</dd>
+    <dt>Attachment slots</dt><dd>How many volumes, network cards and NVMe disks an EC2 instance can attach. Many Nitro types have 28.</dd>
+    <dt>Availability Zone (AZ)</dt><dd>One data centre area inside an AWS region, such as <code>us-east-1a</code>. Traffic between AZs is charged.</dd>
+    <dt>IOPS</dt><dd>Disk input and output operations per second. gp3 includes 3,000, and above that you provision more.</dd>
+    <dt>WAL</dt><dd>The write-ahead log. A database replays it to catch up to its last valid transaction.</dd>
+    <dt>Rack awareness</dt><dd>A Kafka or Cassandra setting that lets clients read from a replica in their own AZ.</dd>
+    <dt>Page cache</dt><dd>File data the kernel keeps in RAM so the next read is fast.</dd>
+    <dt>Working set</dt><dd>The memory number Kubernetes watches. It includes active cache, and it is what triggers OOM kills.</dd>
+    <dt>Thundering herd</dt><dd>Many jobs hitting one shared service at the same moment.</dd>
+    <dt>Jitter</dt><dd>A random wait before an action, so many pods don't act at once.</dd>
+    <dt>Kueue</dt><dd>A job queue for Kubernetes that admits jobs only when capacity exists.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>A database pod can wait forever for its disk: no slots left on the node, a volume stuck to a dead node, or a volume in the wrong AZ.</li>
+    <li>Force-deleting a live database pod can corrupt its data. Throttled IOPS can take down the whole app. Cross-AZ copies can cost more than compute.</li>
+    <li>Re-reading a dataset turns page cache active, and the working set can hit the memory limit even with no leak.</li>
+    <li>Jobs that finish together need a queue or jitter. Controllers that fight need Kueue and <code>preemptionPolicy: Never</code>.</li>
+    <li>A small CPU request with a big limit lets batch bursts slow the web pods. Keep requests close to limits for CPU-heavy batch.</li>
+  </ul>
+</section>
