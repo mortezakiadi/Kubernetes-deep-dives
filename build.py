@@ -502,6 +502,13 @@ GUIDES = {
         "What has to stay in one zone, and what does a crossing cost?",
         ("What has to cross to another Region, and what must already be there?", 2),
     ],
+    "d-security": [
+        ("Where can an attacker get in, and how do you lock down the build?", 2),
+        "How do you limit what a running container can do, and watch it?",
+        "What stops a hacked pod from reaching the rest of the cluster?",
+        "How do you keep Secrets from anyone who can read the cluster?",
+        "How does a pod reach AWS without keys, and how is the model endpoint protected?",
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}

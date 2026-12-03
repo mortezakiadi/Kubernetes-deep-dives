@@ -1,0 +1,286 @@
+<!-- The roadmap page for deep dive 13: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Before a model-serving platform launches, security wants one picture of how it is protected. A container is a stack of layers, from the data it reads down to the host and the pipeline that built it, and each layer can let an attacker in. The page walks them in order: the build, the running container, the network, the secrets, and last the pod's AWS identity and the model endpoint.</p>
+</section>
+<section class="ill-sec" id="ill-build">
+  <h2 class="ill-h">Every layer is a way in, so secure the build</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 606" role="img" aria-labelledby="s1t">
+      <title id="s1t">Every layer of a container is a risk: data, configuration, application code, dependencies, containers, host and the build pipeline. The pipeline is locked down stage by stage. Build: a minimal base image, immutable tags, multi-stage builds. Test: automated security tests in CI/CD, for example Snyk. Store: sign images with Docker Content Trust or Cosign. Encrypt: no secrets in images, using Vault, AWS KMS and the Secrets Store CSI driver. Scan: Amazon Inspector or Trivy. Deploy: verify signatures with AWS Signer, enforce rules with OPA Gatekeeper. Monitor: private subnets, no SSH, IMDS blocked from pods, a hardened AMI. Model files are part of the supply chain too: PyTorch .pt files use pickle and can run code when loaded, while Safetensors stores only tensors, the safer default for weights from outside.</title>
+      <g class="ink">
+        <text x="145" y="44" class="t c">Every layer is a risk</text>
+        <rect x="20" y="64" width="250" height="46" rx="8" class="f-paper"/>
+        <text x="145" y="93" class="s c">data</text>
+        <rect x="20" y="120" width="250" height="46" rx="8" class="f-paper"/>
+        <text x="145" y="149" class="s c">configuration</text>
+        <rect x="20" y="176" width="250" height="46" rx="8" class="f-paper"/>
+        <text x="145" y="205" class="s c">application code</text>
+        <rect x="20" y="232" width="250" height="46" rx="8" class="f-paper"/>
+        <text x="145" y="261" class="s c">dependencies</text>
+        <rect x="20" y="288" width="250" height="46" rx="8" class="f-paper"/>
+        <text x="145" y="317" class="s c">containers</text>
+        <rect x="20" y="344" width="250" height="46" rx="8" class="f-paper"/>
+        <text x="145" y="373" class="s c">host</text>
+        <rect x="20" y="400" width="250" height="46" rx="8" class="f-orange"/>
+        <text x="145" y="429" class="s c">build pipeline</text>
+        <text x="635" y="44" class="t c">Lock it down, stage by stage</text>
+        <rect x="290" y="64" width="690" height="46" rx="8" class="f-blue"/>
+        <text x="306" y="94" class="t">Build</text>
+        <text x="420" y="93" class="s">minimal base image, immutable tags, multi-stage</text>
+        <rect x="290" y="120" width="690" height="46" rx="8" class="f-blue"/>
+        <text x="306" y="150" class="t">Test</text>
+        <text x="420" y="149" class="s">automated security tests in CI/CD (Snyk)</text>
+        <rect x="290" y="176" width="690" height="46" rx="8" class="f-blue"/>
+        <text x="306" y="206" class="t">Store</text>
+        <text x="420" y="205" class="s">sign images: Docker Content Trust or Cosign</text>
+        <rect x="290" y="232" width="690" height="46" rx="8" class="f-yellow"/>
+        <text x="306" y="262" class="t">Encrypt</text>
+        <text x="420" y="261" class="s">no secrets in images: Vault, AWS KMS, CSI driver</text>
+        <rect x="290" y="288" width="690" height="46" rx="8" class="f-yellow"/>
+        <text x="306" y="318" class="t">Scan</text>
+        <text x="420" y="317" class="s">vulnerability scans: Amazon Inspector or Trivy</text>
+        <rect x="290" y="344" width="690" height="46" rx="8" class="f-green"/>
+        <text x="306" y="374" class="t">Deploy</text>
+        <text x="420" y="373" class="s">verify signatures (AWS Signer), OPA Gatekeeper</text>
+        <rect x="290" y="400" width="690" height="46" rx="8" class="f-green"/>
+        <text x="306" y="430" class="t">Monitor</text>
+        <text x="420" y="429" class="s">private subnets, no SSH, IMDS blocked, hardened AMI</text>
+        <rect x="20" y="466" width="960" height="120" rx="10" class="f-pink"/>
+        <text x="500" y="500" class="t c">Model files are part of the supply chain too</text>
+        <text x="500" y="536" class="s c red">PyTorch .pt files use pickle, which can run code when loaded</text>
+        <text x="500" y="566" class="s c">Safetensors stores only tensors: the safer default for weights from outside</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Before launch, the CISO asks where an attacker can get in. A container turns out to be a stack of layers: the data it reads and writes, its configuration and secrets, your code, its dependencies, the image, the host, and the pipeline that built it. Each of them carries its own risk.</p>
+  <p>So the pipeline gets a control at every stage. Images start from a minimal base such as Alpine, distroless or <code>scratch</code>. They are tested in CI/CD, signed, kept free of secrets, scanned with Amazon Inspector or Trivy, and checked for a valid signature before they deploy. The nodes sit in private subnets with SSH off. Model files count too: a classic PyTorch <code>.pt</code> file can run code when it is loaded, and Safetensors can't.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-runtime">
+  <h2 class="ill-h">Limit what a container can do, then watch it</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 580" role="img" aria-labelledby="s2t">
+      <title id="s2t">A scan found pods running as root, privileged, with every Linux capability. Least privilege in the securityContext: runAsNonRoot true, allowPrivilegeEscalation false, privileged false, capabilities drop ALL, seccompProfile RuntimeDefault. Pod Security Admission gives each namespace a level: privileged, baseline or restricted. Restricted needs non-root, no privilege escalation, drop ALL and an explicit seccomp profile; a pod with no seccomp profile is rejected. To tighten safely, enforce baseline and warn and audit at restricted, which reports violations before blocking them. Outside the levels: the GPU Operator gets its own namespace labelled privileged, and readOnlyRootFilesystem is a good extra. Then watch what containers do with Falco, a DaemonSet, or Prisma Cloud container security.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="60" rx="10" class="f-pink"/>
+        <text x="500" y="57" class="s c red">Found: pods running as root, privileged, with every Linux capability</text>
+        <rect x="20" y="100" width="470" height="200" rx="10" class="f-green"/>
+        <text x="255" y="134" class="t c">securityContext</text>
+        <text x="255" y="172" class="s c">runAsNonRoot: true</text>
+        <text x="255" y="198" class="s c">allowPrivilegeEscalation: false</text>
+        <text x="255" y="224" class="s c">privileged: false</text>
+        <text x="255" y="250" class="s c">capabilities: drop ALL</text>
+        <text x="255" y="276" class="s c">seccompProfile: RuntimeDefault</text>
+        <rect x="510" y="100" width="470" height="200" rx="10" class="f-blue"/>
+        <text x="745" y="134" class="t c">Pod Security Admission</text>
+        <rect x="530" y="154" width="140" height="44" rx="6" class="f-paper"/>
+        <text x="600" y="182" class="s c">privileged</text>
+        <rect x="680" y="154" width="130" height="44" rx="6" class="f-yellow"/>
+        <text x="745" y="182" class="s c">baseline</text>
+        <rect x="820" y="154" width="140" height="44" rx="6" class="f-green"/>
+        <text x="890" y="182" class="s c">restricted</text>
+        <text x="745" y="236" class="s c">restricted needs non-root, no escalation,</text>
+        <text x="745" y="262" class="s c">drop ALL and an explicit seccomp profile</text>
+        <text x="745" y="288" class="s c red">no seccomp profile: the pod is rejected</text>
+        <rect x="20" y="320" width="470" height="140" rx="10" class="f-yellow"/>
+        <text x="255" y="354" class="t c">Tighten safely</text>
+        <text x="255" y="390" class="s c">enforce: baseline</text>
+        <text x="255" y="416" class="s c">warn and audit: restricted</text>
+        <text x="255" y="442" class="s c">violations are reported before they're blocked</text>
+        <rect x="510" y="320" width="470" height="140" rx="10" class="f-orange"/>
+        <text x="745" y="354" class="t c">Outside the levels</text>
+        <text x="745" y="390" class="s c">GPU Operator: its own namespace,</text>
+        <text x="745" y="416" class="s c">labelled privileged</text>
+        <text x="745" y="442" class="s c">readOnlyRootFilesystem: a good extra</text>
+        <rect x="20" y="480" width="960" height="80" rx="10" class="f-paper"/>
+        <text x="500" y="512" class="t c">Then watch what it does</text>
+        <text x="500" y="544" class="s c">Falco, a DaemonSet watching the containers · Prisma Cloud container security</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A security scan finds production pods running as root, in privileged mode, with every Linux capability turned on, "because it was easier". The fix is least privilege, set in the <code>securityContext</code>: a non-root user, no privilege escalation, no privileged mode and every capability dropped.</p>
+  <p>Pod Security Admission enforces this per namespace, at one of three levels: privileged, baseline or restricted. Restricted also needs an explicit seccomp profile, and a pod that leaves it out is rejected. To tighten a namespace safely, enforce baseline and warn and audit at restricted, so violations are reported before they are blocked. Falco, running as a DaemonSet, then watches what the containers actually do.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-network">
+  <h2 class="ill-h">Block pod-to-pod traffic by default</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 570" role="img" aria-labelledby="s3t">
+      <title id="s3t">A hacked pod in namespace A scans the cluster and reaches a database in namespace B, because nothing blocks pod-to-pod traffic. A NetworkPolicy that denies by default and allows explicitly stops it. Four branches of network security. Segmentation: namespaces plus NetworkPolicies, zero trust. Pod to pod: a service mesh, Istio or Linkerd, adds mutual TLS and identity between services. External connections: a WAF in front of public endpoints, OIDC to authenticate users at the edge, DNS over TLS or HTTPS, and DNSSEC. Network monitoring: Cilium, Calico, Sysdig, service meshes or Datadog, so a scan like this gets noticed.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="150" rx="10" class="f-paper"/>
+        <rect x="40" y="36" width="260" height="110" rx="8" class="f-yellow"/>
+        <text x="170" y="68" class="t c">namespace A</text>
+        <rect x="90" y="86" width="160" height="44" rx="6" class="f-pink"/>
+        <text x="170" y="114" class="s c">hacked pod</text>
+        <rect x="700" y="36" width="260" height="110" rx="8" class="f-yellow"/>
+        <text x="830" y="68" class="t c">namespace B</text>
+        <rect x="750" y="86" width="160" height="44" rx="6" class="f-blue"/>
+        <text x="830" y="114" class="s c">database</text>
+        <path d="M310 108 L688 108 M678 100 L689 108 L678 116" class="arrow"/>
+        <g class="cross"><path d="M484 92 L516 124 M516 92 L484 124"/></g>
+        <text x="500" y="78" class="s c">scans the cluster</text>
+        <text x="500" y="156" class="s c red">NetworkPolicy: deny by default, allow explicitly</text>
+        <rect x="20" y="190" width="470" height="170" rx="10" class="f-blue"/>
+        <text x="255" y="224" class="t c">Segmentation</text>
+        <text x="255" y="262" class="s c">namespaces plus NetworkPolicies</text>
+        <text x="255" y="288" class="s c">zero trust: deny by default,</text>
+        <text x="255" y="314" class="s c">allow explicitly</text>
+        <rect x="510" y="190" width="470" height="170" rx="10" class="f-green"/>
+        <text x="745" y="224" class="t c">Pod to pod</text>
+        <text x="745" y="262" class="s c">a service mesh: Istio or Linkerd</text>
+        <text x="745" y="288" class="s c">adds mutual TLS and identity</text>
+        <text x="745" y="314" class="s c">between services</text>
+        <rect x="20" y="380" width="470" height="170" rx="10" class="f-orange"/>
+        <text x="255" y="414" class="t c">External connections</text>
+        <text x="255" y="452" class="s c">a WAF in front of public endpoints</text>
+        <text x="255" y="478" class="s c">OIDC to authenticate users at the edge</text>
+        <text x="255" y="504" class="s c">DNS over TLS or HTTPS, and DNSSEC</text>
+        <rect x="510" y="380" width="470" height="170" rx="10" class="f-pink"/>
+        <text x="745" y="414" class="t c">Network monitoring</text>
+        <text x="745" y="452" class="s c">Cilium, Calico, Sysdig,</text>
+        <text x="745" y="478" class="s c">service meshes or Datadog,</text>
+        <text x="745" y="504" class="s c">so a scan like this gets noticed</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A compromised pod in one namespace scans the whole cluster and reaches an internal database, because nothing blocks traffic between pods. Zero trust is the answer: namespaces plus NetworkPolicies that deny everything by default and allow only what is needed.</p>
+  <p>A service mesh such as Istio or Linkerd adds mutual TLS and an identity to every call between services. At the edge, a WAF sits in front of public endpoints, OIDC authenticates users, and DNS goes over TLS or HTTPS with DNSSEC. Tools like Cilium, Calico, Sysdig or Datadog show what talks to what, so the next scan gets noticed.</p>
+  {{step3}}
+</section>
+<section class="ill-sec" id="ill-secrets">
+  <h2 class="ill-h">A Secret is only Base64, so build the walls around it</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 536" role="img" aria-labelledby="s4t">
+      <title id="s4t">A Kubernetes Secret is Base64-encoded, not encrypted. Anyone with read access can decode it, and the password had not changed in two years. At rest in etcd: envelope encryption with KMS encrypts values before they are written; on EKS 1.28+ it is on by default with an AWS-owned key, or you switch to your own KMS key. Into the pod: mounted as environment variables or files, so nothing is baked into images. Then close the gaps around it. RBAC: least privilege, read only the Secrets you need. External tools: HashiCorp Vault or AWS Secrets Manager. Rotation: rotating often means less damage from a long-term compromise. In transit: encrypt every path a secret travels. Monitoring: a central tool or SIEM spots suspicious access fast.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="86" rx="10" class="f-pink"/>
+        <text x="500" y="54" class="s c red">A Secret is Base64-encoded, not encrypted</text>
+        <text x="500" y="86" class="s c">anyone with read access can decode it · the password hadn't changed in two years</text>
+        <rect x="20" y="126" width="470" height="170" rx="10" class="f-blue"/>
+        <text x="255" y="160" class="t c">At rest, in etcd</text>
+        <text x="255" y="196" class="s c">envelope encryption with KMS:</text>
+        <text x="255" y="222" class="s c">encrypted before it's written</text>
+        <text x="255" y="248" class="s c">EKS 1.28+: on by default, AWS-owned key</text>
+        <text x="255" y="274" class="s c">or switch to your own KMS key</text>
+        <rect x="510" y="126" width="470" height="170" rx="10" class="f-yellow"/>
+        <text x="745" y="160" class="t c">Into the pod</text>
+        <text x="745" y="196" class="s c">mounted as environment variables</text>
+        <text x="745" y="222" class="s c">or as files,</text>
+        <text x="745" y="248" class="s c">so nothing is baked into images</text>
+        <text x="500" y="336" class="t c">Then close the gaps around it</text>
+        <rect x="20" y="356" width="180" height="160" rx="10" class="f-green"/>
+        <text x="110" y="390" class="t c">RBAC</text>
+        <text x="110" y="426" class="s c">least privilege:</text>
+        <text x="110" y="452" class="s c">read only the</text>
+        <text x="110" y="478" class="s c">Secrets you need</text>
+        <rect x="215" y="356" width="180" height="160" rx="10" class="f-green"/>
+        <text x="305" y="390" class="t c">External</text>
+        <text x="305" y="426" class="s c">HashiCorp Vault</text>
+        <text x="305" y="452" class="s c">or AWS Secrets</text>
+        <text x="305" y="478" class="s c">Manager</text>
+        <rect x="410" y="356" width="180" height="160" rx="10" class="f-green"/>
+        <text x="500" y="390" class="t c">Rotation</text>
+        <text x="500" y="426" class="s c">rotate often:</text>
+        <text x="500" y="452" class="s c">less damage from</text>
+        <text x="500" y="478" class="s c">a long-term</text>
+        <text x="500" y="504" class="s c">compromise</text>
+        <rect x="605" y="356" width="180" height="160" rx="10" class="f-green"/>
+        <text x="695" y="390" class="t c">In transit</text>
+        <text x="695" y="426" class="s c">encrypt every</text>
+        <text x="695" y="452" class="s c">path a secret</text>
+        <text x="695" y="478" class="s c">travels</text>
+        <rect x="800" y="356" width="180" height="160" rx="10" class="f-green"/>
+        <text x="890" y="390" class="t c">Monitoring</text>
+        <text x="890" y="426" class="s c">a central tool</text>
+        <text x="890" y="452" class="s c">or a SIEM spots</text>
+        <text x="890" y="478" class="s c">suspicious</text>
+        <text x="890" y="504" class="s c">access fast</text>
+      </g>
+    </svg>
+  </figure>
+  <p>In a review, someone notices that anyone with read access to the cluster can decode the production database password. Kubernetes Secrets are only Base64-encoded, and this password hadn't changed in two years. Secrets are stored in etcd, so envelope encryption with KMS encrypts them before they are written. On EKS 1.28+ that is on by default with an AWS-owned key, and you can switch to your own.</p>
+  <p>RBAC closes the gap from the review: each user, pod and service can read only the Secrets it needs. Many teams keep secrets in HashiCorp Vault or AWS Secrets Manager instead. Rotating them regularly limits the damage of a long-term compromise, and a central monitoring tool or SIEM spots suspicious access.</p>
+  {{step4}}
+</section>
+<section class="ill-sec" id="ill-identity">
+  <h2 class="ill-h">Short-lived AWS credentials and a locked-down endpoint</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 610" role="img" aria-labelledby="s5t">
+      <title id="s5t">The first version kept AWS access keys in an environment variable and served plain HTTP. IRSA: an IAM role for a service account, set with the eks.amazonaws.com/role-arn annotation; pods assume the role and get short-lived credentials, with no stored keys. EKS Pod Identity, the newer way: one role trusts pods.eks.amazonaws.com, with no OIDC provider per cluster and no annotation; an association maps the namespace and ServiceAccount to the role; the SDK gets credentials from the eks-pod-identity-agent at 169.254.170.23; session tags carry the cluster name and namespace. AmazonS3ReadOnlyAccess reads every bucket in the account, so write a policy for the one bucket or prefix instead. The endpoint: the customer comes in over HTTPS, AWS WAF sits on the ALB from the Ingress, TLS on 443 with an ACM certificate on the ALB, NLB or Ingress, and guardrails such as Llama Guard or Granite Guardian check the prompt and the answer.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="60" rx="10" class="f-pink"/>
+        <text x="500" y="57" class="s c red">First version: AWS access keys in an environment variable, plain HTTP</text>
+        <rect x="20" y="100" width="400" height="230" rx="10" class="f-blue"/>
+        <text x="220" y="134" class="t c">IRSA</text>
+        <text x="220" y="172" class="s c">an IAM role for a service account,</text>
+        <text x="220" y="198" class="s c">set with the annotation</text>
+        <text x="220" y="224" class="s c">eks.amazonaws.com/role-arn</text>
+        <text x="220" y="262" class="s c">pods assume the role:</text>
+        <text x="220" y="288" class="s c">short-lived credentials,</text>
+        <text x="220" y="314" class="s c">no stored keys</text>
+        <rect x="440" y="100" width="540" height="230" rx="10" class="f-green"/>
+        <text x="710" y="134" class="t c">EKS Pod Identity, the newer way</text>
+        <text x="710" y="172" class="s c">one role trusts pods.eks.amazonaws.com</text>
+        <text x="710" y="198" class="s c">no OIDC provider per cluster, no annotation</text>
+        <text x="710" y="224" class="s c">an association: namespace + ServiceAccount → role</text>
+        <text x="710" y="262" class="s c">the SDK asks eks-pod-identity-agent</text>
+        <text x="710" y="288" class="s c">on the node, at 169.254.170.23</text>
+        <text x="710" y="314" class="s c">session tags: cluster name, namespace</text>
+        <rect x="20" y="350" width="960" height="80" rx="10" class="f-pink"/>
+        <text x="500" y="382" class="s c red">AmazonS3ReadOnlyAccess reads every bucket in the account</text>
+        <text x="500" y="410" class="s c">write a policy for the one bucket or prefix instead</text>
+        <rect x="20" y="450" width="210" height="140" rx="10" class="f-paper"/>
+        <text x="125" y="484" class="t c">Customer</text>
+        <text x="125" y="520" class="s c">HTTPS only</text>
+        <path d="M235 520 L263 520 M253 512 L264 520 L253 528" class="arrow"/>
+        <rect x="270" y="450" width="210" height="140" rx="10" class="f-orange"/>
+        <text x="375" y="484" class="t c">AWS WAF</text>
+        <text x="375" y="520" class="s c">on the ALB that</text>
+        <text x="375" y="546" class="s c">the Ingress creates</text>
+        <path d="M485 520 L513 520 M503 512 L514 520 L503 528" class="arrow"/>
+        <rect x="520" y="450" width="210" height="140" rx="10" class="f-yellow"/>
+        <text x="625" y="484" class="t c">TLS on 443</text>
+        <text x="625" y="520" class="s c">ACM certificate on</text>
+        <text x="625" y="546" class="s c">ALB, NLB or Ingress</text>
+        <path d="M735 520 L763 520 M753 512 L764 520 L753 528" class="arrow"/>
+        <rect x="770" y="450" width="210" height="140" rx="10" class="f-blue"/>
+        <text x="875" y="484" class="t c">Guardrails</text>
+        <text x="875" y="520" class="s c">check the prompt</text>
+        <text x="875" y="546" class="s c">and the answer</text>
+        <text x="875" y="572" class="s c">with Llama Guard</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A new model server reads model files from S3 and serves customers over HTTPS. Its first version kept AWS access keys in an environment variable and served plain HTTP. With IRSA, the pod's service account is tied to an IAM role, and the pod gets short-lived credentials with no stored keys. EKS Pod Identity does the same job with one role for every cluster and no annotation. Either way, keep the policy narrow, because <code>AmazonS3ReadOnlyAccess</code> reads every bucket in the account.</p>
+  <p>The endpoint gets TLS everywhere, an ACM certificate, port 443 and AWS WAF on the ALB. Guardrail models such as Llama Guard or Granite Guardian check the prompt before the model and the answer after it, which catches prompt injection, jailbreaks and leaked personal data. Every check adds latency and GPU cost, so the in-line checks stay small. Agents add one more question: whose identity the backend sees when an agent calls a tool for a user.</p>
+  {{step5}}
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Distroless</dt><dd>One of the minimal base images, along with Alpine Linux and <code>scratch</code>, used to shrink the attack surface.</dd>
+    <dt>Image signing</dt><dd>Signing an image with Docker Content Trust or Cosign so its signature can be checked before it deploys.</dd>
+    <dt>Safetensors</dt><dd>A model file format that stores only tensors, so loading it can't run code the way a pickle-based <code>.pt</code> file can.</dd>
+    <dt>securityContext</dt><dd>The part of a pod or container spec that sets its user, privilege escalation, capabilities and seccomp profile.</dd>
+    <dt>Pod Security Admission</dt><dd>The built-in check that enforces the Pod Security Standards on each namespace: privileged, baseline or restricted.</dd>
+    <dt>Falco</dt><dd>A runtime monitor, deployed as a DaemonSet, that watches containers for malicious activity.</dd>
+    <dt>Zero trust</dt><dd>Deny all traffic by default and allow only what is explicitly needed.</dd>
+    <dt>Mutual TLS</dt><dd>Encrypted traffic with an identity on both sides, which a service mesh such as Istio or Linkerd adds between services.</dd>
+    <dt>Envelope encryption</dt><dd>Encrypting Secrets with a KMS key before they are written to etcd.</dd>
+    <dt>IRSA</dt><dd>IAM Roles for Service Accounts. Pods get an AWS IAM role through their Kubernetes service account.</dd>
+    <dt>EKS Pod Identity</dt><dd>The newer way to give pods an IAM role, through a pod identity association instead of an annotation.</dd>
+    <dt>Guardrails</dt><dd>Checks on the prompt before the model and on the answer after it.</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>A container is a stack of layers, and each one, from the data to the build pipeline, needs its own protection.</li>
+    <li>Build from a minimal image, then test, sign, scan and verify it, and keep secrets out of it. Treat model files as part of the supply chain.</li>
+    <li>Run containers with least privilege, enforce Pod Security levels per namespace, and watch them at runtime with a tool like Falco.</li>
+    <li>Deny pod-to-pod traffic by default, add mutual TLS with a mesh, and protect the edges with a WAF, OIDC and secure DNS.</li>
+    <li>Encrypt Secrets at rest and limit who can read them. Give pods short-lived AWS credentials through IRSA or Pod Identity, and put TLS, WAF and guardrails in front of the model.</li>
+  </ul>
+</section>
