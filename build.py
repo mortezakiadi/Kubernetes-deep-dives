@@ -486,6 +486,13 @@ GUIDES = {
         ("How does a database survive losing a zone, and how does EBS count IOPS?", 2),
         ("How does a PVC become a formatted disk, and which disk settings can hurt?", 3),
     ],
+    "d-pod-networking": [
+        ("Where does a pod's IP come from, and why is there a pod limit per node?", 2),
+        ("How does a packet reach another pod, or a pod behind a Service?", 3),
+        "How do you give one pod its own firewall, and who enforces NetworkPolicies?",
+        ("Where in the kernel do Services and policies actually happen?", 2),
+        "When is Cilium better than Calico, and can it replace kube-proxy?",
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}

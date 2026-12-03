@@ -1,0 +1,315 @@
+<!-- The roadmap page for deep dive 09: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>On EKS every pod gets a real VPC IP address. That one fact explains the per-node pod limit, why pod-to-pod traffic needs no overlay, and why IP addresses can run out. The page then follows a packet to a Service, through the kernel's connection table and its three Netfilter gates, and ends with the tools that enforce network policies: Calico with iptables, and Cilium with eBPF.</p>
+</section>
+
+<section class="ill-sec" id="ill-ips">
+  <h2 class="ill-h">Every pod needs a real VPC IP</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 770" role="img" aria-labelledby="s1t">
+      <title id="s1t">On t3.medium nodes new pods stay Pending once a node has 17 of them, even though CPU and memory are mostly free. Every pod needs a real VPC IP, so the instance type sets the limit: a t3.medium allows 3 ENIs, each with 6 IPs minus 1 primary, plus 2, which is 17 pods. The primary ENI eth0 is permanent and holds the node's identity; secondary ENIs are added and removed as demand changes. The aws-node DaemonSet has three parts: L-IPAM keeps a warm pool of IPs and manages the ENIs, ipamd talks to the EC2 API to add and remove ENIs and IPs, and the CNI binary is called by the kubelet for each new pod and sets up the network namespace and the veth pair. Warm pool settings: WARM_ENI_TARGET keeps whole empty ENIs ready for big bursts; WARM_IP_TARGET keeps free IPs, so 5 pods with a target of 5 hold 10 IPs; MINIMUM_IP_TARGET is a floor, 10 IPs even with 0 pods. Prefix delegation assigns /28 blocks of 16 IPs, and an m5.large goes from 29 to 110 pods. Custom networking with ENIConfig puts pod IPs in a separate subnet.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">t3.medium nodes: new pods stay Pending once a node has 17 of them</text>
+        <text x="500" y="80" class="s c red">CPU and memory are mostly free, so what is the limit?</text>
+
+        <rect x="20" y="116" width="960" height="210" rx="10" class="f-blue"/>
+        <text x="500" y="150" class="t c">One t3.medium node: every pod takes a real VPC IP</text>
+        <rect x="40" y="170" width="290" height="90" rx="8" class="f-yellow"/>
+        <text x="185" y="202" class="t c">eth0, primary ENI</text>
+        <text x="185" y="236" class="s c">6 IPs, 1 is the primary</text>
+        <rect x="355" y="170" width="290" height="90" rx="8" class="f-paper"/>
+        <text x="500" y="202" class="t c">secondary ENI</text>
+        <text x="500" y="236" class="s c">6 IPs, 1 is the primary</text>
+        <rect x="670" y="170" width="290" height="90" rx="8" class="f-paper"/>
+        <text x="815" y="202" class="t c">secondary ENI</text>
+        <text x="815" y="236" class="s c">6 IPs, 1 is the primary</text>
+        <text x="500" y="302" class="s c red">3 ENIs × (6 IPs − 1 primary) + 2 = 17 pods</text>
+
+        <rect x="20" y="346" width="300" height="150" rx="10" class="f-green"/>
+        <text x="170" y="380" class="t c">L-IPAM</text>
+        <text x="170" y="416" class="s c">keeps a warm pool</text>
+        <text x="170" y="442" class="s c">of IPs on each node</text>
+        <rect x="350" y="346" width="300" height="150" rx="10" class="f-green"/>
+        <text x="500" y="380" class="t c">ipamd</text>
+        <text x="500" y="416" class="s c">asks the EC2 API</text>
+        <text x="500" y="442" class="s c">for ENIs and IPs</text>
+        <rect x="680" y="346" width="300" height="150" rx="10" class="f-green"/>
+        <text x="830" y="380" class="t c">CNI binary</text>
+        <text x="830" y="416" class="s c">kubelet calls it per pod,</text>
+        <text x="830" y="442" class="s c">it wires the veth pair</text>
+
+        <text x="500" y="540" class="t c">How many IPs to keep ready</text>
+        <rect x="20" y="560" width="300" height="110" rx="10" class="f-orange"/>
+        <text x="170" y="592" class="s c">WARM_ENI_TARGET</text>
+        <text x="170" y="622" class="s c">whole empty ENIs ready,</text>
+        <text x="170" y="648" class="s c">for big bursts</text>
+        <rect x="350" y="560" width="300" height="110" rx="10" class="f-orange"/>
+        <text x="500" y="592" class="s c">WARM_IP_TARGET</text>
+        <text x="500" y="622" class="s c">5 pods, target 5:</text>
+        <text x="500" y="648" class="s c">the node holds 10 IPs</text>
+        <rect x="680" y="560" width="300" height="110" rx="10" class="f-orange"/>
+        <text x="830" y="592" class="s c">MINIMUM_IP_TARGET</text>
+        <text x="830" y="622" class="s c">a floor: 10 IPs</text>
+        <text x="830" y="648" class="s c">even with 0 pods</text>
+
+        <rect x="20" y="690" width="960" height="60" rx="10" class="f-yellow"/>
+        <text x="500" y="728" class="s c">Prefix delegation: /28 blocks of 16 IPs, an m5.large goes from 29 to 110 pods</text>
+      </g>
+    </svg>
+  </figure>
+  <p>On EKS, the VPC CNI gives every pod a real IP address from the VPC. A node can only hold so many network interfaces (ENIs), and each ENI only so many IPs, so the instance type sets the pod limit. A <code>t3.medium</code> allows 3 ENIs × (6 IPs − 1 primary) + 2 = 17 pods. That is why pods stay <code>Pending</code> on a node with free CPU and memory.</p>
+  <p>The <code>aws-node</code> DaemonSet keeps a warm pool of IPs on each node, so a new pod doesn't wait for the EC2 API. <code>WARM_ENI_TARGET</code>, <code>WARM_IP_TARGET</code> and <code>MINIMUM_IP_TARGET</code> decide how big that pool is. Prefix delegation hands out <code>/28</code> blocks of 16 IPs instead of single IPs, which takes an <code>m5.large</code> from 29 to 110 pods. Custom networking puts pod IPs in their own subnet when a zone runs out.</p>
+  {{step1}}
+</section>
+
+<section class="ill-sec" id="ill-paths">
+  <h2 class="ill-h">From pod to pod, and from Service to pod</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 770" role="img" aria-labelledby="s2t">
+      <title id="s2t">Same node: pod A goes through the host namespace to pod B's veth, using a /32 route, with microsecond latency. Across nodes: pod A, the host, node 1's primary ENI, the VPC, node 2's ENI, the host, pod B's veth. There is no encapsulation or overlay, because pod IPs are real VPC addresses. With over 2,000 Services in iptables mode, new connections slow down, node CPU rises and some connections drop at peak. kube-proxy in iptables mode reads the rules top to bottom, so more Services means slower lookups; with 3 pods it picks the first with 33% probability, then 50% of the rest; it suits under about 500 Services. IPVS mode keeps Services in a hash table, O(1) for 10 or 10,000 Services, with Round Robin, Least Connection and Destination Hashing. IPVS was deprecated in Kubernetes 1.35, and nftables mode, stable since 1.33, replaces it. conntrack is the kernel's notebook: a packet went from pod A to database X, so a reply from X goes to pod A. Its size, nf_conntrack_max, is fixed. An idle TCP entry lives 5 days by kernel default, 1 day with kube-proxy. When the table is full the kernel logs table full, dropping packet. The fix is to raise maxPerCore and shorten idle timeouts.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="200" rx="10" class="f-green"/>
+        <text x="255" y="54" class="t c">Same node</text>
+        <text x="255" y="92" class="s c">pod A → host → pod B's veth</text>
+        <text x="255" y="120" class="s c">a /32 route to that veth</text>
+        <text x="255" y="160" class="s c">microsecond latency</text>
+
+        <rect x="510" y="20" width="470" height="200" rx="10" class="f-blue"/>
+        <text x="745" y="54" class="t c">Across nodes</text>
+        <text x="745" y="92" class="s c">pod A → host → node 1's ENI → VPC</text>
+        <text x="745" y="120" class="s c">→ node 2's ENI → host → pod B</text>
+        <text x="745" y="160" class="s c">no overlay, no tunnel:</text>
+        <text x="745" y="186" class="s c">pod IPs are real VPC IPs</text>
+
+        <rect x="20" y="240" width="960" height="50" rx="10" class="f-pink"/>
+        <text x="500" y="272" class="s c red">2,000+ Services in iptables mode: slow new connections, drops at peak</text>
+
+        <rect x="20" y="310" width="470" height="220" rx="10" class="f-orange"/>
+        <text x="255" y="344" class="t c">kube-proxy: iptables</text>
+        <text x="255" y="382" class="s c">reads the rules top to bottom,</text>
+        <text x="255" y="408" class="s c">slower with every Service</text>
+        <text x="255" y="446" class="s c">3 pods: 33%, then 50% of the rest</text>
+        <text x="255" y="484" class="s c">fine under ~500 Services</text>
+
+        <rect x="510" y="310" width="470" height="220" rx="10" class="f-yellow"/>
+        <text x="745" y="344" class="t c">kube-proxy: IPVS</text>
+        <text x="745" y="382" class="s c">a hash table: O(1) for 10 or 10,000</text>
+        <text x="745" y="408" class="s c">RR, LC, DH and more</text>
+        <text x="745" y="446" class="s c red">deprecated in Kubernetes 1.35</text>
+        <text x="745" y="484" class="s c">nftables mode (stable since 1.33)</text>
+
+        <rect x="20" y="550" width="960" height="200" rx="10" class="f-paper"/>
+        <text x="500" y="584" class="t c">conntrack: the kernel's connection notebook</text>
+        <text x="500" y="620" class="s c">"pod A sent a packet to database X, so a reply from X goes to pod A"</text>
+        <text x="500" y="652" class="s c">fixed size (nf_conntrack_max); an idle TCP entry lives 5 days, 1 day with kube-proxy</text>
+        <text x="500" y="690" class="s c red">full table: "nf_conntrack: table full, dropping packet"</text>
+        <text x="500" y="724" class="s c">fix: raise maxPerCore, shorten the idle and closing timeouts</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Between two pods on the same node, the packet never leaves the machine. The host has a <code>/32</code> route to the target pod's veth, so the trip takes microseconds. Across nodes, the packet leaves through node 1's ENI and the VPC routes it straight to node 2. There is no overlay or tunnel, because pod IPs are real VPC addresses.</p>
+  <p>A Service IP belongs to no machine, so kube-proxy rewrites it to a pod IP. In iptables mode the kernel reads the rules from top to bottom, which gets slower with every Service added. The scenario's cluster had over 2,000. IPVS uses a hash table instead, but it was deprecated in Kubernetes 1.35 in favour of nftables mode. Both depend on conntrack, a fixed-size table of open connections. When it fills, the node drops new connections even though the pods look healthy.</p>
+  {{step2}}
+</section>
+
+<section class="ill-sec" id="ill-guard">
+  <h2 class="ill-h">A firewall for one pod, and rules between pods</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 680" role="img" aria-labelledby="s3t">
+      <title id="s3t">A payment service needs its own AWS security group for PCI compliance, but all pods on a node normally share the node's security group. Security groups for pods use a trunk ENI, aws-k8s-trunk-eni, attached to the node. Each pod that needs its own security group gets a branch ENI, aws-k8s-branch-eni, plugged into the trunk, and the security group is applied to the branch ENI, so that pod has its own firewall. The trunk uses one of the instance's ENI slots, so fewer regular pods fit. Use it only when a compliance rule such as PCI-DSS requires AWS-level firewalls. A NetworkPolicy is a specification without an implementation. The original VPC CNI only did routing and didn't read the rules, so the policies did nothing. Calico enforces them with iptables or eBPF on top of the VPC CNI's routing. VPC CNI 1.14 and later enforces policies natively with eBPF; Calico or Cilium are still the choice for advanced rules.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">PCI: the payment service needs an AWS security group of its own</text>
+        <text x="500" y="80" class="s c red">but every pod on a node shares the node's security group</text>
+
+        <rect x="20" y="116" width="960" height="290" rx="10" class="f-blue"/>
+        <text x="500" y="150" class="t c">Security groups for pods: trunk and branch ENIs</text>
+        <rect x="300" y="170" width="400" height="70" rx="8" class="f-yellow"/>
+        <text x="500" y="202" class="t c">trunk ENI</text>
+        <text x="500" y="228" class="s c">aws-k8s-trunk-eni, on the node</text>
+        <path d="M400 242 L250 286 M600 242 L750 286" class="arrow"/>
+        <rect x="80" y="288" width="340" height="96" rx="8" class="f-green"/>
+        <text x="250" y="318" class="s c">branch ENI for a payment pod</text>
+        <text x="250" y="346" class="s c">its own security group:</text>
+        <text x="250" y="372" class="s c">its own firewall</text>
+        <rect x="580" y="288" width="340" height="96" rx="8" class="f-green"/>
+        <text x="750" y="318" class="s c">branch ENI for another pod</text>
+        <text x="750" y="346" class="s c">aws-k8s-branch-eni,</text>
+        <text x="750" y="372" class="s c">one per pod</text>
+
+        <rect x="20" y="426" width="960" height="50" rx="10" class="f-paper"/>
+        <text x="500" y="458" class="s c red">The trunk takes one ENI slot, so fewer regular pods fit. Use it only when compliance needs it.</text>
+
+        <rect x="20" y="496" width="470" height="164" rx="10" class="f-orange"/>
+        <text x="255" y="530" class="t c">NetworkPolicy</text>
+        <text x="255" y="568" class="s c">a specification, no implementation</text>
+        <text x="255" y="604" class="s c red">the original VPC CNI only routed</text>
+        <text x="255" y="630" class="s c red">and never read the rules</text>
+
+        <rect x="510" y="496" width="470" height="164" rx="10" class="f-green"/>
+        <text x="745" y="530" class="t c">Who enforces it</text>
+        <text x="745" y="568" class="s c">Calico: a guard on top of the CNI's roads</text>
+        <text x="745" y="604" class="s c">VPC CNI 1.14+: natively, with eBPF</text>
+        <text x="745" y="630" class="s c">Calico or Cilium for advanced rules</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Normally all pods on a node share the node's AWS security group. Security groups for pods change that with a trunk ENI on the node and one branch ENI per pod that needs its own rules. The security group sits on the branch ENI, so the payment pod gets a firewall of its own. The trunk uses one of the node's ENI slots, so fewer regular pods fit. For most AI and web workloads, NetworkPolicies with Calico or Cilium are faster and keep the pod density.</p>
+  <p>A NetworkPolicy is only a description of what may talk to what. Something has to enforce it. The original VPC CNI only gave pods IPs and moved packets, so the team's policies did nothing. Calico enforces them on top of the VPC CNI's routing, and VPC CNI 1.14 and later can enforce them itself with eBPF.</p>
+  {{step3}}
+</section>
+
+<section class="ill-sec" id="ill-gates">
+  <h2 class="ill-h">Three gates in the kernel</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 720" role="img" aria-labelledby="s4t">
+      <title id="s4t">Netfilter is part of the Linux kernel. Its hooks are gates where the kernel asks whether anyone has a rule for the packet. They exist even without Kubernetes; kube-proxy writes the rules with iptables or nftables. A packet passes three gates. PREROUTING, the entry gate, does DNAT: the Service IP becomes a pod IP before routing. FORWARD, the hallway, is for packets passing through; it filters, and network policies usually live there. POSTROUTING, the exit gate, does SNAT or masquerade: a pod's private IP such as 192.168.1.5 is replaced with the node's primary private IP. conntrack sits in the gates. At the entry it asks whether it has seen this conversation: if yes, a reply, it rewrites the addresses itself without walking the rules; if no, it creates a new entry. At the exit it records the return address so the answer reaches the right pod. A NetworkPolicy goes to the kernel in three roles. The law: the NetworkPolicy YAML, such as only role frontend may call role backend, is only a record in the Kubernetes database. The translator: Calico on every node watches the API and works out what the node must allow or block. The enforcement: Calico's iptables chains on the FORWARD hook accept or drop each packet.</title>
+      <g class="ink">
+        <text x="500" y="40" class="s c">The gates exist on any Linux server. kube-proxy writes the rules in them.</text>
+        <rect x="20" y="60" width="290" height="150" rx="10" class="f-yellow"/>
+        <text x="165" y="94" class="t c">PREROUTING</text>
+        <text x="165" y="128" class="s c">the entry gate</text>
+        <text x="165" y="162" class="s c">DNAT: Service IP</text>
+        <text x="165" y="188" class="s c">becomes a pod IP</text>
+        <path d="M312 135 L343 135 M335 128 L344 135 L335 142" class="arrow"/>
+        <rect x="355" y="60" width="290" height="150" rx="10" class="f-orange"/>
+        <text x="500" y="94" class="t c">FORWARD</text>
+        <text x="500" y="128" class="s c">the hallway</text>
+        <text x="500" y="162" class="s c">filtering: network</text>
+        <text x="500" y="188" class="s c">policies usually live here</text>
+        <path d="M647 135 L678 135 M670 128 L679 135 L670 142" class="arrow"/>
+        <rect x="690" y="60" width="290" height="150" rx="10" class="f-blue"/>
+        <text x="835" y="94" class="t c">POSTROUTING</text>
+        <text x="835" y="128" class="s c">the exit gate</text>
+        <text x="835" y="162" class="s c">SNAT: 192.168.1.5</text>
+        <text x="835" y="188" class="s c">becomes the node's IP</text>
+
+        <rect x="20" y="230" width="960" height="150" rx="10" class="f-paper"/>
+        <text x="500" y="264" class="t c">conntrack in the gates</text>
+        <text x="500" y="300" class="s c">at the entry: "have I seen this conversation?"</text>
+        <text x="500" y="328" class="s c">yes, a reply: rewrite it without walking the rules. no: make a new entry.</text>
+        <text x="500" y="358" class="s c">at the exit: note the return address, so the answer reaches the right pod</text>
+
+        <text x="500" y="424" class="t c">From NetworkPolicy YAML to a dropped packet</text>
+        <rect x="20" y="444" width="300" height="200" rx="10" class="f-green"/>
+        <text x="170" y="478" class="t c">1 The law</text>
+        <text x="170" y="516" class="s c">the YAML: only</text>
+        <text x="170" y="542" class="s c">role: frontend may</text>
+        <text x="170" y="568" class="s c">call role: backend</text>
+        <text x="170" y="606" class="s c red">alone, just a record</text>
+        <path d="M322 544 L338 544 M331 538 L339 544 L331 550" class="arrow"/>
+        <rect x="350" y="444" width="300" height="200" rx="10" class="f-green"/>
+        <text x="500" y="478" class="t c">2 The translator</text>
+        <text x="500" y="516" class="s c">Calico on every node</text>
+        <text x="500" y="542" class="s c">watches the API and</text>
+        <text x="500" y="568" class="s c">works out what this</text>
+        <text x="500" y="594" class="s c">node must block</text>
+        <path d="M652 544 L668 544 M661 538 L669 544 L661 550" class="arrow"/>
+        <rect x="680" y="444" width="300" height="200" rx="10" class="f-green"/>
+        <text x="830" y="478" class="t c">3 The enforcement</text>
+        <text x="830" y="516" class="s c">iptables chains</text>
+        <text x="830" y="542" class="s c">on the FORWARD hook</text>
+        <text x="830" y="580" class="s c">accept, or drop</text>
+
+        <rect x="20" y="664" width="960" height="40" rx="10" class="f-paper"/>
+        <text x="500" y="691" class="s c">accepted packets go on to POSTROUTING</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Netfilter is built into the Linux kernel. Its hooks are fixed points where the kernel stops and asks whether any rule applies to the packet. On a fresh server they are empty, and kube-proxy fills them. At <strong>PREROUTING</strong> the Service IP is rewritten to a pod IP. <strong>FORWARD</strong> is where packets passing through get filtered. At <strong>POSTROUTING</strong> a pod's private IP is replaced with the node's IP so replies can find their way back. conntrack remembers each conversation, so reply packets are rewritten without walking the rules again.</p>
+  <p>A NetworkPolicy on its own is just a record in the Kubernetes database. Calico runs on every node, watches the API and turns each policy into iptables chains on the FORWARD hook. When a packet reaches that hook, the kernel checks Calico's rules and accepts or drops it.</p>
+  {{step4}}
+</section>
+
+<section class="ill-sec" id="ill-cilium">
+  <h2 class="ill-h">Calico or Cilium</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 720" role="img" aria-labelledby="s5t">
+      <title id="s5t">As the cluster grows to thousands of pods, iptables rule updates take longer and per-packet CPU cost rises. Calico, the common EKS choice, runs in policy-only mode: AWS keeps the IPs, and Calico turns pod labels into iptables rules; allowing 10 frontend pods to reach 10 backend pods needs rules for every IP combination. Cilium injects small eBPF programs into the kernel, decides allow or deny the moment a packet touches the network card, and knows identities, not just IPs. Three ways to process packets: iptables walks a long list of if/then rules; IPVS uses a hash table but fixed kernel logic; Cilium runs custom compiled code with its own eBPF hash maps and can catch packets at the XDP layer before the kernel allocates an sk_buff. Cilium's kubeProxyReplacement setting: false keeps kube-proxy for Services, so Service traffic still pays the iptables tax; partial, in older releases, handled ClusterIP with eBPF and left NodePort and LoadBalancer to kube-proxy; true takes over every Service type, lets you delete the kube-proxy DaemonSet, and enables Direct Server Return, where replies go straight from the pod to the client.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="50" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c red">Thousands of pods: iptables updates get slower, and every packet costs more CPU</text>
+
+        <rect x="20" y="90" width="470" height="210" rx="10" class="f-orange"/>
+        <text x="255" y="124" class="t c">Calico, the common EKS choice</text>
+        <text x="255" y="162" class="s c">policy-only: AWS keeps the IPs</text>
+        <text x="255" y="188" class="s c">pod labels become iptables rules</text>
+        <text x="255" y="226" class="s c">10 frontends, 10 backends:</text>
+        <text x="255" y="252" class="s c">rules for every IP pair</text>
+
+        <rect x="510" y="90" width="470" height="210" rx="10" class="f-blue"/>
+        <text x="745" y="124" class="t c">Cilium, the eBPF specialist</text>
+        <text x="745" y="162" class="s c">small programs inside the kernel</text>
+        <text x="745" y="188" class="s c">decides at the network card</text>
+        <text x="745" y="226" class="s c">knows identities, not just IPs:</text>
+        <text x="745" y="252" class="s c">"this is the payment service"</text>
+
+        <text x="500" y="344" class="t c">Three ways to process a packet</text>
+        <rect x="20" y="364" width="300" height="130" rx="10" class="f-paper"/>
+        <text x="170" y="398" class="t c">iptables</text>
+        <text x="170" y="434" class="s c">a long list of</text>
+        <text x="170" y="460" class="s c">if/then rules</text>
+        <rect x="350" y="364" width="300" height="130" rx="10" class="f-paper"/>
+        <text x="500" y="398" class="t c">IPVS</text>
+        <text x="500" y="434" class="s c">a hash table, but</text>
+        <text x="500" y="460" class="s c">fixed kernel logic</text>
+        <rect x="680" y="364" width="300" height="130" rx="10" class="f-yellow"/>
+        <text x="830" y="398" class="t c">Cilium eBPF</text>
+        <text x="830" y="434" class="s c">its own code and maps,</text>
+        <text x="830" y="460" class="s c">at XDP, before sk_buff</text>
+
+        <text x="500" y="538" class="t c">kubeProxyReplacement</text>
+        <rect x="20" y="558" width="300" height="146" rx="10" class="f-pink"/>
+        <text x="170" y="592" class="t c">false</text>
+        <text x="170" y="628" class="s c">kube-proxy keeps</text>
+        <text x="170" y="654" class="s c">the Services:</text>
+        <text x="170" y="680" class="s c red">the iptables tax</text>
+        <rect x="350" y="558" width="300" height="146" rx="10" class="f-yellow"/>
+        <text x="500" y="592" class="t c">partial (older)</text>
+        <text x="500" y="628" class="s c">ClusterIP in eBPF,</text>
+        <text x="500" y="654" class="s c">NodePort and LB</text>
+        <text x="500" y="680" class="s c">left to kube-proxy</text>
+        <rect x="680" y="558" width="300" height="146" rx="10" class="f-green"/>
+        <text x="830" y="592" class="t c">true</text>
+        <text x="830" y="628" class="s c">every Service in eBPF,</text>
+        <text x="830" y="654" class="s c">delete kube-proxy,</text>
+        <text x="830" y="680" class="s c">replies skip a hop (DSR)</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Calico is the common choice on EKS. In policy-only mode it leaves IPs to AWS and turns pod labels into iptables rules. With thousands of pods, those rules take longer to update and cost CPU on every packet. Cilium puts small eBPF programs into the kernel instead. They make the allow or deny decision as soon as the packet reaches the network card, and they know which service a pod is, not only its IP.</p>
+  <p>Cilium's <code>kubeProxyReplacement</code> setting decides how much it takes over. With <code>false</code>, Cilium gives pods IPs and enforces policies, while kube-proxy still handles Services. With <code>true</code>, Cilium handles every Service type with eBPF hash tables and the kube-proxy DaemonSet can go. It also turns on Direct Server Return, so replies go straight from the pod to the client and keep the client's IP.</p>
+  {{step5}}
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>VPC CNI</dt><dd>The AWS network plugin for EKS. It gives every pod a real IP address from the VPC.</dd>
+    <dt>ENI</dt><dd>A network interface attached to a node. Each one brings a set of IPs for pods.</dd>
+    <dt>Warm pool</dt><dd>IPs or ENIs a node keeps ready, so new pods don't wait for the EC2 API.</dd>
+    <dt>Prefix delegation</dt><dd>Handing a node <code>/28</code> blocks of 16 IPs instead of one IP at a time.</dd>
+    <dt>veth pair</dt><dd>The virtual link that connects a pod's network namespace to the host.</dd>
+    <dt>kube-proxy</dt><dd>The node agent that turns Service IPs into pod IPs, using iptables, IPVS or nftables.</dd>
+    <dt>conntrack</dt><dd>The kernel's table of open connections. It lets replies find their way back.</dd>
+    <dt>Trunk and branch ENIs</dt><dd>One shared interface on the node, and one interface per pod plugged into it, so a pod can have its own security group.</dd>
+    <dt>NetworkPolicy</dt><dd>A Kubernetes rule that says which pods may talk to which. A plugin has to enforce it.</dd>
+    <dt>Netfilter hook</dt><dd>A fixed point in the kernel's network stack where rules can act on a packet.</dd>
+    <dt>DNAT and SNAT</dt><dd>Rewriting a packet's destination address, or its source address.</dd>
+    <dt>eBPF</dt><dd>Small programs loaded into the Linux kernel. Cilium uses them in place of iptables chains.</dd>
+    <dt>Direct Server Return (DSR)</dt><dd>Replies go from the pod straight to the client instead of back through the load-balancing node.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Every pod takes a real VPC IP, so the instance type's ENIs and IPs set the pod limit. Warm pool settings and prefix delegation tune it.</li>
+    <li>Pod traffic needs no overlay. Services rely on kube-proxy and on conntrack, and a full conntrack table drops new connections.</li>
+    <li>Security groups for pods give one pod its own AWS firewall, at the cost of pod density. A NetworkPolicy does nothing until a plugin enforces it.</li>
+    <li>DNAT happens at PREROUTING, policies are checked at FORWARD, and SNAT happens at POSTROUTING. Calico writes its rules into FORWARD.</li>
+    <li>Cilium replaces iptables chains with eBPF, and with <code>kubeProxyReplacement: true</code> it replaces kube-proxy as well.</li>
+  </ul>
+</section>
