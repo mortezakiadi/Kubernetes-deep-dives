@@ -465,6 +465,7 @@ GUIDES = {
         ("Can a batch job's network or disk traffic hurt the API?", 2),
     ],
     "d-cgroups": [],
+    "d-challenges-2": [],
     "d-challenges-1": [
         ("Why does a database pod wait forever for its disk?", 3),
         ("How can a disk lose data, slow the app down, or cost more than compute?", 3),

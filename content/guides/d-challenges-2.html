@@ -1,0 +1,299 @@
+<!-- The roadmap page for deep dive 11: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Each ticket has its own short runbook. Pods stuck in Pending can mean the subnets have no free IPs left. A Service nobody can reach usually has no targets, or the node has no rules for it. Slow calls to outside APIs are often DNS, where one lookup quietly becomes four or more. Two more things slow a cluster down without any error: the distance between pods, and the network limits of the instance type.</p>
+</section>
+
+<section class="ill-sec" id="ill-ips">
+  <h2 class="ill-h">Runbook 1: the subnets ran out of IPs</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 450" role="img" aria-labelledby="n1t">
+      <title id="n1t">New pods are stuck in Pending or ContainerCreating. CPU and memory are fine, but the subnets have no free IPs. First read the logs of the aws-node pod, the VPC CNI, which show why the call to AWS failed. Then pick one of three fixes. Fix 1, a bigger subnet, the hard fix: a subnet can't be expanded, so you make a new, larger one and move the nodes; it suits small clusters started on a /27 or /26. Fix 2, prefix delegation, the efficiency fix: a t3.medium goes from 17 to 110 pods, but it can fragment a subnet that is already messy. Fix 3, custom networking, the separation fix: add a secondary CIDR such as 100.64.0.0/16 and an ENIConfig per AZ, so pods get IPs from that larger range.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="540" height="110" rx="10" class="f-pink"/>
+        <text x="290" y="56" class="t c">Pods stuck in Pending or ContainerCreating</text>
+        <text x="290" y="86" class="s c">CPU and memory are fine.</text>
+        <text x="290" y="112" class="s c red">The subnets have no free IPs.</text>
+        <path d="M562 75 L588 75 M580 68 L589 75 L580 82" class="arrow"/>
+        <rect x="595" y="20" width="385" height="110" rx="10" class="f-yellow"/>
+        <text x="787" y="56" class="t c">First: read the aws-node logs</text>
+        <text x="787" y="86" class="s c">the VPC CNI manages the IPs</text>
+        <text x="787" y="112" class="s c">and logs why the AWS call failed</text>
+
+        <text x="500" y="172" class="t c">Then pick a fix</text>
+        <rect x="20" y="190" width="300" height="240" rx="10" class="f-orange"/>
+        <text x="170" y="224" class="t c">1. A bigger subnet</text>
+        <text x="170" y="252" class="s c">the "hard" fix</text>
+        <text x="170" y="296" class="s c">a subnet can't be expanded:</text>
+        <text x="170" y="322" class="s c">make a new, larger one</text>
+        <text x="170" y="348" class="s c">and move the nodes</text>
+        <text x="170" y="392" class="s c">for small clusters started</text>
+        <text x="170" y="418" class="s c">on a /27 or /26</text>
+
+        <rect x="350" y="190" width="300" height="240" rx="10" class="f-green"/>
+        <text x="500" y="224" class="t c">2. Prefix delegation</text>
+        <text x="500" y="252" class="s c">the "efficiency" fix</text>
+        <text x="500" y="296" class="s c">a t3.medium goes from</text>
+        <text x="500" y="330" class="t c">17 → 110 pods</text>
+        <text x="500" y="392" class="s c red">con: can fragment a subnet</text>
+        <text x="500" y="418" class="s c red">that's already messy</text>
+
+        <rect x="680" y="190" width="300" height="240" rx="10" class="f-blue"/>
+        <text x="830" y="224" class="t c">3. Custom networking</text>
+        <text x="830" y="252" class="s c">the "separation" fix</text>
+        <text x="830" y="296" class="s c">a secondary CIDR, for</text>
+        <text x="830" y="322" class="s c">example 100.64.0.0/16</text>
+        <text x="830" y="348" class="s c">plus an ENIConfig per AZ</text>
+        <text x="830" y="392" class="s c">pods get IPs from that</text>
+        <text x="830" y="418" class="s c">separate, larger range</text>
+      </g>
+    </svg>
+  </figure>
+  <p>After a launch, new pods sit in <code>Pending</code> or <code>ContainerCreating</code> while CPU and memory look fine. The cause is that the subnets have no free IP addresses. The first place to look is the logs of the <strong>aws-node</strong> pod. That is the VPC CNI, which manages the IPs, and its logs say exactly why the call to AWS failed.</p>
+  <p>There are three fixes, and none of them needs a new cluster. A subnet can't be expanded, so the hard fix is a new, larger subnet and moving the nodes to it. <strong>Prefix delegation</strong> lets a <code>t3.medium</code> go from 17 to 110 pods, but it can fragment a messy subnet. <strong>Custom networking</strong> gives pods IPs from a separate secondary CIDR, set up with one <code>ENIConfig</code> per zone.</p>
+  <p class="ill-more"><a href="#d11-1">The details are in the deep dive: IP exhaustion →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-service">
+  <h2 class="ill-h">Runbook 2: where the pipe to a Service breaks</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 470" role="img" aria-labelledby="n2t">
+      <title id="n2t">A source pod calls a Service, and the Service should lead to a destination pod. The Service is virtual: a switchboard and a target list. Step A, are there any targets? If the Service's ENDPOINTS is none, it is a dead end, usually a typo in the selector. Step B, are the rules programmed? The node should have rules jumping to a KUBE-SVC chain. If they are missing, kube-proxy has probably crashed or is stuck. What to check: a selector typo, so the Service selects no pods; a failing readiness probe, since pods that aren't Ready get no traffic; a NetworkPolicy acting as a silent firewall; and kube-proxy dying, so the iptables or IPVS rules on that node stop updating.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="220" height="90" rx="10" class="f-green"/>
+        <text x="130" y="72" class="t c">source pod</text>
+        <path d="M242 65 L288 65 M280 58 L289 65 L280 72" class="arrow"/>
+        <rect x="295" y="20" width="410" height="90" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">the Service</text>
+        <text x="500" y="88" class="s c">virtual: a switchboard and a target list</text>
+        <path d="M707 65 L753 65 M745 58 L754 65 L745 72" class="arrow"/>
+        <rect x="760" y="20" width="220" height="90" rx="10" class="f-green"/>
+        <text x="870" y="72" class="t c">destination pod</text>
+
+        <rect x="20" y="135" width="470" height="150" rx="10" class="f-blue"/>
+        <text x="255" y="170" class="t c">Step A: any targets?</text>
+        <text x="255" y="206" class="s c">ENDPOINTS is &lt;none&gt;</text>
+        <text x="255" y="234" class="s c red">a dead end,</text>
+        <text x="255" y="262" class="s c">usually a typo in the selector</text>
+        <rect x="510" y="135" width="470" height="150" rx="10" class="f-orange"/>
+        <text x="745" y="170" class="t c">Step B: are the rules programmed?</text>
+        <text x="745" y="206" class="s c">the node's rules should jump</text>
+        <text x="745" y="234" class="s c">to a KUBE-SVC chain</text>
+        <text x="745" y="262" class="s c red">missing: kube-proxy crashed or is stuck</text>
+
+        <text x="500" y="324" class="t c">What to check</text>
+        <rect x="20" y="340" width="225" height="115" rx="10" class="f-paper"/>
+        <text x="132" y="374" class="t c">Selector typo</text>
+        <text x="132" y="404" class="s c">the Service selects</text>
+        <text x="132" y="430" class="s c">no pods</text>
+        <rect x="265" y="340" width="225" height="115" rx="10" class="f-paper"/>
+        <text x="377" y="374" class="t c">Readiness probe</text>
+        <text x="377" y="404" class="s c">pods that aren't Ready</text>
+        <text x="377" y="430" class="s c">get no traffic</text>
+        <rect x="510" y="340" width="225" height="115" rx="10" class="f-paper"/>
+        <text x="622" y="374" class="t c">NetworkPolicy</text>
+        <text x="622" y="404" class="s c">acts as a</text>
+        <text x="622" y="430" class="s c">silent firewall</text>
+        <rect x="755" y="340" width="225" height="115" rx="10" class="f-paper"/>
+        <text x="867" y="374" class="t c">kube-proxy dies</text>
+        <text x="867" y="404" class="s c">iptables or IPVS rules</text>
+        <text x="867" y="430" class="s c">on that node stop updating</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A Service is virtual. It is a switchboard plus a list of targets, so when one pod can't reach another, the break is usually in one of those two. Step A asks whether there are any targets at all. If <code>ENDPOINTS</code> is <code>&lt;none&gt;</code>, the Service leads nowhere, and the usual cause is a typo in its selector.</p>
+  <p>Step B asks whether the node knows what to do with the traffic. Its rules should jump to a <code>KUBE-SVC</code> chain. If they don't, kube-proxy has probably crashed or is stuck. The other things to check are failing readiness probes and a NetworkPolicy blocking the traffic. Under all of these, the common root causes are conntrack table exhaustion and MTU mismatches.</p>
+  <p class="ill-more"><a href="#d11-2">The details are in the deep dive: Service connectivity drops →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-dns">
+  <h2 class="ill-h">Runbook 3: "the network is down", but it's DNS</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 640" role="img" aria-labelledby="n3t">
+      <title id="n3t">It looks like the network is down, but ping by IP works. Really, names don't resolve, and that almost always points to CoreDNS, the cluster's phonebook, usually 2 pods. Three ways the Corefile and CoreDNS break: a loop, where the forward line uses the node's resolv.conf, which points to a local stub that sends the query back, so CoreDNS shuts down; an upstream failure, where external names go to the VPC DNS at 169.254.169.253 and a broken resolv.conf means nothing outside the cluster resolves; and running out of memory in a large cluster, where CoreDNS is OOM-killed and all DNS stops. Below, the ndots problem: with ndots:5, one lookup of google.com tries google.com.default.svc.cluster.local, google.com.svc.cluster.local and google.com.cluster.local, which all fail, then google.com. That is at least 4 queries on every call to S3, RDS or an LLM API. Two fixes: write google.com. with a trailing dot, or lower ndots in the pod's dnsConfig, for example to 2.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="440" height="110" rx="10" class="f-pink"/>
+        <text x="240" y="58" class="t c">Looks like: the network is down</text>
+        <text x="240" y="96" class="s c">but ping by IP works fine</text>
+        <path d="M462 75 L488 75 M480 68 L489 75 L480 82" class="arrow"/>
+        <rect x="495" y="20" width="485" height="110" rx="10" class="f-yellow"/>
+        <text x="737" y="58" class="t c">Really: names don't resolve</text>
+        <text x="737" y="90" class="s c">look at CoreDNS, the cluster's phonebook,</text>
+        <text x="737" y="116" class="s c">usually 2 pods</text>
+
+        <text x="500" y="170" class="t c">Three ways CoreDNS breaks</text>
+        <rect x="20" y="186" width="300" height="150" rx="10" class="f-orange"/>
+        <text x="170" y="218" class="t c">A loop</text>
+        <text x="170" y="248" class="s c">forward goes to the node's</text>
+        <text x="170" y="274" class="s c">resolv.conf, a local stub</text>
+        <text x="170" y="300" class="s c">that sends it back</text>
+        <text x="170" y="324" class="s c red">CoreDNS shuts down</text>
+        <rect x="350" y="186" width="300" height="150" rx="10" class="f-orange"/>
+        <text x="500" y="218" class="t c">Upstream fails</text>
+        <text x="500" y="248" class="s c">outside names go to the</text>
+        <text x="500" y="274" class="s c">VPC DNS, 169.254.169.253</text>
+        <text x="500" y="300" class="s c">broken resolv.conf:</text>
+        <text x="500" y="324" class="s c red">nothing outside resolves</text>
+        <rect x="680" y="186" width="300" height="150" rx="10" class="f-orange"/>
+        <text x="830" y="218" class="t c">Out of memory</text>
+        <text x="830" y="248" class="s c">a large cluster: CoreDNS</text>
+        <text x="830" y="274" class="s c">indexes every Service</text>
+        <text x="830" y="300" class="s c">and is OOM-killed</text>
+        <text x="830" y="324" class="s c red">all DNS stops</text>
+
+        <rect x="20" y="360" width="960" height="260" rx="10" class="f-blue"/>
+        <text x="40" y="394" class="t">The slow one: ndots:5 turns one lookup into four</text>
+        <rect x="40" y="410" width="560" height="190" rx="8" class="f-paper"/>
+        <text x="60" y="442" class="s">google.com.default.svc.cluster.local</text>
+        <text x="580" y="442" class="s r red">fails</text>
+        <text x="60" y="476" class="s">google.com.svc.cluster.local</text>
+        <text x="580" y="476" class="s r red">fails</text>
+        <text x="60" y="510" class="s">google.com.cluster.local</text>
+        <text x="580" y="510" class="s r red">fails</text>
+        <text x="60" y="544" class="s">google.com</text>
+        <text x="580" y="544" class="s r">found</text>
+        <text x="320" y="584" class="s c">at least 4 queries for every call to S3, RDS or an LLM API</text>
+        <rect x="620" y="410" width="340" height="190" rx="8" class="f-green"/>
+        <text x="790" y="442" class="t c">Two fixes</text>
+        <text x="790" y="482" class="s c">write google.com.</text>
+        <text x="790" y="508" class="s c">with a trailing dot</text>
+        <text x="790" y="548" class="s c">or lower ndots in the pod's</text>
+        <text x="790" y="574" class="s c">dnsConfig, for example to 2</text>
+      </g>
+    </svg>
+  </figure>
+  <p>When pods can't reach anything but ping by IP still works, the network is fine and names aren't resolving. In Kubernetes that almost always points to <strong>CoreDNS</strong>, usually 2 pods that answer every lookup. Its Corefile can make it loop and shut down, its upstream can break, and in a large cluster it can be OOM-killed. A Service whose selector matches no pods looks like a DNS problem too: the name resolves, but the connection is refused.</p>
+  <p>The slow AI service is the <strong>ndots</strong> problem. By default a pod treats a name with fewer than 5 dots as maybe local, so it tries the cluster search paths first. Resolving <code>google.com</code> takes at least 4 queries, and more with the node's own search domains or IPv6 lookups. A trailing dot, or a lower <code>ndots</code> in <code>dnsConfig</code>, skips the extra queries.</p>
+  <p class="ill-more"><a href="#d11-3">The details are in the deep dive: DNS issues →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-distance">
+  <h2 class="ill-h">How much each hop costs</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 545" role="img" aria-labelledby="n4t">
+      <title id="n4t">Three distances between two pods. Same node, under 100 µs: pod A and pod B talk through their eth0 interfaces and the Linux kernel, with no physical network; data moves through the node's memory and CPU. Cross-node in the same AZ, 0.2 to 1 ms: traffic leaves node 1 through its ENI, passes a top-of-rack switch and enters node 2's ENI, still inside one data centre building. Cross-AZ, 1 to 5 ms, plus a data-transfer charge: traffic crosses the inter-AZ backbone of high-speed fibre between separate data centres. A chatty service split across three AZs saw its p99 latency double.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="140" rx="10" class="f-green"/>
+        <text x="40" y="58" class="t">Same node</text>
+        <text x="40" y="92" class="t red">under 100 µs</text>
+        <text x="40" y="126" class="s">memory and CPU, no physical network</text>
+        <rect x="520" y="34" width="440" height="112" rx="8" class="f-paper"/>
+        <text x="740" y="58" class="s c">one EC2 node</text>
+        <rect x="540" y="72" width="130" height="58" rx="6" class="f-yellow"/>
+        <text x="605" y="107" class="s c">pod A</text>
+        <path d="M672 101 L808 101 M800 94 L809 101 L800 108" class="arrow"/>
+        <text x="740" y="92" class="s c">the kernel</text>
+        <rect x="810" y="72" width="130" height="58" rx="6" class="f-yellow"/>
+        <text x="875" y="107" class="s c">pod B</text>
+
+        <rect x="20" y="180" width="960" height="140" rx="10" class="f-yellow"/>
+        <text x="40" y="218" class="t">Cross-node, same AZ</text>
+        <text x="40" y="252" class="t red">0.2–1 ms</text>
+        <text x="40" y="286" class="s">switches and cables, one building</text>
+        <rect x="520" y="222" width="110" height="58" rx="6" class="f-paper"/>
+        <text x="575" y="257" class="s c">node 1</text>
+        <path d="M632 251 L683 251 M675 244 L684 251 L675 258" class="arrow"/>
+        <text x="658" y="238" class="s c">ENI</text>
+        <rect x="685" y="210" width="110" height="82" rx="6" class="f-blue"/>
+        <text x="740" y="244" class="s c">top-of-rack</text>
+        <text x="740" y="270" class="s c">switch</text>
+        <path d="M797 251 L848 251 M840 244 L849 251 L840 258" class="arrow"/>
+        <text x="822" y="238" class="s c">ENI</text>
+        <rect x="850" y="222" width="110" height="58" rx="6" class="f-paper"/>
+        <text x="905" y="257" class="s c">node 2</text>
+
+        <rect x="20" y="340" width="960" height="140" rx="10" class="f-pink"/>
+        <text x="40" y="378" class="t">Cross-AZ</text>
+        <text x="40" y="412" class="t red">1–5 ms</text>
+        <text x="40" y="446" class="s">plus a data-transfer charge</text>
+        <rect x="520" y="382" width="110" height="58" rx="6" class="f-paper"/>
+        <text x="575" y="417" class="s c">AZ a</text>
+        <path d="M632 411 L848 411 M840 404 L849 411 L840 418" class="arrow"/>
+        <text x="740" y="398" class="s c">inter-AZ backbone</text>
+        <text x="740" y="436" class="s c">high-speed fibre</text>
+        <rect x="850" y="382" width="110" height="58" rx="6" class="f-paper"/>
+        <text x="905" y="417" class="s c">AZ b</text>
+
+        <text x="500" y="520" class="s c">A chatty service split across three AZs: its p99 latency doubled.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Two pods on the same node talk through the Linux kernel, with no physical network at all, in under 100 µs. Two nodes in the same zone add a top-of-rack switch and the cables, which costs 0.2 to 1 ms. That is still inside one data centre building.</p>
+  <p>Crossing to another zone means the inter-AZ fibre between separate data centres. That costs 1 to 5 ms, and the data transfer is charged too. This is why the chatty service in the scenario doubled its p99 latency when it was spread across three zones.</p>
+  <p class="ill-more"><a href="#d11-4">The details are in the deep dive: Latency by distance →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-mtu">
+  <h2 class="ill-h">Two hidden ceilings: bandwidth and MTU</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 440" role="img" aria-labelledby="n5t">
+      <title id="n5t">Left, bandwidth is set by the instance type: t3.medium up to 5 Gbps, m5.large up to 10 Gbps, m5.4xlarge up to 10 Gbps, m5.12xlarge a steady 12 Gbps, and m5.24xlarge 25 Gbps. Up to means burstable: sustained transfers fall back to a much lower baseline. Right, MTU, how big each packet can be: inside the VPC, jumbo frames of 9001 bytes; through an internet or NAT gateway, 1500 bytes; an overlay such as VXLAN adds about 50 bytes of headers, so the pod MTU must be about 8951. With the pod MTU left at 9001 on an overlay, small requests work and large responses hang.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="400" rx="10" class="f-blue"/>
+        <text x="255" y="56" class="t c">Bandwidth is set by the instance</text>
+        <text x="40" y="104" class="s">t3.medium</text>
+        <rect x="160" y="84" width="56" height="30" rx="4" class="f-orange"/>
+        <text x="226" y="104" class="s">up to 5 Gbps</text>
+        <text x="40" y="154" class="s">m5.large</text>
+        <rect x="160" y="134" width="112" height="30" rx="4" class="f-orange"/>
+        <text x="282" y="154" class="s">up to 10 Gbps</text>
+        <text x="40" y="204" class="s">m5.4xlarge</text>
+        <rect x="160" y="184" width="112" height="30" rx="4" class="f-orange"/>
+        <text x="282" y="204" class="s">up to 10 Gbps</text>
+        <text x="40" y="254" class="s">m5.12xlarge</text>
+        <rect x="160" y="234" width="134" height="30" rx="4" class="f-green"/>
+        <text x="304" y="254" class="s">12 Gbps, steady</text>
+        <text x="40" y="304" class="s">m5.24xlarge</text>
+        <rect x="160" y="284" width="280" height="30" rx="4" class="f-green"/>
+        <text x="300" y="304" class="s c">25 Gbps</text>
+        <text x="255" y="356" class="s c">"up to" means burstable: sustained</text>
+        <text x="255" y="382" class="s c">transfers fall back to a much</text>
+        <text x="255" y="406" class="s c">lower baseline</text>
+
+        <rect x="510" y="20" width="470" height="400" rx="10" class="f-yellow"/>
+        <text x="745" y="56" class="t c">MTU: how big each packet can be</text>
+        <text x="530" y="94" class="s">inside the VPC: jumbo frames</text>
+        <rect x="530" y="104" width="430" height="30" rx="4" class="f-green"/>
+        <text x="745" y="125" class="s c">9001 bytes</text>
+        <text x="530" y="164" class="s">through an internet or NAT gateway</text>
+        <rect x="530" y="174" width="130" height="30" rx="4" class="f-orange"/>
+        <text x="595" y="195" class="s c">1500 bytes</text>
+        <text x="530" y="234" class="s">an overlay (VXLAN) adds about 50 bytes</text>
+        <rect x="530" y="244" width="40" height="30" rx="4" class="f-pink"/>
+        <rect x="570" y="244" width="390" height="30" rx="4" class="f-green"/>
+        <text x="765" y="265" class="s c">pod MTU must be about 8951</text>
+        <rect x="530" y="296" width="430" height="108" rx="8" class="f-pink"/>
+        <text x="745" y="328" class="s c">pod MTU left at 9001 on an overlay:</text>
+        <text x="745" y="358" class="s c">small requests work,</text>
+        <text x="745" y="388" class="s c red">large responses hang</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A node can only move as much data as its instance type allows, however strong its CPUs are. A <code>t3.medium</code> gets up to 5 Gbps and an <code>m5.24xlarge</code> gets 25 Gbps. "Up to" means burstable, so a long transfer falls back to a much lower baseline. That is the slow data-processing pod in the scenario.</p>
+  <p>The MTU is the largest packet a link carries. Inside a VPC it is 9001 bytes, and the VPC CNI gives pods 9001 by default. Through an internet or NAT gateway it is 1500. An overlay such as VXLAN adds about 50 bytes of headers, so its pod MTU must be about 8951. Left at 9001, small requests work and large responses hang.</p>
+  <p class="ill-more"><a href="#d11-5">The details are in the deep dive: Bandwidth and MTU →</a></p>
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>aws-node</dt><dd>The pod that runs the VPC CNI. It manages the pod IPs, and its logs show exactly why a call to AWS failed.</dd>
+    <dt>Prefix delegation</dt><dd>A VPC CNI setting that raises pod density right away, for example from 17 to 110 pods on a <code>t3.medium</code>.</dd>
+    <dt>ENIConfig</dt><dd>The resource that points the CNI at a subnet in a secondary CIDR, one per zone, for custom networking.</dd>
+    <dt>Endpoints</dt><dd>A Service's list of target pods. When it is <code>&lt;none&gt;</code>, the Service leads nowhere.</dd>
+    <dt>CoreDNS</dt><dd>The cluster's internal phonebook. It turns names like <code>my-service.default.svc.cluster.local</code> into IPs.</dd>
+    <dt>ndots</dt><dd>The setting in a pod's <code>/etc/resolv.conf</code> that decides when to try the cluster search paths first. The default is 5.</dd>
+    <dt>MTU</dt><dd>The largest packet a link carries: 9001 bytes inside a VPC, 1500 on the internet.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Pods stuck with CPU and memory free can mean no free IPs. Read the aws-node logs, then pick a bigger subnet, prefix delegation or custom networking.</li>
+    <li>A Service that can't be reached has no endpoints, or the node has no <code>KUBE-SVC</code> rules for it.</li>
+    <li>When ping by IP works but names don't, look at CoreDNS. With <code>ndots:5</code>, one outside lookup is at least 4 queries.</li>
+    <li>Same node is under 100 µs, same zone 0.2 to 1 ms, another zone 1 to 5 ms plus a data-transfer charge.</li>
+    <li>"Up to" bandwidth is burstable. An overlay needs a pod MTU of about 8951, or large responses hang.</li>
+  </ul>
+</section>
