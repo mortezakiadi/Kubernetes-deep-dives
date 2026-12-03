@@ -472,6 +472,13 @@ GUIDES = {
         ("How do your own jobs and controllers end up fighting your cluster?", 2),
         "Why is the web service slow when the CPU is only 60% busy?",
     ],
+    "d-multitenancy": [
+        "Which tenants can share a namespace, and which need their own nodes?",
+        "How do you keep tenants apart in AWS, the databases, the network and the logs?",
+        ("What stops a hacked container from taking over the node?", 2),
+        "Who can reach the Kubernetes API, and what are they allowed to do?",
+        "How do you encrypt tenant traffic and control where it goes?",
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}

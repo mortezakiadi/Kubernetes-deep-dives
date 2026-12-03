@@ -1,0 +1,262 @@
+<!-- The roadmap page for deep dive 07: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Standard, premium and regulated tenants share one SaaS cluster. One question runs through the page: if one tenant is compromised, what can it reach? First you sort the tenants and choose soft or hard walls. Then the walls are extended past Kubernetes, down into the kernel, up to the API server, and out onto the network.</p>
+</section>
+
+<section class="ill-sec" id="ill-tenants">
+  <h2 class="ill-h">Sort the tenants, then pick soft or hard walls</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 500" role="img" aria-labelledby="m1t">
+      <title id="m1t">First, sort the tenants by data sovereignty, compliance (PCI, HIPAA, SOC 2), blast radius and SLA. Soft isolation gives each tenant a namespace: ResourceQuotas and LimitRanges, a default-deny NetworkPolicy, Pod Security enforcing restricted, and service accounts with namespace Roles, never ClusterRoleBindings. Hard isolation gives a tenant its own nodes or cluster: dedicated node groups, taints and tolerations, VPC subnets per tenant tier, and dedicated clusters for the most regulated, which cost money and effort to run. A namespace is an authorization boundary only. It stops configuration mistakes, while kernel exploits and host resource exhaustion get through.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="90" rx="10" class="f-yellow"/>
+        <text x="500" y="54" class="t c">First, sort the tenants</text>
+        <text x="500" y="88" class="s c">data sovereignty · compliance (PCI, HIPAA, SOC 2) · blast radius · SLA</text>
+
+        <rect x="20" y="130" width="470" height="250" rx="10" class="f-blue"/>
+        <text x="255" y="164" class="t c">Soft: a namespace each</text>
+        <text x="255" y="204" class="s c">ResourceQuotas and LimitRanges</text>
+        <text x="255" y="236" class="s c">NetworkPolicy: default deny</text>
+        <text x="255" y="268" class="s c">Pod Security: enforce restricted</text>
+        <text x="255" y="300" class="s c">service accounts with Roles,</text>
+        <text x="255" y="326" class="s c">never ClusterRoleBindings</text>
+
+        <rect x="510" y="130" width="470" height="250" rx="10" class="f-orange"/>
+        <text x="745" y="164" class="t c">Hard: own nodes or cluster</text>
+        <text x="745" y="204" class="s c">dedicated node groups</text>
+        <text x="745" y="236" class="s c">taints and tolerations</text>
+        <text x="745" y="268" class="s c">VPC subnets per tenant tier</text>
+        <text x="745" y="300" class="s c">dedicated clusters for the most</text>
+        <text x="745" y="326" class="s c">regulated: costly to run</text>
+
+        <rect x="20" y="400" width="960" height="80" rx="10" class="f-pink"/>
+        <text x="500" y="432" class="s c red">A namespace is an authorization boundary only</text>
+        <text x="500" y="460" class="s c">It stops configuration mistakes. Kernel exploits and host resource exhaustion get through.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Not every tenant needs the same walls. Data sovereignty, compliance such as PCI, HIPAA or SOC 2, the blast radius you can accept and the SLA decide it. Most tenants get <strong>soft isolation</strong>: a namespace with quotas, a default-deny NetworkPolicy, Pod Security set to Restricted, and service accounts bound only to namespace Roles.</p>
+  <p>A namespace guards against configuration mistakes, but a kernel exploit or a tenant that exhausts the host goes straight through it. Tenants that need more get <strong>hard isolation</strong>: their own node groups, kept there with taints and tolerations, their own subnets, and for the most regulated, a cluster of their own. GPUs face the same choice, and MIG slices give hardware isolation that time slicing doesn't.</p>
+  {{step1}}
+</section>
+
+<section class="ill-sec" id="ill-beyond">
+  <h2 class="ill-h">The walls go on past Kubernetes</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 500" role="img" aria-labelledby="m2t">
+      <title id="m2t">Identity: with IRSA each tenant's pods get their own IAM role, mapped to their service account through the cluster's OIDC provider. Data: RDS with Proxy, an IAM token and row-level security; S3 with a bucket per tenant reachable only through your VPC endpoint, so leaked keys are useless; ElastiCache with a cluster per tier, or logical databases. Network: the standard tier shares an ALB with host routing, the premium tier gets a dedicated NLB, PrivateLink comes from the customer's VPC, and Calico or Cilium add L7 and DNS rules. Observability: Fluent Bit sends logs to a log group per tenant, Prometheus with Thanos for long-term metrics, and X-Ray or Jaeger with the tenant in every trace. Three boundaries: 1 the namespace and scheduling, 2 per-tenant IAM, 3 the database, a separate instance or RLS.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="180" rx="10" class="f-yellow"/>
+        <text x="255" y="54" class="t c">Identity</text>
+        <text x="255" y="92" class="s c">IRSA: an IAM role per tenant,</text>
+        <text x="255" y="120" class="s c">mapped to its service account</text>
+        <text x="255" y="148" class="s c">through the cluster's OIDC provider</text>
+
+        <rect x="510" y="20" width="470" height="180" rx="10" class="f-blue"/>
+        <text x="745" y="54" class="t c">Data</text>
+        <text x="745" y="88" class="s c">RDS: Proxy, IAM token, row-level security</text>
+        <text x="745" y="116" class="s c">S3: a bucket per tenant, only via your</text>
+        <text x="745" y="142" class="s c">VPC endpoint, so leaked keys are useless</text>
+        <text x="745" y="172" class="s c">ElastiCache: a cluster per tier, or logical DBs</text>
+
+        <rect x="20" y="220" width="470" height="180" rx="10" class="f-green"/>
+        <text x="255" y="254" class="t c">Network</text>
+        <text x="255" y="288" class="s c">standard: a shared ALB, host routing</text>
+        <text x="255" y="316" class="s c">premium: a dedicated NLB</text>
+        <text x="255" y="344" class="s c">PrivateLink from the customer's VPC</text>
+        <text x="255" y="372" class="s c">Calico or Cilium for L7 and DNS rules</text>
+
+        <rect x="510" y="220" width="470" height="180" rx="10" class="f-pink"/>
+        <text x="745" y="254" class="t c">Observability</text>
+        <text x="745" y="292" class="s c">Fluent Bit: a log group per tenant</text>
+        <text x="745" y="320" class="s c">Prometheus, Thanos for the long term</text>
+        <text x="745" y="348" class="s c">X-Ray or Jaeger, tenant in every trace</text>
+
+        <rect x="20" y="420" width="960" height="60" rx="10" class="f-paper"/>
+        <text x="500" y="457" class="s c">Three boundaries: ① namespace and scheduling · ② per-tenant IAM · ③ the database (own instance or RLS)</text>
+      </g>
+    </svg>
+  </figure>
+  <p>An auditor wants proof that tenant A can never read tenant B's data, even with a compromised pod or leaked credentials. So each tenant's pods get their own IAM role through IRSA. Each tenant gets its own S3 bucket, open only to that role and only through your VPC endpoint. In RDS, the IAM role maps to a database role and a row-level security policy.</p>
+  <p>The network and the logs follow the tenant too. Standard tenants share an ALB, premium tenants get a dedicated NLB, and a customer in its own VPC can come in over PrivateLink. Logs go to a CloudWatch log group per tenant, and traces carry the tenant through every call. For shared LLM endpoints, fairness is counted in tokens, because one call can cost 10 tokens or 10,000.</p>
+  {{step2}}
+</section>
+
+<section class="ill-sec" id="ill-escape">
+  <h2 class="ill-h">What stops a hacked container at the kernel</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 556" role="img" aria-labelledby="m3t">
+      <title id="m3t">With runc, every container on a node shares the host kernel, and a kernel bug lets an attacker escape and take the host. Three runtime tiers: standard uses runc for internal, trusted apps; premium uses gVisor, where system calls are caught by a user-space kernel; regulated uses Kata, where each pod gets its own lightweight VM, for PCI-DSS and HIPAA. Switching on gVisor is one line in the Deployment, runtimeClassName gvisor, with the same image and no rebuild. Staying on runc, three kernel layers limit the attacker: seccomp, an allowlist of system calls; AppArmor or SELinux, for example nginx may read only /var/www/html; and user namespaces, where root in the pod is a powerless UID on the host, set with hostUsers false.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">runc: every container on a node shares the host kernel</text>
+        <text x="500" y="80" class="s c red">a kernel bug lets an attacker escape and take the host</text>
+
+        <rect x="20" y="116" width="300" height="160" rx="10" class="f-paper"/>
+        <text x="170" y="150" class="t c">Standard: runc</text>
+        <text x="170" y="190" class="s c">internal, trusted apps</text>
+        <rect x="350" y="116" width="300" height="160" rx="10" class="f-blue"/>
+        <text x="500" y="150" class="t c">Premium: gVisor</text>
+        <text x="500" y="190" class="s c">system calls are caught</text>
+        <text x="500" y="216" class="s c">by a user-space kernel</text>
+        <rect x="680" y="116" width="300" height="160" rx="10" class="f-orange"/>
+        <text x="830" y="150" class="t c">Regulated: Kata</text>
+        <text x="830" y="190" class="s c">each pod its own</text>
+        <text x="830" y="216" class="s c">lightweight VM</text>
+        <text x="830" y="248" class="s c">PCI-DSS, HIPAA</text>
+
+        <rect x="20" y="296" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="331" class="s c">One line in the Deployment: runtimeClassName: gvisor. Same image, no rebuild.</text>
+
+        <text x="500" y="388" class="t c">Staying on runc? Three kernel layers limit the attacker</text>
+        <rect x="20" y="406" width="300" height="130" rx="10" class="f-green"/>
+        <text x="170" y="440" class="t c">seccomp</text>
+        <text x="170" y="476" class="s c">an allowlist of the</text>
+        <text x="170" y="502" class="s c">system calls the app needs</text>
+        <rect x="350" y="406" width="300" height="130" rx="10" class="f-green"/>
+        <text x="500" y="440" class="t c">AppArmor / SELinux</text>
+        <text x="500" y="476" class="s c">nginx may read only</text>
+        <text x="500" y="502" class="s c">/var/www/html</text>
+        <rect x="680" y="406" width="300" height="130" rx="10" class="f-green"/>
+        <text x="830" y="440" class="t c">User namespaces</text>
+        <text x="830" y="476" class="s c">root in the pod is a</text>
+        <text x="830" y="502" class="s c">powerless UID on the host</text>
+        <text x="830" y="526" class="s c">hostUsers: false</text>
+      </g>
+    </svg>
+  </figure>
+  <p>With plain <code>runc</code>, all containers on a node share the host kernel. An attacker who finds a kernel bug can escape and take over the host, and with it the other tenants on that node. So the runtime is tiered. Internal, trusted apps stay on <code>runc</code>. Premium tenants get <strong>gVisor</strong>, which catches system calls in a user-space kernel. Regulated tenants get <strong>Kata</strong>, a lightweight VM per pod.</p>
+  <p>gVisor is switched on with a RuntimeClass and one extra line in the Deployment, and the image stays the same. Containers that stay on <code>runc</code> still get three kernel layers. Seccomp blocks system calls the app doesn't need, and AppArmor or SELinux limit which files it can touch. User namespaces make root in the pod a powerless user on the host. They are stable since Kubernetes 1.36 and need Linux 6.3+.</p>
+  {{step3}}
+</section>
+
+<section class="ill-sec" id="ill-control">
+  <h2 class="ill-h">Lock down the door to the API server</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 456" role="img" aria-labelledby="m4t">
+      <title id="m4t">AWS runs the EKS control plane. Who can reach the API server, and what they can do, is still yours. A pentest found three problems, each with a fix. The API endpoint is open to the internet: use the private endpoint only, or known CIDR ranges, and the cluster security group decides who reaches it. Any team can deploy images from any registry: OPA Gatekeeper or Kyverno enforce allowed registries, required labels and resource ratios. Nobody knows which tenant made an API call: send audit logs to CloudWatch with tenant context, and find anomalies with Logs Insights or EventBridge.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-yellow"/>
+        <text x="500" y="52" class="s c">AWS runs the EKS control plane.</text>
+        <text x="500" y="80" class="s c">Who can reach the API server, and what they can do, is still yours.</text>
+
+        <text x="190" y="128" class="t c">The pentest found</text>
+        <text x="700" y="128" class="t c">The fix</text>
+
+        <rect x="20" y="146" width="340" height="86" rx="10" class="f-pink"/>
+        <text x="190" y="182" class="s c red">the API endpoint is</text>
+        <text x="190" y="208" class="s c red">open to the internet</text>
+        <path d="M366 189 L410 189 M400 181 L411 189 L400 197" class="arrow"/>
+        <rect x="420" y="146" width="560" height="86" rx="10" class="f-green"/>
+        <text x="700" y="182" class="s c">private endpoint only, or known CIDR ranges;</text>
+        <text x="700" y="208" class="s c">the cluster security group decides who gets in</text>
+
+        <rect x="20" y="252" width="340" height="86" rx="10" class="f-pink"/>
+        <text x="190" y="288" class="s c red">any team can deploy</text>
+        <text x="190" y="314" class="s c red">from any registry</text>
+        <path d="M366 295 L410 295 M400 287 L411 295 L400 303" class="arrow"/>
+        <rect x="420" y="252" width="560" height="86" rx="10" class="f-green"/>
+        <text x="700" y="288" class="s c">OPA Gatekeeper or Kyverno: allowed registries,</text>
+        <text x="700" y="314" class="s c">required labels, resource ratios</text>
+
+        <rect x="20" y="358" width="340" height="86" rx="10" class="f-pink"/>
+        <text x="190" y="394" class="s c red">nobody knows which</text>
+        <text x="190" y="420" class="s c red">tenant made a call</text>
+        <path d="M366 401 L410 401 M400 393 L411 401 L400 409" class="arrow"/>
+        <rect x="420" y="358" width="560" height="86" rx="10" class="f-green"/>
+        <text x="700" y="394" class="s c">audit logs to CloudWatch with tenant context;</text>
+        <text x="700" y="420" class="s c">Logs Insights or EventBridge spot anomalies</text>
+      </g>
+    </svg>
+  </figure>
+  <p>On EKS, AWS runs the control plane, but access to it is still your job. An internal pentest found the production API endpoint reachable from the internet. For production, turn the public endpoint off or limit it to known CIDR ranges. The cluster security group then decides who can reach the private one.</p>
+  <p>The same pentest found that any team could deploy from any registry, and that no API call could be traced to a tenant. Admission webhooks such as OPA Gatekeeper or Kyverno enforce rules the built-in controllers can't, like allowed registries and required labels. Audit logs sent to CloudWatch with tenant context show who did what.</p>
+  {{step4}}
+</section>
+
+<section class="ill-sec" id="ill-network">
+  <h2 class="ill-h">Encrypt the traffic and watch where it leaves</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 620" role="img" aria-labelledby="m5t">
+      <title id="m5t">Calico with a VXLAN overlay: pod addresses no longer depend on the VPC subnets, and Calico's network policies do the isolating. Cilium with eBPF replaces kube-proxy and iptables, and adds L7 rules on HTTP method and path, and DNS-aware rules. Transparent encryption: a pod on node A sends to a pod on node B; the CNI wraps the packet in a WireGuard or IPsec tunnel as it leaves node A, and it is decrypted on node B. That is pod-to-pod encryption at L3, in the kernel, with no service mesh. On certain Nitro types AWS also encrypts in hardware. Egress: VPC endpoints, a NAT gateway with security groups, or a tenant-aware proxy that first works out who sent the packet, then applies that tenant's rules. Three Cilium caveats: L7 rules need plaintext, so TLS on 443 hides the request; toEntities cluster allows every pod, and default-deny egress needs a DNS allow; encryption is not identity, and same-node traffic isn't encrypted.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="150" rx="10" class="f-blue"/>
+        <text x="255" y="54" class="t c">Calico, VXLAN overlay</text>
+        <text x="255" y="92" class="s c">pod addresses no longer depend</text>
+        <text x="255" y="118" class="s c">on the VPC subnets; Calico's</text>
+        <text x="255" y="144" class="s c">network policies do the isolating</text>
+        <rect x="510" y="20" width="470" height="150" rx="10" class="f-orange"/>
+        <text x="745" y="54" class="t c">Cilium, eBPF</text>
+        <text x="745" y="92" class="s c">replaces kube-proxy and iptables</text>
+        <text x="745" y="118" class="s c">L7 rules: HTTP method and path</text>
+        <text x="745" y="144" class="s c">DNS-aware rules</text>
+
+        <rect x="20" y="190" width="960" height="180" rx="10" class="f-paper"/>
+        <rect x="40" y="210" width="220" height="110" rx="8" class="f-yellow"/>
+        <text x="150" y="242" class="t c">Node A</text>
+        <rect x="90" y="258" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="150" y="286" class="s c">pod</text>
+        <rect x="740" y="210" width="220" height="110" rx="8" class="f-yellow"/>
+        <text x="850" y="242" class="t c">Node B</text>
+        <rect x="790" y="258" width="120" height="44" rx="6" class="f-blue"/>
+        <text x="850" y="286" class="s c">pod</text>
+        <path d="M270 265 L728 265 M718 257 L729 265 L718 273" class="arrow"/>
+        <text x="500" y="244" class="s c">wrapped as it leaves node A</text>
+        <text x="500" y="296" class="t c">WireGuard or IPsec tunnel</text>
+        <text x="500" y="322" class="s c">decrypted on node B</text>
+        <text x="500" y="356" class="s c">L3, in the kernel, no service mesh · certain Nitro types also encrypt in hardware</text>
+
+        <rect x="20" y="390" width="470" height="210" rx="10" class="f-green"/>
+        <text x="255" y="424" class="t c">Egress</text>
+        <text x="255" y="460" class="s c">VPC endpoints for AWS services</text>
+        <text x="255" y="486" class="s c">NAT gateway and security groups</text>
+        <text x="255" y="524" class="s c">or a tenant-aware proxy: it first</text>
+        <text x="255" y="550" class="s c">works out who sent the packet,</text>
+        <text x="255" y="576" class="s c">then applies that tenant's rules</text>
+        <rect x="510" y="390" width="470" height="210" rx="10" class="f-pink"/>
+        <text x="745" y="424" class="t c">Three Cilium caveats</text>
+        <text x="745" y="456" class="s c">L7 rules need plaintext:</text>
+        <text x="745" y="480" class="s c">TLS on 443 hides the request</text>
+        <text x="745" y="508" class="s c">toEntities: cluster allows every pod;</text>
+        <text x="745" y="532" class="s c">default-deny egress needs a DNS allow</text>
+        <text x="745" y="560" class="s c red">encryption is not identity;</text>
+        <text x="745" y="584" class="s c">same-node traffic isn't encrypted</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A regulated customer wants traffic between its pods encrypted. Cilium or another CNI can do it in the kernel: it wraps each packet in a WireGuard or IPsec tunnel as it leaves the node and unwraps it on the other side. No service mesh is needed. Cilium also replaces kube-proxy and iptables with eBPF programs, which adds rules on HTTP method and path and DNS-aware rules.</p>
+  <p>Egress is harder, because pod IPs change all the time and a firewall can't tell which tenant sent a packet. A tenant-aware proxy works that out first and then applies the tenant's rules. Cilium has three catches. Its L7 rules can't read TLS traffic, and a rule to the <code>cluster</code> entity lets in every pod. Encryption proves no workload's identity and skips traffic between pods on the same node.</p>
+  {{step5}}
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Tenant</dt><dd>One customer of the SaaS platform, with its own workloads and data on the shared cluster.</dd>
+    <dt>Soft isolation</dt><dd>Separating tenants inside one cluster with namespaces, quotas, network policies, Pod Security and RBAC.</dd>
+    <dt>Hard isolation</dt><dd>Giving a tenant its own nodes, subnets or whole cluster.</dd>
+    <dt>Blast radius</dt><dd>How much else breaks or is exposed when one tenant has a problem.</dd>
+    <dt>IRSA</dt><dd>IAM Roles for Service Accounts. Pods get an AWS IAM role through their Kubernetes service account.</dd>
+    <dt>Row-level security (RLS)</dt><dd>Rules inside the database that limit which rows each database role can see.</dd>
+    <dt>RuntimeClass</dt><dd>A Kubernetes object that picks the container runtime for a pod, such as gVisor with <code>handler: runsc</code>.</dd>
+    <dt>gVisor</dt><dd>A sandboxed runtime that catches system calls in a user-space kernel.</dd>
+    <dt>Kata Containers</dt><dd>A runtime that gives each pod its own lightweight VM.</dd>
+    <dt>seccomp</dt><dd>A kernel filter that allows only the system calls on its list.</dd>
+    <dt>User namespace</dt><dd>A kernel feature that maps root inside the container to an unprivileged user on the host.</dd>
+    <dt>Admission webhook</dt><dd>A check the API server calls before it accepts an object, as used by OPA Gatekeeper and Kyverno.</dd>
+    <dt>eBPF</dt><dd>Small programs loaded into the kernel. Cilium uses them to filter packets.</dd>
+    <dt>Egress</dt><dd>Traffic leaving the cluster for outside services.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Sort tenants by data sovereignty, compliance, blast radius and SLA. Most get a namespace, and the strictest get their own nodes or cluster.</li>
+    <li>A namespace stops configuration mistakes, but kernel exploits and host exhaustion get through it.</li>
+    <li>Isolation continues outside Kubernetes, with an IAM role per tenant, per-tenant data access, per-tenant load balancers and per-tenant logs.</li>
+    <li>gVisor or Kata keep a kernel bug from reaching the host. On <code>runc</code>, seccomp, AppArmor or SELinux, and user namespaces limit the damage.</li>
+    <li>Close the public API endpoint, enforce rules with admission webhooks and log every call with its tenant. Encrypt pod traffic in the CNI and filter egress by tenant.</li>
+  </ul>
+</section>
