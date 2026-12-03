@@ -1,0 +1,351 @@
+<!-- The roadmap page for deep dive 10: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>A pod's network is set up in a fixed order on the node, and a NetworkPolicy can only match what that standard model knows. Training needs more than that: a path where GPU memory goes straight to GPU memory, and pods that sit close together. The page then widens the view, step by step, from one rack to one zone to a second Region, and asks each time what has to stay together and what a crossing costs.</p>
+</section>
+
+<section class="ill-sec" id="ill-node">
+  <h2 class="ill-h">A pod gets its network</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 870" role="img" aria-labelledby="s1t">
+      <title id="s1t">A pod is stuck in ContainerCreating with the error failed to set up sandbox network. What runs, in order, when a pod starts: 1, the kubelet talks to the container runtime through the CRI, which hides whether it is containerd or CRI-O. 2, the runtime creates the containers. 3, the runtime creates the network namespace and calls the CNI plug-in; a failure here is the scenario's error. 4, the CNI plug-in asks IPAM for the pod's IP. 5, the plug-in programs the kernel with iptables or eBPF. 6, kube-proxy uses iptables to manage Service traffic. A standard NetworkPolicy matches IP blocks, ports, protocols, podSelector and namespaceSelector. It cannot do DNS rules such as allow api.openai.com, or one global policy across every namespace, and those APIs' IPs change. Cilium and Calico add DNS-aware and cluster-wide policies; the example allows api.openai.com and api.anthropic.com on port 443 with toFQDNs.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">A pod is stuck in ContainerCreating: "failed to set up sandbox network"</text>
+        <text x="500" y="80" class="s c red">which part of the worker node failed?</text>
+
+        <text x="500" y="150" class="t c">What runs, in order, when a pod starts</text>
+        <rect x="20" y="170" width="300" height="160" rx="10" class="f-blue"/>
+        <text x="170" y="204" class="t c">1 kubelet → runtime</text>
+        <text x="170" y="240" class="s c">through the CRI, to</text>
+        <text x="170" y="266" class="s c">containerd or CRI-O</text>
+        <path d="M322 250 L343 250 M335 243 L344 250 L335 257" class="arrow"/>
+        <rect x="350" y="170" width="300" height="160" rx="10" class="f-blue"/>
+        <text x="500" y="204" class="t c">2 runtime</text>
+        <text x="500" y="240" class="s c">creates the</text>
+        <text x="500" y="266" class="s c">containers</text>
+        <path d="M652 250 L673 250 M665 243 L674 250 L665 257" class="arrow"/>
+        <rect x="680" y="170" width="300" height="160" rx="10" class="f-yellow"/>
+        <text x="830" y="204" class="t c">3 runtime → CNI</text>
+        <text x="830" y="240" class="s c">network namespace,</text>
+        <text x="830" y="266" class="s c">then the CNI plug-in</text>
+        <text x="830" y="304" class="s c red">the scenario's error</text>
+
+        <rect x="20" y="350" width="300" height="160" rx="10" class="f-green"/>
+        <text x="170" y="384" class="t c">4 CNI → IPAM</text>
+        <text x="170" y="420" class="s c">asks for the</text>
+        <text x="170" y="446" class="s c">pod's IP</text>
+        <path d="M322 430 L343 430 M335 423 L344 430 L335 437" class="arrow"/>
+        <rect x="350" y="350" width="300" height="160" rx="10" class="f-green"/>
+        <text x="500" y="384" class="t c">5 CNI → kernel</text>
+        <text x="500" y="420" class="s c">programs iptables</text>
+        <text x="500" y="446" class="s c">or eBPF</text>
+        <rect x="680" y="350" width="300" height="160" rx="10" class="f-orange"/>
+        <text x="830" y="384" class="t c">6 kube-proxy → kernel</text>
+        <text x="830" y="420" class="s c">iptables rules</text>
+        <text x="830" y="446" class="s c">for Service traffic</text>
+
+        <text x="500" y="560" class="t c">What a NetworkPolicy can match</text>
+        <rect x="20" y="580" width="470" height="170" rx="10" class="f-green"/>
+        <text x="255" y="614" class="t c">Standard NetworkPolicy</text>
+        <text x="255" y="652" class="s c">IP blocks, ports, protocols</text>
+        <text x="255" y="680" class="s c">podSelector, namespaceSelector</text>
+        <rect x="510" y="580" width="470" height="170" rx="10" class="f-pink"/>
+        <text x="745" y="614" class="t c">What it can't do</text>
+        <text x="745" y="652" class="s c">DNS rules: allow api.openai.com</text>
+        <text x="745" y="680" class="s c">one global policy for every namespace</text>
+        <text x="745" y="718" class="s c red">and those APIs' IPs change</text>
+
+        <rect x="20" y="770" width="960" height="80" rx="10" class="f-yellow"/>
+        <text x="500" y="802" class="s c">Cilium and Calico add DNS-aware and cluster-wide policies</text>
+        <text x="500" y="830" class="s c">toFQDNs: api.openai.com and api.anthropic.com on port 443</text>
+      </g>
+    </svg>
+  </figure>
+  <p>When a pod starts, the kubelet asks the container runtime, through the CRI, to create it. The runtime makes the pod's network namespace and calls the CNI plug-in, such as Cilium, Calico or the Amazon VPC CNI. The plug-in gets an IP from IPAM and programs the kernel with iptables or eBPF. A failure at the CNI step is the "failed to set up sandbox network" error.</p>
+  <p>Standard NetworkPolicies match IP blocks, ports, protocols and pod or namespace labels. They can't allow a domain name such as <code>api.openai.com</code>, whose IPs change, and they can't apply one policy across all namespaces. Cilium and Calico add both: DNS-aware rules and cluster-wide policies.</p>
+  {{step1}}
+</section>
+
+<section class="ill-sec" id="ill-fast">
+  <h2 class="ill-h">Fast paths between GPUs</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 760" role="img" aria-labelledby="s2t">
+      <title id="s2t">A training job waits longer for gradients from other GPUs than it computes, because every packet still goes through software layers and the CPU. Three data paths, slowest to fastest. The standard path goes through software layers, the host hypervisor and a software virtual switch; it is CPU-intensive with latency at every hop. SR-IOV splits one physical NIC into virtual functions and bypasses the hypervisor and the switch, but the TCP/IP stack still runs on the CPU. RDMA copies GPU memory on one server straight to GPU memory on the other, without the OS or CPU. EFA on AWS uses RDMA between nodes, with CPU use for the copy close to zero, and works with NCCL. Step 1: install aws-efa-k8s-device-plugin so nodes advertise EFA devices. Step 2: pods request vpc.amazonaws.com/efa, 4 in the example. Without both, NCCL silently falls back to TCP. To check, set NCCL_DEBUG=INFO and look for NET/OFI Selected Provider is efa. Other levers: eBPF in the kernel, kube-proxy in IPVS mode, EC2 placement groups, CoreDNS autoscaling and NodeLocal DNSCache on every node.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">Training waits longer for gradients from other GPUs than it computes</text>
+        <text x="500" y="80" class="s c red">every packet still goes through software layers and the CPU</text>
+
+        <text x="500" y="150" class="t c">Three data paths, slowest to fastest</text>
+        <rect x="20" y="170" width="300" height="200" rx="10" class="f-paper"/>
+        <text x="170" y="204" class="t c">Standard</text>
+        <text x="170" y="240" class="s c">software layers,</text>
+        <text x="170" y="266" class="s c">the hypervisor and</text>
+        <text x="170" y="292" class="s c">a virtual switch</text>
+        <text x="170" y="336" class="s c red">CPU-heavy, slow hops</text>
+        <path d="M322 270 L343 270 M335 263 L344 270 L335 277" class="arrow"/>
+        <rect x="350" y="170" width="300" height="200" rx="10" class="f-orange"/>
+        <text x="500" y="204" class="t c">SR-IOV</text>
+        <text x="500" y="240" class="s c">one NIC split into</text>
+        <text x="500" y="266" class="s c">virtual functions,</text>
+        <text x="500" y="292" class="s c">skips the hypervisor</text>
+        <text x="500" y="336" class="s c red">TCP/IP still on the CPU</text>
+        <path d="M652 270 L673 270 M665 263 L674 270 L665 277" class="arrow"/>
+        <rect x="680" y="170" width="300" height="200" rx="10" class="f-green"/>
+        <text x="830" y="204" class="t c">RDMA</text>
+        <text x="830" y="240" class="s c">GPU memory straight</text>
+        <text x="830" y="266" class="s c">to GPU memory on</text>
+        <text x="830" y="292" class="s c">the other server</text>
+        <text x="830" y="336" class="s c">no OS, no CPU</text>
+
+        <rect x="20" y="390" width="960" height="230" rx="10" class="f-blue"/>
+        <text x="500" y="424" class="t c">EFA: RDMA between AWS nodes, close to zero CPU, works with NCCL</text>
+        <rect x="40" y="444" width="440" height="96" rx="8" class="f-yellow"/>
+        <text x="260" y="478" class="s c">1 install aws-efa-k8s-device-plugin</text>
+        <text x="260" y="512" class="s c">nodes advertise EFA devices</text>
+        <rect x="520" y="444" width="440" height="96" rx="8" class="f-yellow"/>
+        <text x="740" y="478" class="s c">2 pods request vpc.amazonaws.com/efa</text>
+        <text x="740" y="512" class="s c">4 of them in the example pod</text>
+        <text x="500" y="572" class="s c red">skip either step and NCCL silently falls back to TCP</text>
+        <text x="500" y="604" class="s c">check: NCCL_DEBUG=INFO should log "NET/OFI Selected Provider is efa"</text>
+
+        <rect x="20" y="640" width="960" height="100" rx="10" class="f-paper"/>
+        <text x="500" y="676" class="s c">Other levers: eBPF in the kernel · kube-proxy in IPVS mode · placement groups</text>
+        <text x="500" y="710" class="s c">CoreDNS autoscaling, and NodeLocal DNSCache on every node</text>
+      </g>
+    </svg>
+  </figure>
+  <p>On the standard path, data passes through the hypervisor, a software switch and the CPU. SR-IOV splits one physical NIC into virtual functions and skips the hypervisor, but the CPU still runs the TCP/IP stack. RDMA copies GPU memory on one server straight into GPU memory on another, without the OS or CPU. NCCL, the library that does the all-reduce and all-gather, should run over it. In a synchronized job the slowest node sets everyone's pace.</p>
+  <p>On AWS, EFA provides RDMA between nodes. Kubernetes only sees it after you install the EFA device plugin and pods request <code>vpc.amazonaws.com/efa</code>. Without that, NCCL silently falls back to TCP. To check, set <code>NCCL_DEBUG=INFO</code> and look for <code>NET/OFI Selected Provider is efa</code> in the log. The other levers on the page are eBPF, IPVS mode for kube-proxy, CoreDNS scaling with NodeLocal DNSCache, and placement groups.</p>
+  {{step2}}
+</section>
+
+<section class="ill-sec" id="ill-close">
+  <h2 class="ill-h">Keep one job's pods close</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 870" role="img" aria-labelledby="s3t">
+      <title id="s3t">A 32-GPU job runs as four pods, one on each server with 8 GPUs. The scheduler puts one pod far from the other three, and every step of the job waits for the path to that pod. A tree of three network layers with eight nodes at the bottom: pods 1, 2 and 3 share one layer-3 group, and pod 4 sits in another, so the path from pod 4 to pod 3 goes up to layer 1 and back down. The tree shape is illustrative. The fix: pod affinity with the topology key topology.k8s.aws/network-node-layer-3. The first pod lands anywhere and the others follow it. With the required form, pods that don't fit stay Pending; with the preferred form, the job starts spread out. Other rules: node affinity pins one layer-3 value, read from your own nodes; a queue, Kueue with podset-required-topology, or JobSet with exclusive-topology; a guarantee, a Capacity Block, whose instances AWS places close together. Topology spread does the opposite and spreads pods apart. The labels are best effort and promise no bandwidth.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">A 32-GPU job runs as four pods, one on each server with 8 GPUs</text>
+        <text x="500" y="80" class="s c red">one pod lands far away, and every step waits for its path</text>
+
+        <path d="M500 170 L255 200 M500 170 L745 200 M255 250 L255 280 M745 250 L745 280 M255 330 L90 360 M255 330 L200 360 M255 330 L310 360 M255 330 L420 360 M745 330 L580 360 M745 330 L690 360 M745 330 L800 360 M745 330 L910 360" class="arrow"/>
+        <rect x="400" y="120" width="200" height="50" rx="8" class="f-paper"/>
+        <text x="500" y="152" class="s c">layer-1</text>
+        <rect x="155" y="200" width="200" height="50" rx="8" class="f-paper"/>
+        <text x="255" y="232" class="s c">layer-2</text>
+        <rect x="645" y="200" width="200" height="50" rx="8" class="f-paper"/>
+        <text x="745" y="232" class="s c">layer-2</text>
+        <rect x="155" y="280" width="200" height="50" rx="8" class="f-green"/>
+        <text x="255" y="312" class="s c">layer-3</text>
+        <rect x="645" y="280" width="200" height="50" rx="8" class="f-paper"/>
+        <text x="745" y="312" class="s c">layer-3</text>
+        <rect x="40" y="360" width="100" height="60" rx="6" class="f-green"/>
+        <text x="90" y="397" class="s c">pod 1</text>
+        <rect x="150" y="360" width="100" height="60" rx="6" class="f-green"/>
+        <text x="200" y="397" class="s c">pod 2</text>
+        <rect x="260" y="360" width="100" height="60" rx="6" class="f-green"/>
+        <text x="310" y="397" class="s c">pod 3</text>
+        <rect x="370" y="360" width="100" height="60" rx="6" class="f-green"/>
+        <text x="420" y="397" class="s c">node</text>
+        <rect x="530" y="360" width="100" height="60" rx="6" class="f-pink"/>
+        <text x="580" y="397" class="s c">pod 4</text>
+        <rect x="640" y="360" width="100" height="60" rx="6" class="f-paper"/>
+        <text x="690" y="397" class="s c">node</text>
+        <rect x="750" y="360" width="100" height="60" rx="6" class="f-paper"/>
+        <text x="800" y="397" class="s c">node</text>
+        <rect x="860" y="360" width="100" height="60" rx="6" class="f-paper"/>
+        <text x="910" y="397" class="s c">node</text>
+      </g>
+      <g class="cross"><path d="M580 358 L655 334 L655 204 L500 176 L345 204 L345 334 L310 358"/></g>
+      <g class="ink">
+        <text x="500" y="456" class="s c red">pod 4 to pod 3: up to layer-1 and back down</text>
+
+        <rect x="20" y="480" width="960" height="130" rx="10" class="f-green"/>
+        <text x="500" y="514" class="t c">The fix: pod affinity on topology.k8s.aws/network-node-layer-3</text>
+        <text x="500" y="550" class="s c">the first pod lands anywhere, and the others follow it</text>
+        <text x="500" y="580" class="s c">required: pods that don't fit stay Pending · preferred: the job starts spread out</text>
+
+        <rect x="20" y="630" width="300" height="140" rx="10" class="f-blue"/>
+        <text x="170" y="664" class="t c">Node affinity</text>
+        <text x="170" y="700" class="s c">pin one layer-3 value,</text>
+        <text x="170" y="726" class="s c">read from your nodes</text>
+        <rect x="350" y="630" width="300" height="140" rx="10" class="f-blue"/>
+        <text x="500" y="664" class="t c">A queue</text>
+        <text x="500" y="700" class="s c">Kueue: podset-required-topology</text>
+        <text x="500" y="726" class="s c">JobSet: exclusive-topology</text>
+        <rect x="680" y="630" width="300" height="140" rx="10" class="f-yellow"/>
+        <text x="830" y="664" class="t c">A guarantee</text>
+        <text x="830" y="700" class="s c">a Capacity Block:</text>
+        <text x="830" y="726" class="s c">instances placed close</text>
+
+        <rect x="20" y="790" width="960" height="64" rx="10" class="f-paper"/>
+        <text x="500" y="818" class="s c red">Not topology spread: it spreads pods apart.</text>
+        <text x="500" y="842" class="s c">The labels are best effort and promise no bandwidth.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>EKS gives each node one label per network layer, from <code>network-node-layer-1</code>, the broadest group, down to <code>network-node-layer-3</code>. Nodes that share a layer-3 value are physically closest. The p6-b200 and p6-b300 families have a fourth layer. The values are hashed for each account, so read them from your cluster and don't hardcode them.</p>
+  <p>Pod affinity with the layer-3 label as its topology key keeps the pods together. The first pod lands anywhere and the rest follow it. Kueue and JobSet can do the same through annotations, and a Capacity Block reserves GPU instances that AWS places close together. Topology spread does the opposite, so it's the wrong tool here. AWS calls the labels best effort, with no promise about bandwidth.</p>
+  {{step3}}
+</section>
+
+<section class="ill-sec" id="ill-zones">
+  <h2 class="ill-h">Zones: what stays, what spreads, what it costs</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 790" role="img" aria-labelledby="s4t">
+      <title id="s4t">A team has GPU nodes in three zones. Two training pods land in zone a and a third lands in zone b, where free GPUs were. Zone a has node 1 with a serving replica, node 2 with training pod 1, node 3 with training pod 2, and the file system. Zone b has node 4 with a serving replica, node 5 with free GPUs, and node 6 with training pod 3. Zone c has node 7 with a serving replica. The zone names and node count are illustrative. Training pod 3 cannot join the others over EFA, because EFA cannot cross zones, and its reads from the file system in zone a cost $0.01 per GB in each direction. Training stays in one zone with a nodeSelector on the zone label. Storage follows the pod: WaitForFirstConsumer creates the volume in the pod's zone. Serving spreads: a topology spread constraint on the zone label, with maxSkew. Inside one zone data is free, between zones it costs $0.01 per GB in each direction, and a Capacity Block offer names its zone.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">GPU nodes in three zones, and a third training pod lands in zone b</text>
+        <text x="500" y="80" class="s c red">it can't join the other two over EFA, and it pays for every GB it reads</text>
+
+        <rect x="20" y="120" width="370" height="290" rx="10" class="f-paper"/>
+        <text x="205" y="152" class="t c">zone a</text>
+        <rect x="410" y="120" width="370" height="290" rx="10" class="f-paper"/>
+        <text x="595" y="152" class="t c">zone b</text>
+        <rect x="800" y="120" width="180" height="290" rx="10" class="f-paper"/>
+        <text x="890" y="152" class="t c">zone c</text>
+
+        <rect x="40" y="172" width="100" height="100" rx="6" class="f-yellow"/>
+        <text x="90" y="210" class="s c">node 1</text>
+        <text x="90" y="240" class="s c">serving</text>
+        <rect x="150" y="172" width="100" height="100" rx="6" class="f-green"/>
+        <text x="200" y="210" class="s c">node 2</text>
+        <text x="200" y="240" class="s c">train 1</text>
+        <rect x="260" y="172" width="100" height="100" rx="6" class="f-green"/>
+        <text x="310" y="210" class="s c">node 3</text>
+        <text x="310" y="240" class="s c">train 2</text>
+        <rect x="40" y="310" width="320" height="76" rx="6" class="f-blue"/>
+        <text x="200" y="354" class="s c">file system</text>
+
+        <rect x="430" y="172" width="100" height="100" rx="6" class="f-yellow"/>
+        <text x="480" y="210" class="s c">node 4</text>
+        <text x="480" y="240" class="s c">serving</text>
+        <rect x="540" y="172" width="100" height="100" rx="6" class="f-paper"/>
+        <text x="590" y="210" class="s c">node 5</text>
+        <text x="590" y="240" class="s c">free GPUs</text>
+        <rect x="650" y="172" width="100" height="100" rx="6" class="f-pink"/>
+        <text x="700" y="210" class="s c">node 6</text>
+        <text x="700" y="240" class="s c">train 3</text>
+
+        <rect x="840" y="172" width="100" height="100" rx="6" class="f-yellow"/>
+        <text x="890" y="210" class="s c">node 7</text>
+        <text x="890" y="240" class="s c">serving</text>
+      </g>
+      <g class="cross"><path d="M700 274 L700 348 L364 348" stroke-dasharray="9 7"/></g>
+      <g class="ink">
+        <text x="500" y="446" class="s c red">train 3 on node 6: EFA can't cross from zone a to zone b</text>
+        <text x="500" y="474" class="s c red">its reads from the file system in zone a: $0.01/GB in each direction</text>
+
+        <rect x="20" y="500" width="300" height="170" rx="10" class="f-green"/>
+        <text x="170" y="534" class="t c">Training: one zone</text>
+        <text x="170" y="570" class="s c">a nodeSelector on</text>
+        <text x="170" y="596" class="s c">the zone label</text>
+        <rect x="350" y="500" width="300" height="170" rx="10" class="f-blue"/>
+        <text x="500" y="534" class="t c">Storage: follows</text>
+        <text x="500" y="570" class="s c">WaitForFirstConsumer</text>
+        <text x="500" y="596" class="s c">makes the volume in</text>
+        <text x="500" y="622" class="s c">the pod's zone</text>
+        <rect x="680" y="500" width="300" height="170" rx="10" class="f-yellow"/>
+        <text x="830" y="534" class="t c">Serving: spreads</text>
+        <text x="830" y="570" class="s c">topology spread on</text>
+        <text x="830" y="596" class="s c">the zone label,</text>
+        <text x="830" y="622" class="s c">with maxSkew</text>
+
+        <rect x="20" y="690" width="960" height="80" rx="10" class="f-orange"/>
+        <text x="500" y="722" class="s c">Inside one zone: free. Between zones: $0.01/GB in each direction.</text>
+        <text x="500" y="750" class="s c">A Capacity Block offer names its zone.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>EFA traffic can't cross zones, so every pod of one training job must share a zone. A node selector on <code>topology.kubernetes.io/zone</code> pins the job there. Storage follows the zone too. With <code>volumeBindingMode: WaitForFirstConsumer</code>, the volume is created after the pod is placed, in the pod's zone.</p>
+  <p>Serving goes the other way. A topology spread constraint on the zone label keeps replicas even across zones, and <code>maxSkew</code> sets how uneven they may be. Data inside one zone is free. Between zones it costs $0.01/GB in each direction, which is what the third pod pays for every read from zone a.</p>
+  {{step4}}
+</section>
+
+<section class="ill-sec" id="ill-regions">
+  <h2 class="ill-h">Another Region: copy first, then read</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 890" role="img" aria-labelledby="s5t">
+      <title id="s5t">A team keeps its weights, datasets, checkpoints and images in N. Virginia, and the GPUs it can get are in Oregon. Pods in Oregon pull a 140 GB model across the WAN. The scenario is illustrative. Copy once, then read locally. Images: ECR replication copies new images only, and a backfill copies older ones; a same-Region pull is free and a cross-Region pull costs $0.09 per GB in AWS's example. Weights: S3 replication copies after the write, so a copy can lag, and both buckets need versioning on. Datasets: S3 replication for new objects and Batch Replication for existing ones; Batch Replication charges nothing for a copy already in sync. Checkpoints: S3 replication, and a copy that has not arrived cannot be used; RTC promises 99.9 percent within 15 minutes and adds $0.015 per GB. Traffic: Route 53 latency or failover records, or Global Accelerator, for serving only; neither moves weights or checkpoints. The weights worked out: 140 GB copied once at $0.02 per GB costs $2.80; 20 nodes each reading it across the link move 2,800 GB, $56; one flow at the 5 Gbps limit takes 224 seconds, about 3.7 minutes, a quota and not a measured WAN speed. Out of a Region the rate is $0.01 to $0.138 per GB depending on the source, across the 16 Regions read; inbound is free.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-pink"/>
+        <text x="500" y="52" class="s c">Weights, data, checkpoints and images in N. Virginia, the GPUs in Oregon</text>
+        <text x="500" y="80" class="s c red">pods in Oregon pull a 140 GB model across the WAN</text>
+
+        <rect x="20" y="116" width="300" height="64" rx="10" class="f-yellow"/>
+        <text x="170" y="156" class="t c">N. Virginia</text>
+        <text x="500" y="140" class="s c">copy once, then read locally</text>
+        <path d="M330 160 L668 160 M660 153 L669 160 L660 167" class="arrow"/>
+        <rect x="680" y="116" width="300" height="64" rx="10" class="f-yellow"/>
+        <text x="830" y="156" class="t c">Oregon</text>
+
+        <rect x="20" y="200" width="960" height="70" rx="10" class="f-paper"/>
+        <text x="40" y="244" class="t">Images</text>
+        <text x="230" y="228" class="s">ECR replication: new images only, a backfill copies older ones</text>
+        <text x="230" y="256" class="s">same-Region pull free, cross-Region pull $0.09/GB in AWS's example</text>
+        <rect x="20" y="282" width="960" height="70" rx="10" class="f-paper"/>
+        <text x="40" y="326" class="t">Weights</text>
+        <text x="230" y="310" class="s">S3 replication copies after the write, so a copy can lag</text>
+        <text x="230" y="338" class="s">both buckets need versioning on</text>
+        <rect x="20" y="364" width="960" height="70" rx="10" class="f-paper"/>
+        <text x="40" y="408" class="t">Datasets</text>
+        <text x="230" y="392" class="s">S3 replication for new objects, Batch Replication for old ones</text>
+        <text x="230" y="420" class="s">Batch Replication charges nothing for a copy already in sync</text>
+        <rect x="20" y="446" width="960" height="70" rx="10" class="f-paper"/>
+        <text x="40" y="490" class="t">Checkpoints</text>
+        <text x="230" y="474" class="s">S3 replication: a copy that hasn't arrived can't be used</text>
+        <text x="230" y="502" class="s">RTC: 99.9% within 15 minutes, for $0.015/GB more</text>
+        <rect x="20" y="528" width="960" height="70" rx="10" class="f-green"/>
+        <text x="40" y="572" class="t">Traffic</text>
+        <text x="230" y="556" class="s">Route 53 latency or failover records, or Global Accelerator</text>
+        <text x="230" y="584" class="s">for serving only: neither moves weights or checkpoints</text>
+
+        <rect x="20" y="618" width="960" height="180" rx="10" class="f-blue"/>
+        <text x="500" y="652" class="t c">The weights, worked out</text>
+        <text x="500" y="688" class="s c">140 GB copied once at $0.02/GB: $2.80</text>
+        <text x="500" y="716" class="s c">20 nodes each reading it across the link: 2,800 GB, $56</text>
+        <text x="500" y="744" class="s c">one flow at the 5 Gbps limit: 224 seconds, about 3.7 minutes</text>
+        <text x="500" y="776" class="s c red">a quota, not a measured WAN speed</text>
+
+        <rect x="20" y="818" width="960" height="56" rx="10" class="f-orange"/>
+        <text x="500" y="853" class="s c">Out of a Region: $0.01 to $0.138/GB by source (16 Regions read). Inbound: free.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The usual setup is one cluster in each Region, and the question is what to copy between them. ECR replication copies images, and S3 replication copies weights, datasets and checkpoints. S3 copies after the write, so a checkpoint written seconds before a failure may not have arrived. Route 53 and Global Accelerator steer user traffic for serving, and they move no data.</p>
+  <p>Copying 140 GB of weights once from N. Virginia to Oregon costs $2.80. If 20 nodes each read them across the link instead, that is 2,800 GB and $56. One flow is limited to 5 Gbps, so one read takes about 3.7 minutes, and that is a quota, not a measured speed. The appendix lists the prices by option. A failover also needs GPU capacity and a complete checkpoint in the second Region.</p>
+  {{step5}}
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>CRI</dt><dd>The standard API the kubelet uses to talk to the container runtime, such as containerd or CRI-O.</dd>
+    <dt>CNI</dt><dd>The open API for network plug-ins. The plug-in wires up each pod's network namespace.</dd>
+    <dt>IPAM</dt><dd>IP address management. The CNI plug-in asks it for the pod's IP.</dd>
+    <dt>SR-IOV</dt><dd>Splitting one physical NIC into virtual functions, so each gets a direct path to the hardware.</dd>
+    <dt>RDMA</dt><dd>Copying memory on one server straight into memory on another, without the OS or CPU.</dd>
+    <dt>EFA</dt><dd>Elastic Fabric Adapter, the AWS network interface that gives nodes RDMA.</dd>
+    <dt>NCCL</dt><dd>The library that runs the all-reduce and all-gather between GPUs.</dd>
+    <dt>Network layer labels</dt><dd>The EKS node labels <code>topology.k8s.aws/network-node-layer-N</code>. Nodes that share a layer-3 value are closest.</dd>
+    <dt>Capacity Block</dt><dd>A reservation of GPU instances for a future date. AWS places them close together.</dd>
+    <dt>WaitForFirstConsumer</dt><dd>A StorageClass setting that creates the volume after the pod is placed, in the pod's zone.</dd>
+    <dt>S3 replication</dt><dd>Copying objects to a bucket in another Region after they are written.</dd>
+    <dt>RTC</dt><dd>Replication Time Control, a paid S3 option with a time promise for replication.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>A pod's network comes from the runtime calling the CNI plug-in. Standard NetworkPolicies can't match domain names; Cilium and Calico can.</li>
+    <li>RDMA moves GPU memory to GPU memory without the CPU. On AWS that is EFA, and pods only get it through the device plugin and a resource request.</li>
+    <li>Pod affinity on the layer-3 label keeps one job's pods close together. Topology spread does the opposite.</li>
+    <li>Training stays in one zone, storage follows the pod's zone, and serving spreads across zones. A crossing costs $0.01/GB in each direction.</li>
+    <li>For a second Region, copy images and data ahead of time and read them locally. Reading across the link pays per GB on every read.</li>
+  </ul>
+</section>

@@ -493,6 +493,13 @@ GUIDES = {
         ("Where in the kernel do Services and policies actually happen?", 2),
         "When is Cilium better than Calico, and can it replace kube-proxy?",
     ],
+    "d-networking": [
+        ("What sets up a pod's network, and what can a NetworkPolicy block?", 2),
+        ("How do GPUs on different nodes talk fast enough for training?", 3),
+        "How do you keep one job's pods close together?",
+        "What has to stay in one zone, and what does a crossing cost?",
+        ("What has to cross to another Region, and what must already be there?", 2),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
