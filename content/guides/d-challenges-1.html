@@ -1,14 +1,14 @@
 <!-- The roadmap page for deep dive 06: the whole story in pictures. Every number comes from the deep dive itself. -->
 <section class="ill-note ill-yellow" aria-label="The big idea">
   <p class="ill-note-title">The big idea</p>
-  <p>This deep dive is a set of real incidents, each told as problem, why, fix. Many start with a limit nobody was watching: disk slots on a node, IOPS on a volume, memory charged for file cache, or a CPU limit far above its request. Others start when many jobs, or two controllers, act at the same moment. Storage comes first, then memory, then the loops.</p>
+  <p>This deep dive is a set of real incidents, each told as problem, why, fix. Many start with a limit nobody was watching: disk slots on a node, IOPS on a volume, memory charged for file cache, or a CPU limit far above its request. Others start when many jobs, or two controllers, act at the same moment. Storage comes first, then memory, then the loops, then CPU.</p>
 </section>
 
 <section class="ill-sec" id="ill-disk-wait">
   <h2 class="ill-h">Three ways a database pod waits for its disk</h2>
   <figure class="ill-fig">
     <svg viewBox="0 0 1000 490" role="img" aria-labelledby="c1t">
-      <title id="c1t">Too many disks: 30 database pods on one node. Many Nitro instance types have 28 attachment slots, shared with network cards and NVMe disks, so pods 29 and 30 stay Pending with the event node(s) exceed max volume count, while CPU and RAM are left over. The fix is to spread the pods across more nodes with topology spread or anti-affinity. The stuck volume: a node crashes suddenly, and AWS still shows its volume attached to the dead node and won't move it. The new pod sits in ContainerCreating with a Multi-Attach error. The fix is to free the disk with the out-of-service taint or by deleting the Node object. The wrong AZ: the database nodes are in us-east-1b and the snapshot was restored in us-east-1a. EBS volumes are AZ-locked and can only attach to nodes in their own AZ. The fix is to restore next to the nodes; WaitForFirstConsumer helps. In all three, the disk can't attach to the node the pod was given.</title>
+      <title id="c1t">Too many disks: 30 database pods on one node. Many Nitro instance types have 28 attachment slots, shared with network cards and NVMe disks, so pods 29 and 30 stay Pending with the event node(s) exceed max volume count, while CPU and RAM are left over. The fix is to spread the pods across more nodes with topology spread or anti-affinity. The stuck volume: a node crashes suddenly, and AWS still shows its volume attached to the dead node and won't move it. The new pod sits in ContainerCreating with a Multi-Attach error. The fix is to free the disk with the out-of-service taint or by deleting the Node object. The wrong AZ: the database nodes are in us-east-1b and the snapshot was restored in us-east-1a. EBS volumes are AZ-locked and can only attach to nodes in their own AZ. The fix is to restore next to the nodes; WaitForFirstConsumer helps. In all three, the pod can't get its disk.</title>
       <g class="ink">
         <rect x="20" y="20" width="300" height="290" rx="10" class="f-yellow"/>
         <text x="170" y="54" class="t c">Too many disks</text>
@@ -50,7 +50,7 @@
         <text x="830" y="392" class="s c">restore next to the nodes;</text>
         <text x="830" y="418" class="s c">WaitForFirstConsumer helps</text>
 
-        <text x="500" y="474" class="s c">In all three, the disk can't attach to the node the pod was given.</text>
+        <text x="500" y="474" class="s c">In all three, the pod can't get its disk.</text>
       </g>
     </svg>
   </figure>
