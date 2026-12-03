@@ -434,6 +434,154 @@ KINDS = {  # kind: (content folder, output folder, label)
 OPEN_KINDS = {"tab"}  # pages shown fully open: no collapsed boxes
 
 
+# ---- guided paths: a long deep dive as stepping stones ----
+# deep dive id: one plain question per step (one step per h3 section, in order)
+GUIDES = {
+    "d-scheduler": [
+        "Which nodes is the pod even allowed on?",
+        "Of the nodes that are left, which one gets the most points?",
+        "How do the points from each plugin add up?",
+        "Why can a soft rule lose, and how do you make it win?",
+    ],
+}
+STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
+
+
+def _path_urls(e, n):
+    stem = e["url"][:-5]
+    return f"{stem}-path.html", [f"{stem}-step-{k + 1}.html" for k in range(n)]
+
+
+def guide_banner(e):
+    if e["meta"]["id"] not in GUIDES:
+        return ""
+    hub, _ = _path_urls(e, len(GUIDES[e["meta"]["id"]]))
+    n = len(GUIDES[e["meta"]["id"]])
+    return (f'<p class="guide-banner"><a href="{hub}">Long page? Take it in {n} steps instead &rarr;</a>'
+            f'<span>Same content, one step per page, with a map that shows where you are.</span></p>')
+
+
+def _words(h):
+    return len(html.unescape(re.sub(r"<[^>]+>", " ", h)).split())
+
+
+def _stairs(steps, current=None):
+    """Hand-drawn style stairs: one box per step, climbing to the right. Each box links to its step."""
+    n = len(steps)
+    w, h, dx, dy = 300, 62, 170, 70
+    W, H = dx * (n - 1) + w + 20, dy * (n - 1) + h + 20
+    out = [f'<svg class="stairs" viewBox="0 0 {W} {H}" role="group" aria-label="The steps of this deep dive">']
+    for k, s in enumerate(steps):
+        x, y = 10 + dx * k, 10 + dy * (n - 1 - k)
+        here = ' here' if k == current else ''
+        out.append(f'<a href="{s["url"]}" class="stone{here}" aria-label="Step {k + 1}: {html.escape(s["title"])}">'
+                   f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{STONE_COLOURS[k % len(STONE_COLOURS)]}"/>'
+                   f'<text class="sn" x="{x + 14}" y="{y + 40}">{k + 1}</text>'
+                   f'<text class="st" x="{x + 42}" y="{y + 27}">{html.escape(s["short"])}</text>'
+                   f'<text class="ss" x="{x + 42}" y="{y + 48}">{s["topics"]} topics · {s["mins"]} min</text></a>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def guided_path(e, questions, render, rail, target, where, site_title, broken):
+    meta, h = e["meta"], e["html"]
+    cuts = [m.start() for m in re.finditer(r"<h3 ", h)]
+    assert len(cuts) == len(questions), (meta["id"], len(cuts), len(questions))
+    intro, chunks = h[:cuts[0]], [h[a:b] for a, b in zip(cuts, cuts[1:] + [len(h)])]
+    hub, urls = _path_urls(e, len(chunks))
+    owner = {}
+    for k, c in enumerate(chunks):
+        for i in re.findall(r'\sid="([^"]+)"', c):
+            owner[i] = urls[k]
+
+    def fix(c):
+        def rep(m):
+            i = m.group(1)
+            if i in owner:
+                return f'href="{owner[i]}#{i}"'
+            if i in where:
+                return f'href="{target[i]}"'
+            broken.append((hub, i))
+            return m.group(0)
+        return re.sub(r'href="#([^"]+)"', rep, c)
+
+    steps = []
+    for k, c in enumerate(chunks):
+        title = re.sub(r"<[^>]+>", "", re.search(r"<h3 [^>]*>(.*?)</h3>", c, re.S).group(1)).strip()
+        short = re.sub(r"^Phase \d+:\s*", "", title)
+        short = short[:1].upper() + short[1:]
+        steps.append(dict(title=title, short=short if len(short) <= 32 else short[:31] + "…", url=urls[k], q=questions[k],
+                          topics=len(re.findall(r"<h4 ", c)), mins=max(1, round(_words(c) / 200)), html=fix(c),
+                          subs=re.findall(r'<h4 id="([^"]+)">(.*?)</h4>', c)))
+    total = sum(s["mins"] for s in steps)
+    title = html.escape(meta["title"])
+    rail_toc = '<ol class="rail-toc">' + "".join(f'<li><a href="{s["url"]}">{k + 1}. {html.escape(s["short"])}</a></li>'
+                                              for k, s in enumerate(steps)) + "</ol>"
+
+    def write(url, page_title, main_html):
+        (ROOT / url).write_text(render(dict(page_title=f"{page_title} · {site_title}", base='<base href="../">',
+                                            description=html.escape(meta.get("summary", "")), rail=rail(e, rail_toc),
+                                            brand=site_title, main=main_html, script="")), encoding="utf-8")
+
+    # the stepping-stone page
+    cards = "".join(
+        f'<li><a class="stone-card" href="{s["url"]}" style="--stone:{STONE_COLOURS[k % len(STONE_COLOURS)]}">'
+        f'<span class="sc-num">Step {k + 1}</span><span class="sc-title">{html.escape(s["title"])}</span>'
+        f'<span class="sc-q">{html.escape(s["q"])}</span>'
+        f'<span class="sc-meta">{s["topics"]} topics · about {s["mins"]} min'
+        + (' · <b>start here</b>' if k == 0 else '') + '</span></a></li>' for k, s in enumerate(steps))
+    write(hub, f"{meta['title']}: the path", f"""
+<article class="entry tab guided" aria-labelledby="{meta['id']}-path-h">
+  <header class="entry-head">
+    <a class="home" href="index.html">← {site_title}</a>
+    <span class="tag">Deep dive {e['num']} · {len(steps)} steps · about {total} min in all</span>
+    <h1 id="{meta['id']}-path-h">{title}</h1>
+  </header>
+  <div class="guide-hub">
+    <div class="prose guide-intro">{fix(intro)}<p>You don't have to read it in one go. Each step below is its own short page, and every page shows where you are on the path.</p></div>
+    {_stairs(steps)}
+  </div>
+  <ol class="stone-cards">{cards}</ol>
+  <p class="guide-alt">Prefer one long page? <a href="{e['url']}">Read the whole deep dive on one page</a>.</p>
+</article>""")
+
+    # one page per step
+    for k, s in enumerate(steps):
+        bar = "".join(
+            f'<li class="{"here" if j == k else "done" if j < k else ""}"><a href="{t["url"]}"'
+            + (' aria-current="page"' if j == k else '') + f'><span class="pb-n">{j + 1}</span>{html.escape(t["short"])}'
+            + ('<span class="pb-here">You are here</span>' if j == k else '') + '</a></li>' for j, t in enumerate(steps))
+        topics = ""
+        if s["subs"]:
+            topics = ('<details class="step-topics"><summary>' + f'{len(s["subs"])} topics in this step</summary><ol>'
+                      + "".join(f'<li><a href="{s["url"]}#{i}">{re.sub("<[^>]+>", "", t)}</a></li>' for i, t in s["subs"])
+                      + "</ol></details>")
+        body = re.sub(r"<h3 [^>]*>.*?</h3>", "", s["html"], count=1, flags=re.S)
+        prev_l = (f'<a class="prev" href="{steps[k - 1]["url"]}">← Step {k}: {html.escape(steps[k - 1]["short"])}</a>' if k
+                  else f'<a class="prev" href="{hub}">← The path</a>')
+        next_l = (f'<a class="next" href="{steps[k + 1]["url"]}">Step {k + 2}: {html.escape(steps[k + 1]["short"])} →</a>'
+                  if k + 1 < len(steps) else f'<a class="next" href="{hub}">Done. Back to the path →</a>')
+        h3id = re.search(r'<h3 id="([^"]+)"', s["html"]).group(1)
+        write(s["url"], f"Step {k + 1}: {s['title']}", f"""
+<article class="entry tab guided" aria-labelledby="{h3id}">
+  <header class="entry-head">
+    <a class="home" href="{hub}">← {title}: the path</a>
+    <span class="tag">Deep dive {e['num']} · Step {k + 1} of {len(steps)} · about {s['mins']} min</span>
+    <h1 id="{h3id}">{html.escape(s['title'])}</h1>
+    <p class="step-q">{html.escape(s['q'])}</p>
+  </header>
+  <nav class="path-bar" aria-label="Steps in this deep dive"><ol>{bar}</ol></nav>
+  <div class="read-grid">
+    <div class="read-main">
+      {topics}
+      <div class="prose">{body}</div>
+    </div>
+    <aside class="companion" aria-label="Reading progress and key terms"></aside>
+  </div>
+  <nav class="pager" aria-label="Steps">{prev_l}{next_l}</nav>
+</article>""")
+
+
 def _first_sentence(h, meta=None):
     if meta and meta.get("summary"):
         return meta["summary"]
@@ -526,7 +674,7 @@ def main():
   </header>
   <div class="read-grid">
     <div class="read-main">
-      {toc(body, e['url'])}
+      {guide_banner(e)}{toc(body, e['url'])}
       <div class="prose">{body}</div>
     </div>
     <aside class="companion" aria-label="Reading progress and key terms"></aside>
@@ -538,6 +686,11 @@ def main():
         out.write_text(render(dict(page_title=f"{html.escape(meta['title'])} · {site_title}", base='<base href="../">',
                                    description=html.escape(_first_sentence(e["html"], meta)), rail=rail(e, rail_toc),
                                    brand=site_title, main=main_html, script="")), encoding="utf-8")
+
+    # guided paths: a long deep dive also gets a stepping-stone page plus one page per step
+    for e in entries:
+        if e["meta"]["id"] in GUIDES:
+            guided_path(e, GUIDES[e["meta"]["id"]], render, rail, target, where, site_title, broken)
 
     # home page: intro plus a card for every entry; old one-page links (#d-gpu, #d02-3 ...) are sent on to their page
     cards = {}

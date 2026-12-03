@@ -316,6 +316,51 @@ footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line);
   .rail nav { max-height: 40vh; overflow-y: auto; }
   main { padding-top: 28px; }
 }
+
+/* ---------- Guided path: a long deep dive as stepping stones ---------- */
+.guide-banner { display: grid; gap: 2px; max-width: 72ch; margin: 0 0 16px; padding: 12px 16px; border-radius: 8px;
+  background: var(--mark-soft); border-left: 4px solid var(--mark); }
+.guide-banner a { font-weight: 600; color: var(--ink); }
+.guide-banner span { font-size: 14px; color: var(--muted); }
+.guide-hub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; max-width: 1200px; }
+.guide-intro { max-width: 60ch; }
+.stairs { width: 100%; height: auto; overflow: visible; }
+.stairs .stone rect { stroke: #141a22; stroke-width: 2.5; transition: transform .15s ease; }
+.stairs .stone:hover rect, .stairs .stone:focus-visible rect { stroke: #b45309; stroke-width: 3.5; }
+.stairs .stone:focus-visible { outline: none; }
+.stairs .sn { font: 700 26px var(--font-display); fill: #b45309; }
+.stairs .st { font: 600 17px var(--font-display); fill: #141a22; }
+.stairs .ss { font: 400 13px var(--font-body); fill: #3a4350; }
+.stone-cards { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; max-width: 1200px; }
+.stone-card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border-radius: 10px; text-decoration: none; color: #141a22;
+  background: var(--stone); border: 2px solid #141a22; box-shadow: 4px 4px 0 #141a22; transition: transform .15s ease, box-shadow .15s ease; }
+.stone-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #141a22; }
+.sc-num { font: 500 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: #8a3f06; }
+.sc-title { font: 700 20px/1.2 var(--font-display); }
+.sc-q { font-size: 15px; line-height: 1.45; }
+.sc-meta { margin-top: auto; font: 500 13px var(--font-mono); color: #3a4350; }
+.guide-alt { margin: 28px 0 0; color: var(--muted); }
+.step-q { margin: 0; font-size: 18px; color: var(--muted); max-width: 60ch; }
+.path-bar { margin: 4px 0 24px; }
+.path-bar ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.path-bar li { position: relative; }
+.path-bar li:not(:last-child)::after { content: ""; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 2px dashed var(--line); }
+.path-bar a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px;
+  color: var(--ink); text-decoration: none; font-size: 14px; background: var(--sheet-soft, transparent); }
+.path-bar a:hover { border-color: var(--accent); }
+.path-bar .pb-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 600 12px var(--font-mono);
+  border: 1.5px solid currentColor; }
+.path-bar li.done .pb-n { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.path-bar li.done .pb-n::before { content: "\2713"; }
+.path-bar li.done .pb-n { font-size: 0; }
+.path-bar li.done .pb-n::before { font-size: 12px; }
+.path-bar li.here a { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.path-bar .pb-here { font: 500 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: var(--mark); color: #fff; }
+.step-topics { max-width: 72ch; margin: 0 0 22px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.step-topics summary { cursor: pointer; font-weight: 600; }
+.step-topics ol { margin: 10px 0 4px; padding-left: 22px; font-size: 14px; }
+@media (max-width: 900px) { .guide-hub { grid-template-columns: 1fr; } .stairs { max-width: 560px; } }
 </style>
 </head>
 <body>

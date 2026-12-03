@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Step 1: Phase 1: filtering · Kubernetes deep dives</title>
+<meta name="description" content="Why a pod stays Pending, how nodes get points, and why a soft rule can lose.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
+   scenario entries on the right; every diagram sits on a white "sheet". */
+:root {
+  --paper: #f3f5f7;
+  --sheet: #ffffff;
+  --ink: #141a22;
+  --muted: #56606d;
+  --line: #d5dbe2;
+  --accent: #1d4ed8;
+  --accent-soft: #e3eafc;
+  --mark: #b45309;
+  --mark-soft: #fdf0dc;
+  --tool: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+    --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+  --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px;
+  border-right: 1px solid var(--line); }
+.rail .brand { font: 600 18px/1.25 var(--font-display); margin: 0 0 18px; }
+.rail h3 { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 22px 0 8px; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+  font-size: 14px; line-height: 1.35; }
+.rail a b { font: 500 12px var(--font-mono); color: var(--accent); margin-right: 6px; }
+.rail a:hover, .rail a.current { background: var(--accent-soft); }
+
+main { padding: 48px clamp(16px, 4vw, 56px) 80px; max-width: 1560px; min-width: 0; }
+.hero h1 { font: 700 clamp(32px, 4.4vw, 52px)/1.05 var(--font-display); margin: 0 0 14px; text-wrap: balance; }
+.hero .sub { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
+.hero .prose { max-width: 70ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.stats li { font: 500 13px var(--font-mono); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums; }
+
+.part { margin: 64px 0 8px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.part h2 { font: 700 30px/1.15 var(--font-display); margin: 0 0 6px; }
+.part p { color: var(--muted); margin: 0; max-width: 70ch; }
+
+.entry { margin: 40px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+.entry-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.tag { font: 500 13px var(--font-mono); color: var(--accent); }
+.deep .tag { color: var(--mark); }
+.entry h2 { font: 600 clamp(24px, 2.6vw, 32px)/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12px var(--font-mono); background: var(--accent-soft); color: var(--accent);
+  padding: 3px 8px; border-radius: 4px; }
+
+.diagram { margin: 0 0 22px; position: relative; }
+.diagram .open { position: relative; display: block; width: 100%; padding: 14px; border: 1px solid var(--line);
+  background: var(--sheet); border-radius: 10px; cursor: zoom-in; }
+.diagram .open { overflow-x: auto; overflow-y: hidden; }
+.diagram img { display: block; height: auto; max-width: none; }
+.diagram .scrollnote { display: block; margin-top: 6px; font: 500 12px var(--font-mono); color: var(--muted); }
+.diagram .hint { position: absolute; right: 12px; bottom: 12px; font: 500 12px var(--font-mono);
+  background: #141a22; color: #fff; padding: 5px 9px; border-radius: 5px; opacity: .85; }
+
+.prose { max-width: 72ch; }
+.prose h3x { font: 600 19px/1.3 var(--font-display); margin: 26px 0 6px; letter-spacing: .01em; }
+.prose p, .prose li { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 22px; margin: 0 0 12px; }
+.prose code { font: 14px var(--font-mono); background: var(--mark-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.related { font-size: 14px; color: var(--muted); }
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+
+.byline { font: 500 14px var(--font-mono); color: var(--muted); margin: -8px 0 18px; }
+.railnote { margin-top: 22px; font-size: 13px; }
+.rail li.notes a b { color: var(--mark); }
+.toc { margin: 0 0 22px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-soft, transparent); max-width: 72ch; }
+.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 28px; font-size: 14px; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+.prose h3 { font: 600 22px/1.25 var(--font-display); margin: 44px 0 8px; padding-top: 14px; border-top: 1px dashed var(--line); text-wrap: balance; }
+.prose h3:first-child { margin-top: 8px; }
+.prose figure.diagram { margin: 16px 0 16px; max-width: none; }
+.prose { max-width: 980px; }
+.prose > p, .prose > ul, .prose > ol, .prose > blockquote { max-width: 72ch; }
+.prose blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--mark); background: var(--mark-soft); border-radius: 0 6px 6px 0; }
+.prose blockquote p { margin: 0; }
+.prose pre { max-width: 88ch; margin: 8px 0 14px 22px; padding: 12px 14px; background: #0f1720; color: #e6edf3; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--font-mono); }
+.prose pre code { background: none; padding: 0; font: inherit; color: inherit; }
+.prose mark.kw-tool { background: none; color: var(--tool); font-weight: 600; }
+.prose pre.snippet .ln { display: block; min-height: 1.55em; white-space: pre; }
+.prose pre.snippet .tk { color: #7dd3fc; }
+.prose pre.snippet .tc { color: #8b949e; font-style: italic; }
+.prose pre.snippet .kl { background: rgba(250, 204, 21, .16); box-shadow: inset 3px 0 #facc15; margin: 0 -14px; padding: 0 14px; color: #fff3c4; }
+.prose pre.snippet .kl .tk { color: #fde68a; font-weight: 600; }
+.prose pre.snippet .kl .tc { color: #e5c76b; }
+.prose pre.snippet.numbered { counter-reset: kl; }
+.prose pre.snippet.numbered .ln { padding-left: 26px; }
+.prose pre.snippet.numbered .kl { position: relative; padding-left: 40px; }
+.prose pre.snippet.numbered .kl::before { counter-increment: kl; content: counter(kl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #facc15; color: #1e293b; font: 700 10px/16px var(--font-mono); text-align: center; }
+.legend mark { margin-right: 2px; }
+.prose table code { white-space: nowrap; }
+.prose table { border-collapse: collapse; margin: 10px 0 14px; font-size: 14.5px; max-width: 100%; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose thead th { background: var(--accent-soft); font-weight: 600; }
+/* colour-coded plugin tables: a row has the colour of the pod-spec field that triggers it */
+.prose table.plugmap td:first-child { padding-left: 16px; }
+.prose table.plugmap tr.g1 td { background: hsla(2, 80%, 55%, 0.18); }
+.prose table.plugmap tr.g1 td:first-child { box-shadow: inset 6px 0 0 hsl(2, 70%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g2 td { background: hsla(28, 90%, 55%, 0.2); }
+.prose table.plugmap tr.g2 td:first-child { box-shadow: inset 6px 0 0 hsl(28, 80%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g3 td { background: hsla(52, 95%, 50%, 0.24); }
+.prose table.plugmap tr.g3 td:first-child { box-shadow: inset 6px 0 0 hsl(52, 85%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g4 td { background: hsla(85, 70%, 50%, 0.22); }
+.prose table.plugmap tr.g4 td:first-child { box-shadow: inset 6px 0 0 hsl(85, 60%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g5 td { background: hsla(140, 60%, 45%, 0.2); }
+.prose table.plugmap tr.g5 td:first-child { box-shadow: inset 6px 0 0 hsl(140, 50%, 33%); padding-left: 16px; }
+.prose table.plugmap tr.g6 td { background: hsla(172, 70%, 42%, 0.2); }
+.prose table.plugmap tr.g6 td:first-child { box-shadow: inset 6px 0 0 hsl(172, 60%, 30%); padding-left: 16px; }
+.prose table.plugmap tr.g7 td { background: hsla(195, 85%, 50%, 0.2); }
+.prose table.plugmap tr.g7 td:first-child { box-shadow: inset 6px 0 0 hsl(195, 75%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g8 td { background: hsla(220, 80%, 58%, 0.2); }
+.prose table.plugmap tr.g8 td:first-child { box-shadow: inset 6px 0 0 hsl(220, 70%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g9 td { background: hsla(258, 65%, 62%, 0.2); }
+.prose table.plugmap tr.g9 td:first-child { box-shadow: inset 6px 0 0 hsl(258, 55%, 50%); padding-left: 16px; }
+.prose table.plugmap tr.g10 td { background: hsla(295, 65%, 58%, 0.2); }
+.prose table.plugmap tr.g10 td:first-child { box-shadow: inset 6px 0 0 hsl(295, 55%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g11 td { background: hsla(328, 85%, 58%, 0.2); }
+.prose table.plugmap tr.g11 td:first-child { box-shadow: inset 6px 0 0 hsl(328, 75%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g12 td { background: hsla(210, 12%, 50%, 0.24); }
+.prose table.plugmap tr.g12 td:first-child { box-shadow: inset 6px 0 0 hsl(210, 10%, 38%); padding-left: 16px; }
+.prose table.mini td:not(:first-child), .prose table.mini th:not(:first-child) { text-align: center; }
+.prose table.mini tr.sum td { font-weight: 600; background: rgba(127,127,127,.06); }
+.prose table.mini td.no { color: #b91c1c; font-weight: 600; }
+.prose table.mini td.yes { color: #15803d; font-weight: 600; }
+.prose div.anchor { scroll-margin-top: 80px; }
+.prose .acc-region { margin: 6px 0 14px; }
+.prose .acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+.prose .acc-tools button { font: 500 12.5px var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); cursor: pointer; }
+.prose .acc-tools button:hover { background: var(--accent-soft); }
+.prose details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: rgba(127,127,127,.03); }
+.prose details.acc[open] { background: transparent; box-shadow: 0 1px 0 var(--line); }
+.prose details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; }
+.prose details.acc > summary::-webkit-details-marker { display: none; }
+.prose details.acc > summary::after { content: "▸"; margin-left: auto; color: var(--accent); transition: transform .15s; }
+.prose details.acc[open] > summary::after { transform: rotate(90deg); }
+.prose details.acc > summary:hover { color: var(--accent); }
+.prose .acc-num { flex: none; min-width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.prose details.acc.gd { margin-top: 18px; border-style: dashed; }
+.prose details.acc.gd > summary .acc-title { text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; color: var(--accent); }
+.prose .acc-count { font-weight: 400; font-size: 13px; color: var(--muted); }
+.prose details.acc.gd .acc-body { padding-left: 16px; }
+.prose .acc-body { padding: 0 16px 10px 48px; }
+.prose details.acc.step .acc-body { padding-left: 16px; }
+.prose details.acc.step > summary .acc-title { font-weight: 600; }
+.prose .acc-body > p:first-child { margin-top: 0; }
+.prose mark.kw { background: none; color: var(--accent); font-weight: 600; }
+.prose mark.kw-act { background: var(--mark-soft); color: var(--mark); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+.prose > p > strong:first-child, .prose blockquote > p > strong:first-child { font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-right: 4px; }
+.prose strong { color: var(--ink); }
+.key-legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+.post .tag { color: var(--mark); }
+.design .tag { color: var(--tool); }
+.rail li.design a b { color: var(--tool); }
+@media (max-width: 700px) { .toc ol { columns: 1; } }
+
+/* Full-screen viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; background: rgba(12,15,20,.94); }
+.viewer.on { display: flex; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; flex-wrap: wrap; }
+.vbar .vt { flex: 1; min-width: 0; font: 600 16px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar button, .vbar a { font: 500 13px var(--font-mono); color: #fff; background: #2a3340; border: 1px solid #3c4756;
+  border-radius: 6px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+.vbar button:hover, .vbar a:hover { background: #3a4656; }
+.stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: #fff; margin: 0 14px 14px; border-radius: 8px; }
+.stage.drag { cursor: grabbing; }
+.stage img { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-drag: none; max-width: none; max-height: none; }
+.vhelp { color: #c9d1db; font: 12px var(--font-mono); padding: 0 14px 10px; }
+
+/* one page per entry */
+.entry-head .home { font: 500 13px var(--font-mono); text-decoration: none; }
+.entry-head h1 { font: 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+.entry { margin-top: 0; padding-top: 0; border-top: 0; }
+.toc .toc-h { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+.toc ol { columns: 1; }
+.toc ol.sub { columns: 1; list-style: none; padding: 0; margin: 3px 0 8px; display: flex; flex-wrap: wrap; gap: 3px 0; font-size: 13.5px; }
+.toc ol.sub li { margin: 0; }
+.toc ol.sub li:not(:last-child)::after { content: "·"; color: var(--muted); margin: 0 8px; }
+.toc > ol > li { margin-top: 6px; font-weight: 600; }
+.toc ol.sub li { font-weight: 400; }
+.prose h4 { font: 600 18px/1.3 var(--font-display); margin: 30px 0 6px; text-wrap: balance; }
+.prose h4 + pre, .prose h4 + figure { margin-top: 8px; }
+.open-layout .prose pre { margin-left: 0; }
+.open-layout .prose blockquote { max-width: 72ch; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin: 56px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-weight: 600; }
+.rail .rail-toc { list-style: none; margin: 2px 0 8px 10px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-soft); }
+.rail .rail-toc a { font-size: 13px; padding: 3px 6px; color: var(--muted); }
+.rail .rail-toc a:hover { color: var(--ink); }
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; background: rgba(127,127,127,.03); }
+.card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.card .cnum { font: 500 12px var(--font-mono); color: var(--accent); }
+.card .ct { font: 600 18px/1.25 var(--font-display); }
+.card .cd { font-size: 14px; color: var(--muted); }
+.card .cm { font: 500 12px var(--font-mono); color: var(--muted); }
+#designs .card .cnum { color: var(--tool); }
+
+/* Reading companion: the empty right margin of an entry page. It fills in as you read:
+   a section map that lights up, and the key terms you scroll past "fly" over into it. */
+.companion { display: none; }
+@media (min-width: 1360px) {
+  .read-grid { display: grid; grid-template-columns: minmax(0, 980px) 280px; gap: 0 44px; align-items: start; }
+  .read-main { min-width: 0; }
+  .companion { display: block; position: sticky; top: 20px; }
+}
+.cmp { --tool-soft: color-mix(in srgb, var(--tool) 14%, transparent); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 40px); font-size: 13px; line-height: 1.4; }
+.cmp-reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+  transition-delay: calc(var(--k, 0) * 140ms); }
+.companion.awake .cmp-reveal { opacity: 1; transform: none; }
+.cmp-card { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--accent-soft) 22%, transparent); }
+.cmp-label { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cmp-count { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cmp-meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--tool)); transition: transform .35s ease-out; }
+.cmp-stats { margin: 8px 0 0; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-stats b { color: var(--ink); }
+.cmp-map { flex: 0 1 auto; min-height: 96px; overflow-y: auto; position: relative; scrollbar-width: thin; overscroll-behavior: contain; }
+.cmp-map ol { list-style: none; margin: 0; padding: 0; }
+.cmp-sec { position: relative; padding: 0 0 10px 24px; }
+.cmp-sec::before, .cmp-sec::after { content: ""; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 2px; border-radius: 2px; }
+.cmp-sec::before { background: var(--line); }
+.cmp-sec::after { background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); transition: transform .3s ease-out; }
+.cmp-sec:last-child::before, .cmp-sec:last-child::after { display: none; }
+.cmp-sec > a { display: block; color: var(--muted); text-decoration: none; font-weight: 500; opacity: .55; transition: opacity .5s, color .5s; }
+.cmp-sec > a::before { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--paper); transition: background .4s, border-color .4s, box-shadow .4s; }
+.cmp-sec.seen > a { opacity: 1; }
+.cmp-sec.done > a::before { background: var(--accent); border-color: var(--accent); }
+.cmp-sec.current > a { color: var(--ink); opacity: 1; font-weight: 600; }
+.cmp-sec.current > a::before { border-color: var(--accent); background: var(--sheet); animation: cmpPulse 2.2s ease-out infinite; }
+.cmp-sec > a:hover { color: var(--accent); opacity: 1; }
+.cmp-subwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.2,.8,.2,1); }
+.cmp-sec.current .cmp-subwrap { grid-template-rows: 1fr; }
+.cmp-sub { position: relative; min-height: 0; overflow: hidden auto; max-height: 30vh; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
+.cmp-sec.current .cmp-sub { padding-top: 6px; }
+.cmp-sub li { opacity: 0; }
+.cmp-sec.current .cmp-sub li { animation: cmpIn .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--k, 0) * 40ms); }
+.cmp-sub a { display: flex; gap: 6px; padding: 2px 4px; border-radius: 5px; color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.cmp-sub a::before { content: "○"; flex: none; width: 1em; color: var(--line); transition: color .3s; }
+.cmp-sub a.done::before { content: "✓"; color: var(--tool); }
+.cmp-sub a.here { color: var(--ink); background: var(--accent-soft); }
+.cmp-sub a.here::before { content: "●"; color: var(--accent); }
+.cmp-sub a:hover { color: var(--accent); }
+.cmp-terms { display: flex; flex-direction: column; flex: 1 1 200px; min-height: 200px; }
+.cmp-empty { margin: 0; color: var(--muted); font-style: italic; }
+.cmp-chips { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; min-height: 0;
+  scrollbar-width: thin; }
+.cmp-chip, .cmp-ghost { font: 500 12px/1.2 var(--font-body); padding: 3px 8px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.cmp-chip { cursor: pointer; background: var(--accent-soft); color: var(--accent); }
+.cmp-chip.act, .cmp-ghost.act { background: var(--mark-soft); color: var(--mark); }
+.cmp-chip.tool, .cmp-ghost.tool { background: var(--tool-soft, rgba(15,118,110,.14)); color: var(--tool); }
+.cmp-ghost { background: var(--accent-soft); color: var(--accent); }
+.cmp-chip:hover { border-color: currentColor; }
+.cmp-chips li.wait { visibility: hidden; }
+.cmp-chips li.pop .cmp-chip { animation: cmpPop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.cmp-legend { display: flex; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 11.5px; }
+.cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: var(--accent); }
+.cmp-legend i.act { background: var(--mark); }
+.cmp-legend i.tool { background: var(--tool); }
+.cmp-ghost { position: fixed; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 6px 18px rgba(20,26,34,.18); will-change: transform; }
+.prose mark.cmp-absorb { animation: cmpGlow 1s ease-out; border-radius: 3px; }
+.prose mark.cmp-flash { animation: cmpGlow 1.6s ease-out 2; border-radius: 3px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cmpPop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes cmpGlow { 0% { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-reveal, .cmp-sec::after, .cmp-meter span, .cmp-subwrap { transition: none; }
+  .cmp-sec.current .cmp-sub li, .cmp-chips li.pop .cmp-chip, .cmp-sec.current > a::before { animation: none; }
+  .cmp-sub li { opacity: 1; }
+}
+@media print { .companion { display: none !important; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+  .rail nav { max-height: 40vh; overflow-y: auto; }
+  main { padding-top: 28px; }
+}
+
+/* ---------- Guided path: a long deep dive as stepping stones ---------- */
+.guide-banner { display: grid; gap: 2px; max-width: 72ch; margin: 0 0 16px; padding: 12px 16px; border-radius: 8px;
+  background: var(--mark-soft); border-left: 4px solid var(--mark); }
+.guide-banner a { font-weight: 600; color: var(--ink); }
+.guide-banner span { font-size: 14px; color: var(--muted); }
+.guide-hub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; max-width: 1200px; }
+.guide-intro { max-width: 60ch; }
+.stairs { width: 100%; height: auto; overflow: visible; }
+.stairs .stone rect { stroke: #141a22; stroke-width: 2.5; transition: transform .15s ease; }
+.stairs .stone:hover rect, .stairs .stone:focus-visible rect { stroke: #b45309; stroke-width: 3.5; }
+.stairs .stone:focus-visible { outline: none; }
+.stairs .sn { font: 700 26px var(--font-display); fill: #b45309; }
+.stairs .st { font: 600 17px var(--font-display); fill: #141a22; }
+.stairs .ss { font: 400 13px var(--font-body); fill: #3a4350; }
+.stone-cards { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; max-width: 1200px; }
+.stone-card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border-radius: 10px; text-decoration: none; color: #141a22;
+  background: var(--stone); border: 2px solid #141a22; box-shadow: 4px 4px 0 #141a22; transition: transform .15s ease, box-shadow .15s ease; }
+.stone-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #141a22; }
+.sc-num { font: 500 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: #8a3f06; }
+.sc-title { font: 700 20px/1.2 var(--font-display); }
+.sc-q { font-size: 15px; line-height: 1.45; }
+.sc-meta { margin-top: auto; font: 500 13px var(--font-mono); color: #3a4350; }
+.guide-alt { margin: 28px 0 0; color: var(--muted); }
+.step-q { margin: 0; font-size: 18px; color: var(--muted); max-width: 60ch; }
+.path-bar { margin: 4px 0 24px; }
+.path-bar ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.path-bar li { position: relative; }
+.path-bar li:not(:last-child)::after { content: ""; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 2px dashed var(--line); }
+.path-bar a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px;
+  color: var(--ink); text-decoration: none; font-size: 14px; background: var(--sheet-soft, transparent); }
+.path-bar a:hover { border-color: var(--accent); }
+.path-bar .pb-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 600 12px var(--font-mono);
+  border: 1.5px solid currentColor; }
+.path-bar li.done .pb-n { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.path-bar li.done .pb-n::before { content: "\2713"; }
+.path-bar li.done .pb-n { font-size: 0; }
+.path-bar li.done .pb-n::before { font-size: 12px; }
+.path-bar li.here a { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.path-bar .pb-here { font: 500 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: var(--mark); color: #fff; }
+.step-topics { max-width: 72ch; margin: 0 0 22px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.step-topics summary { cursor: pointer; font-weight: 600; }
+.step-topics ol { margin: 10px 0 4px; padding-left: 22px; font-size: 14px; }
+@media (max-width: 900px) { .guide-hub { grid-template-columns: 1fr; } .stairs { max-width: 560px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="rail">
+    <p class="brand"><a href="index.html" style="color:inherit;text-decoration:none">Kubernetes deep dives</a></p>
+    <nav aria-label="Contents">
+      <h3>Deep dives</h3><ul><li class=""><a href="deep-dives/d01-scheduler.html" class="current" aria-current="page"><b>01</b> Kubernetes Scheduler</a><ol class="rail-toc"><li><a href="deep-dives/d01-scheduler-step-1.html">1. Filtering</a></li><li><a href="deep-dives/d01-scheduler-step-2.html">2. Scoring plugins</a></li><li><a href="deep-dives/d01-scheduler-step-3.html">3. Score × weight</a></li><li><a href="deep-dives/d01-scheduler-step-4.html">4. When a preferred affinity loses</a></li></ol></li><li class=""><a href="deep-dives/d02-gpu.html"><b>02</b> Kubernetes and GPU</a></li><li class=""><a href="deep-dives/d03-multischeduler.html"><b>03</b> Kubernetes Multi-Scheduler</a></li><li class=""><a href="deep-dives/d04-batch-realtime.html"><b>04</b> Batch and real-time: sharing a cluster</a></li><li class=""><a href="deep-dives/d05-cgroups.html"><b>05</b> cgroups</a></li><li class=""><a href="deep-dives/d06-challenges-1.html"><b>06</b> Challenges 1</a></li><li class=""><a href="deep-dives/d07-multitenancy.html"><b>07</b> Kubernetes Multi-tenancy</a></li><li class=""><a href="deep-dives/d08-stateful.html"><b>08</b> Kubernetes Stateful workloads</a></li><li class=""><a href="deep-dives/d09-pod-networking.html"><b>09</b> EKS Pod Networking</a></li><li class=""><a href="deep-dives/d10-networking.html"><b>10</b> Kubernetes Networking</a></li><li class=""><a href="deep-dives/d11-challenges-2.html"><b>11</b> Challenges 2</a></li><li class=""><a href="deep-dives/d12-optimization.html"><b>12</b> EKS Optimization</a></li><li class=""><a href="deep-dives/d13-security.html"><b>13</b> Kubernetes Security</a></li><li class=""><a href="deep-dives/d14-storage-basics.html"><b>14</b> StorageClass, PV and PVC</a></li><li class=""><a href="deep-dives/d15-ai-hardware-network.html"><b>15</b> AI hardware and network path</a></li><li class=""><a href="deep-dives/d16-data-and-model-loading.html"><b>16</b> Training data and model loading</a></li><li class=""><a href="deep-dives/d17-finetune-examples.html"><b>17</b> Fine-tuning and worked examples</a></li><li class=""><a href="deep-dives/d18-data-pipeline-platforms.html"><b>18</b> Data and pipeline platforms</a></li></ul>
+<h3>Designs</h3><ul><li class="design"><a href="designs/ds01-sandboxing.html"><b>01</b> Sandboxing and secure execution</a></li><li class="design"><a href="designs/ds02-multicluster-compute.html"><b>02</b> Multi-cluster CPU and GPU platform</a></li><li class="design"><a href="designs/ds05-networking.html"><b>05</b> Networking across clouds and clusters</a></li><li class="design"><a href="designs/ds07-scaling-rl.html"><b>07</b> Scaling RL</a></li><li class="design"><a href="designs/ds08-long-horizon.html"><b>08</b> Long-horizon reasoning</a></li><li class="design"><a href="designs/ds40-inference-engine-comparison.html"><b>40</b> Comparing inference engines</a></li></ul>
+<h3>Further research</h3><ul><li class="notes"><a href="notes/p01-serving-llms.html">Serving LLMs on Kubernetes</a></li><li class="notes"><a href="notes/p02-model-data.html">Getting model weights into pods</a></li><li class="notes"><a href="notes/p03-running-in-production.html">Running LLMs in production</a></li><li class="notes"><a href="notes/p04-observing-llms.html">Observing LLMs</a></li><li class="notes"><a href="notes/p05-customizing-models.html">Customizing models</a></li><li class="notes"><a href="notes/p06-ai-applications.html">RAG and agents on Kubernetes</a></li><li class="notes"><a href="notes/p07-agents-in-production.html">Running agents in production</a></li></ul>
+    </nav>
+  </aside>
+  <main>
+    
+<article class="entry tab guided" aria-labelledby="d01-1">
+  <header class="entry-head">
+    <a class="home" href="deep-dives/d01-scheduler-path.html">← How kube-scheduler picks a node: the path</a>
+    <span class="tag">Deep dive 01 · Step 1 of 4 · about 28 min</span>
+    <h1 id="d01-1">Phase 1: filtering</h1>
+    <p class="step-q">Which nodes is the pod even allowed on?</p>
+  </header>
+  <nav class="path-bar" aria-label="Steps in this deep dive"><ol><li class="here"><a href="deep-dives/d01-scheduler-step-1.html" aria-current="page"><span class="pb-n">1</span>Filtering<span class="pb-here">You are here</span></a></li><li class=""><a href="deep-dives/d01-scheduler-step-2.html"><span class="pb-n">2</span>Scoring plugins</a></li><li class=""><a href="deep-dives/d01-scheduler-step-3.html"><span class="pb-n">3</span>Score × weight</a></li><li class=""><a href="deep-dives/d01-scheduler-step-4.html"><span class="pb-n">4</span>When a preferred affinity loses</a></li></ol></nav>
+  <div class="read-grid">
+    <div class="read-main">
+      <details class="step-topics"><summary>19 topics in this step</summary><ol><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-insufficient-resources-the-fit-check">Insufficient resources: the fit check</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-when-would-you-write-a-kubeschedulerconfiguration">When would you write a KubeSchedulerConfiguration?</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-node-selector-mismatch">Node selector mismatch</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-taints-and-tolerations-the-keep-out-sign">Taints and tolerations: the "keep out" sign</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-affinity-and-anti-affinity-rules">Affinity and anti-affinity rules</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-can-one-pod-use-all-of-these-rules-together">Can one pod use all of these rules together?</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-why-taints-tolerations-and-affinity-usually-go-together">Why taints, tolerations and affinity usually go together</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-the-long-affinity-names-decoded">The long affinity names, decoded</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-what-topologykey-does">What topologyKey does</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-moving-a-pod-when-things-change-noexecute-taints">Moving a pod when things change: NoExecute taints</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-doesn-t-a-toleration-defeat-noexecute">Doesn't a toleration defeat NoExecute?</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-moving-a-pod-when-things-change-the-descheduler">Moving a pod when things change: the descheduler</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-full-example-dedicated-gpu-nodes">Full example: dedicated GPU nodes</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-why-does-this-example-have-two-tolerations">Why does this example have two tolerations?</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-topology-spread-constraints-keeping-replicas-balanced">Topology spread constraints: keeping replicas balanced</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-using-pod-anti-affinity-and-topology-spread-together">Using pod anti-affinity and topology spread together</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-port-conflicts">Port conflicts</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-filtering-for-gpus">Filtering for GPUs</a></li><li><a href="deep-dives/d01-scheduler-step-1.html#d-scheduler-filtering-runs-one-pod-at-a-time">Filtering runs one pod at a time</a></li></ol></details>
+      <div class="prose">
+<p>A developer deploys a new service, but the pod never starts. It stays in <code>Pending</code>, and <code>kubectl describe pod</code> says <code>0/12 nodes are available</code>. The developer is confused. The monitoring dashboard shows every node at about 35% CPU, so there seems to be lots of room. Why won't Kubernetes place the pod? And how do you find the rule that is blocking it?</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d01-1.svg" data-title="Phase 1: filtering" aria-label="Open diagram full screen: Phase 1: filtering"><img src="diagrams/sections/d01-1.svg" alt="Diagram: Phase 1: filtering" width="2207" height="532" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p>The scheduler picks a node in two phases, <strong>filtering</strong> and then <strong>scoring</strong>, and then it <mark class="kw-act">binds</mark> the pod to the node it chose. This picture shows the first phase. Here the scheduler looks for every node that is physically and logically able to host the pod. Each node goes through a row of checks. These checks are called <mark class="kw-act">filter</mark> plugins (an older name for them is "predicates"). If a node fails even one check, it is out.</p>
+<ul>
+<li>The box labelled "EKS Scheduler" is the Kubernetes scheduler. It is the "brain" that decides where every new pod lives.</li>
+<li>Phase 1 is filtering, also called the "predicate" phase. It has one job: keep only the nodes that can run the pod.</li>
+</ul>
+<p>The checks below are the common reasons a node gets filtered out.</p>
+<h4 id="d-scheduler-insufficient-resources-the-fit-check">Insufficient resources: the fit check</h4>
+<p>This check explains the developer's problem. The scheduler counts what pods <strong>request</strong>. It does not look at what they actually <strong>use</strong>. The dashboard, on the other hand, shows real usage. So a node can be 35% busy and still be fully booked on paper.</p>
+<p>Here is how the check works. The scheduler starts with the node's <strong>allocatable</strong> CPU and memory. That is the node's capacity minus what is held back for the <mark class="kw-tool">kubelet</mark>, the operating system and the <mark class="kw-act">eviction</mark> buffer. It subtracts the <em>requests</em> of the pods already on the node. Then it checks that what is left is at least as big as the new pod's request. The answer is just yes or no. This step is not <mark class="kw-act">bin-packing</mark>. In other words, it only asks whether the pod fits on a node. Picking the best of the nodes that fit happens later.</p>
+<p>A worked example with one node:</p>
+<ul>
+<li>The node has 4 CPU cores of capacity and about <strong>3.9 allocatable</strong>.</li>
+<li>Three pods already run there. Pod A requests 1.5 cores and uses 0.3. Pod B requests 1.5 and uses 0.5. Pod C requests 0.8 and uses 0.6.</li>
+<li>Together they reserve <strong>3.8 cores</strong> but use only <strong>1.4</strong>. That is about 35% of the node, and the dashboard shows that 35%.</li>
+<li>The new pod requests 0.5 cores. The scheduler works out 3.9 − 3.8 = <strong>0.1 cores left</strong>. That is less than 0.5, so the node fails the filter, even though about 2.5 cores sit idle.</li>
+</ul>
+<p>Here are the same numbers side by side:</p>
+<table class="mini"><thead><tr><th>CPU cores</th><th>Scheduler's view (requests)</th><th>Dashboard's view (real usage)</th></tr></thead><tbody><tr><td>Pod A</td><td>1.5</td><td>0.3</td></tr><tr><td>Pod B</td><td>1.5</td><td>0.5</td></tr><tr><td>Pod C</td><td>0.8</td><td>0.6</td></tr><tr class="sum"><td>Total on the node</td><td>3.8 of 3.9 allocatable</td><td>1.4 (about 35%)</td></tr><tr class="sum"><td>Room left</td><td>0.1</td><td>about 2.5</td></tr><tr class="verdict"><td>New pod needs 0.5</td><td class="no">✗ doesn't fit: node filtered out</td><td class="yes">✓ would easily fit</td></tr></tbody></table>
+
+<p>All 12 nodes look like this one. The result is <code>0/12 nodes are available: 12 Insufficient cpu</code>, which is exactly the message the developer saw.</p>
+<p>Why does Kubernetes work this way? A request is a promise. If pod A suddenly needs its full 1.5 cores, it must be able to get them. So the scheduler can't give that reserved space to another pod just because it happens to be idle right now. The usual fix is to make the requests match real usage, rather than adding nodes. Tools like <mark class="kw-tool">Goldilocks</mark> or the Vertical Pod Autoscaler help with that.</p>
+<p>The part of the scheduler that runs this check is a plugin called <strong>NodeResourcesFit</strong>. The scheduler is built from many internal modules like this, for both filtering and <mark class="kw-act">scoring</mark>. <mark class="kw">NodeResourcesFit</mark> is built into <mark class="kw-tool">kube-scheduler</mark> and switched on by default, so there is nothing to install or enable.</p>
+<p>Your pod only supplies the <code>requests</code>. You never name the plugin. The plugin's own settings live in the scheduler's configuration. <a href="deep-dives/d01-scheduler-step-1.html#fit-check-yaml">The YAML just below</a> shows both: first your pod, and then the scheduler's configuration with its default values.</p>
+<p>You normally don't write that configuration. The <code>KubeSchedulerConfiguration</code> in the second half of the YAML is only there to show the hidden defaults. They already apply without it. You would write one only to change them, and on managed control planes like EKS you can't change the default scheduler at all.</p>
+<p>Passing the check is a plain yes. A nearly full node with just enough room passes just as well as an almost empty node. Choosing between them happens later, in scoring. There the default (<mark class="kw">LeastAllocated</mark>) <mark class="kw-act">spreads</mark> pods out, and bin-packing (<mark class="kw">MostAllocated</mark>) has to be turned on on purpose. See <a href="deep-dives/d01-scheduler-step-2.html#d01-3">Phase 2: scoring plugins</a>.</p>
+<div id="fit-check-yaml" class="anchor"></div>
+
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: api</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: api</span><span class="ln">    <span class="tk">image</span>: my-company/api:1.4</span><span class="ln">    <span class="tk">resources</span>:</span><span class="ln kl">      <span class="tk">requests</span>:          <span class="tc"># the scheduler adds up requests, not real usage</span></span><span class="ln kl">        <span class="tk">cpu</span>: &quot;500m&quot;</span><span class="ln kl">        <span class="tk">memory</span>: &quot;1Gi&quot;</span><span class="ln">---</span><span class="ln"><span class="tc"># kube-scheduler's own config file, passed with --config. NOT applied with kubectl.</span></span><span class="ln"><span class="tc"># Without it, the scheduler uses these same built-in defaults.</span></span><span class="ln"><span class="tk">apiVersion</span>: kubescheduler.config.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: KubeSchedulerConfiguration</span><span class="ln"><span class="tk">profiles</span>:</span><span class="ln">- <span class="tk">schedulerName</span>: default-scheduler</span><span class="ln">  <span class="tk">pluginConfig</span>:</span><span class="ln kl">  - <span class="tk">name</span>: NodeResourcesFit     <span class="tc"># filter: does the pod fit? + score: which node is best?</span></span><span class="ln">    <span class="tk">args</span>:</span><span class="ln">      <span class="tk">scoringStrategy</span>:</span><span class="ln kl">        <span class="tk">type</span>: LeastAllocated   <span class="tc"># the default (spread); MostAllocated = bin-pack</span></span><span class="ln">        <span class="tk">resources</span>:</span><span class="ln">        - <span class="tk">name</span>: cpu</span><span class="ln">          <span class="tk">weight</span>: 1</span><span class="ln">        - <span class="tk">name</span>: memory</span><span class="ln">          <span class="tk">weight</span>: 1</span></code></pre>
+<h4 id="d-scheduler-when-would-you-write-a-kubeschedulerconfiguration">When would you write a KubeSchedulerConfiguration?</h4>
+<p>Only when you want to <em>change</em> the scheduler's built-in settings. There are two things to know first.</p>
+<p>It isn't a Kubernetes object. It has an <code>apiVersion</code> and a <code>kind</code>, but you don't <code>kubectl apply</code> it, and the API would reject it if you tried. It is a config file that the kube-scheduler program reads when it starts. You pass it with <code>--config</code>.</p>
+<p>Where you can use it depends on who runs the scheduler:</p>
+<ul>
+<li><strong>Self-managed clusters</strong> (for example kubeadm). You point the scheduler's static pod at your own file. For example, you can switch to MostAllocated bin-packing or change plugin weights.</li>
+<li><strong>Managed clusters</strong> (EKS, GKE, AKS). The provider runs the default scheduler, so you can't change its file. EKS does expose one scoring setting, spread or pack by resource use, which is covered under LeastAllocated below. For anything else, you run a second scheduler as a normal Deployment. It gets its own <code>KubeSchedulerConfiguration</code> from a ConfigMap, and you point specific pods at it with <code>schedulerName</code>. <mark class="kw-tool">Volcano</mark> and <mark class="kw-tool">KAI</mark> work the same way, as replacement schedulers.</li>
+</ul>
+<p>For the full list of built-in plugins, and what changes once a second scheduler shares the cluster, see <a href="deep-dives/d03-multischeduler.html#d01-9">Built-in plugins, and what a second scheduler changes</a> in the Kubernetes Multi-Scheduler deep dive.</p>
+<h4 id="d-scheduler-node-selector-mismatch">Node selector mismatch</h4>
+<p>If the pod has a <code>nodeSelector</code>, for example <code>disktype: ssd</code>, then every node without that exact label is dropped.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: api</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln kl">  <span class="tk">nodeSelector</span>:</span><span class="ln kl">    <span class="tk">disktype</span>: ssd        <span class="tc"># only nodes labelled disktype=ssd pass the filter</span></span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: api</span><span class="ln">    <span class="tk">image</span>: my-company/api:1.4</span></code></pre>
+<h4 id="d-scheduler-taints-and-tolerations-the-keep-out-sign">Taints and tolerations: the "keep out" sign</h4>
+<p>A <mark class="kw">taint</mark> lets a node push pods away. Only pods with a matching <mark class="kw">toleration</mark> stay on the list. The taint is set on the <strong>node</strong> and the toleration on the <strong>pod</strong>. The YAML below shows both.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># 1. The taint lives on the NODE. You add it with a command:</span></span><span class="ln kl"><span class="tc">#      kubectl taint nodes gpu-node-1 dedicated=gpu:NoSchedule</span></span><span class="ln"><span class="tc">#    (or in the node group / Karpenter NodePool config). The node then looks like this:</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Node</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-1</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln kl">  <span class="tk">taints</span>:</span><span class="ln kl">  - <span class="tk">key</span>: dedicated</span><span class="ln kl">    <span class="tk">value</span>: gpu</span><span class="ln kl">    <span class="tk">effect</span>: NoSchedule        <span class="tc"># pods without a matching toleration are filtered out</span></span><span class="ln">---</span><span class="ln"><span class="tc"># 2. The toleration lives on the POD that is allowed in</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: trainer</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln kl">  <span class="tk">tolerations</span>:</span><span class="ln kl">  - <span class="tk">key</span>: dedicated</span><span class="ln">    <span class="tk">operator</span>: Equal</span><span class="ln kl">    <span class="tk">value</span>: gpu</span><span class="ln kl">    <span class="tk">effect</span>: NoSchedule</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: trainer</span><span class="ln">    <span class="tk">image</span>: my-company/trainer:2.0</span></code></pre>
+<h4 id="d-scheduler-affinity-and-anti-affinity-rules">Affinity and anti-affinity rules</h4>
+<p>A <em>required</em> <mark class="kw">node affinity</mark>, such as "must run in us-east-1a", removes every node that breaks the rule. So does a required <mark class="kw">pod anti-affinity</mark>, such as "never on a node that already runs a copy of me".</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: api-1</span><span class="ln">  <span class="tk">labels</span>:</span><span class="ln">    <span class="tk">app</span>: api</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">affinity</span>:</span><span class="ln">    <span class="tk">nodeAffinity</span>:</span><span class="ln kl">      <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">        <span class="tk">nodeSelectorTerms</span>:</span><span class="ln">        - <span class="tk">matchExpressions</span>:</span><span class="ln">          - <span class="tk">key</span>: topology.kubernetes.io/zone</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln kl">            <span class="tk">values</span>: [&quot;us-east-1a&quot;]</span><span class="ln">    <span class="tk">podAntiAffinity</span>:</span><span class="ln kl">      <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">      - <span class="tk">labelSelector</span>:</span><span class="ln">          <span class="tk">matchLabels</span>:</span><span class="ln">            <span class="tk">app</span>: api</span><span class="ln kl">        <span class="tk">topologyKey</span>: kubernetes.io/hostname   <span class="tc"># never two api pods on one node</span></span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: api</span><span class="ln">    <span class="tk">image</span>: my-company/api:1.4</span></code></pre>
+<h4 id="d-scheduler-can-one-pod-use-all-of-these-rules-together">Can one pod use all of these rules together?</h4>
+<p>Yes. One pod can use taints, <mark class="kw">tolerations</mark>, <mark class="kw">affinity</mark> and <mark class="kw">anti-affinity</mark> at the same time, and the order you write them in doesn't matter.</p>
+<p>They are separate fields. <code>tolerations</code>, <code>nodeSelector</code>, <code>affinity.nodeAffinity</code>, <code>affinity.podAffinity</code>, <code>affinity.podAntiAffinity</code> and <code>topologySpreadConstraints</code> are all named fields of the pod spec, so you can write them in any order.</p>
+<p>Every hard rule must pass. The scheduler runs its filters in its own fixed order, and a node survives only if it passes <em>all</em> of them. That is a logical AND, and an AND gives the same answer in any order.</p>
+<p>Inside node affinity there are two kinds of grouping. Several <code>nodeSelectorTerms</code> are joined with <strong>OR</strong>, so matching any one term is enough. Several <code>matchExpressions</code> inside one term are joined with <strong>AND</strong>, so the node must match all of them.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: report-builder</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">affinity</span>:</span><span class="ln">    <span class="tk">nodeAffinity</span>:</span><span class="ln">      <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">        <span class="tk">nodeSelectorTerms</span>:          <span class="tc"># term 1 OR term 2</span></span><span class="ln kl">        - <span class="tk">matchExpressions</span>:         <span class="tc"># term 1: zone a AND an SSD</span></span><span class="ln">          - <span class="tk">key</span>: topology.kubernetes.io/zone</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>: [&quot;us-east-1a&quot;]</span><span class="ln">          - <span class="tk">key</span>: disktype</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>: [&quot;ssd&quot;]</span><span class="ln kl">        - <span class="tk">matchExpressions</span>:         <span class="tc"># term 2: OR any m6i node</span></span><span class="ln">          - <span class="tk">key</span>: node.kubernetes.io/instance-type</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>: [&quot;m6i.2xlarge&quot;, &quot;m6i.4xlarge&quot;]</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: builder</span><span class="ln">    <span class="tk">image</span>: my-company/report-builder:3.1</span></code></pre>
+<p>Preferred (soft) rules work differently. They are wishes that come with points. Each node earns the <code>weight</code> of every preferred rule it matches, and the node with the most points is favoured. The order of the rules doesn't make one more important. In the example below, a node in zone a earns 90 points, an SSD node earns 10, a node with both earns 100, and a node with neither earns 0. If you swap the two rules in the YAML, you get exactly the same result. These points then become <mark class="kw">NodeAffinity</mark>'s <mark class="kw-act">score</mark>, which is added to the scores of the other plugins.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: report-builder</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">affinity</span>:</span><span class="ln">    <span class="tk">nodeAffinity</span>:</span><span class="ln">      <span class="tk">preferredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln kl">      - <span class="tk">weight</span>: 10                  <span class="tc"># listed first, but counts little</span></span><span class="ln">        <span class="tk">preference</span>:</span><span class="ln">          <span class="tk">matchExpressions</span>:</span><span class="ln">          - <span class="tk">key</span>: disktype</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>: [&quot;ssd&quot;]</span><span class="ln kl">      - <span class="tk">weight</span>: 90                  <span class="tc"># listed second, but counts most</span></span><span class="ln">        <span class="tk">preference</span>:</span><span class="ln">          <span class="tk">matchExpressions</span>:</span><span class="ln">          - <span class="tk">key</span>: topology.kubernetes.io/zone</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>: [&quot;us-east-1a&quot;]</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: builder</span><span class="ln">    <span class="tk">image</span>: my-company/report-builder:3.1</span></code></pre>
+<p>What if these rules were <em>required</em> instead? Then the story changes. Required rules are pass/fail filters. They don't give scores. There is no <code>weight</code> or <code>preference</code>. A node either passes or is removed, and if no node passes, the pod stays <code>Pending</code>. It does not run somewhere less ideal.</p>
+<p>With required rules you also have to choose between AND and OR. A required rule lists its conditions under <code>nodeSelectorTerms</code>, and the way you group them sets the logic. Conditions inside the <em>same</em> term must all match (AND). Separate terms are alternatives, and matching any one of them is enough (OR). So you have to decide whether you mean "SSD <strong>and</strong> zone a" or "SSD <strong>or</strong> zone a":</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># Both conditions in ONE term → AND: an SSD node that is also in us-east-1a</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: report-builder</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">affinity</span>:</span><span class="ln">    <span class="tk">nodeAffinity</span>:</span><span class="ln kl">      <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:   <span class="tc"># no weights allowed</span></span><span class="ln">        <span class="tk">nodeSelectorTerms</span>:</span><span class="ln kl">        - <span class="tk">matchExpressions</span>:          <span class="tc"># one term, two conditions = AND</span></span><span class="ln">          - <span class="tk">key</span>: disktype</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>: [&quot;ssd&quot;]</span><span class="ln">          - <span class="tk">key</span>: topology.kubernetes.io/zone</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>: [&quot;us-east-1a&quot;]</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: builder</span><span class="ln">    <span class="tk">image</span>: my-company/report-builder:3.1</span><span class="ln">---</span><span class="ln"><span class="tc"># Each condition in its OWN term → OR: an SSD node anywhere, or any node in us-east-1a</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: report-builder</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">affinity</span>:</span><span class="ln">    <span class="tk">nodeAffinity</span>:</span><span class="ln">      <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">        <span class="tk">nodeSelectorTerms</span>:</span><span class="ln kl">        - <span class="tk">matchExpressions</span>:          <span class="tc"># term 1</span></span><span class="ln">          - <span class="tk">key</span>: disktype</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>: [&quot;ssd&quot;]</span><span class="ln kl">        - <span class="tk">matchExpressions</span>:          <span class="tc"># term 2 (OR)</span></span><span class="ln">          - <span class="tk">key</span>: topology.kubernetes.io/zone</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>: [&quot;us-east-1a&quot;]</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: builder</span><span class="ln">    <span class="tk">image</span>: my-company/report-builder:3.1</span></code></pre>
+<p>This table shows how the three versions treat each kind of node:</p>
+<table class="mini"><thead><tr><th>Node</th><th>Preferred (10 / 90)</th><th>Required, AND</th><th>Required, OR</th></tr></thead><tbody><tr><td>SSD, in zone a</td><td>best choice</td><td class="yes">✓ allowed</td><td class="yes">✓ allowed</td></tr><tr><td>Zone a, no SSD</td><td>strong choice (90)</td><td class="no">✗ removed</td><td class="yes">✓ allowed</td></tr><tr><td>SSD, other zone</td><td>weak choice (10)</td><td class="no">✗ removed</td><td class="yes">✓ allowed</td></tr><tr><td>Neither</td><td>allowed, lowest score</td><td class="no">✗ removed</td><td class="no">✗ removed</td></tr><tr class="sum"><td>No matching node at all</td><td>pod runs anyway</td><td>pod stays Pending</td><td>pod stays Pending</td></tr></tbody></table>
+
+<p>In all three versions the order still doesn't matter. And <code>IgnoredDuringExecution</code> still means a running pod isn't moved if labels change later. A common pattern is to mix them. Use a required rule for what you can't give up, such as the zone where the data lives. Then add a preferred rule for nice-to-haves, such as an SSD with weight 50.</p>
+<h4 id="d-scheduler-why-taints-tolerations-and-affinity-usually-go-together">Why taints, tolerations and affinity usually go together</h4>
+<p>A toleration only <em>allows</em> a pod onto a tainted node. It doesn't <em>send</em> the pod there, so the pod could still land on any untainted node. That is why dedicated nodes use three pieces:</p>
+<ol>
+<li>a <strong>taint</strong> on the nodes, which keeps other pods off,</li>
+<li>a <strong>toleration</strong> on the pod, which lets it in,</li>
+<li><strong>node affinity</strong> or a <code>nodeSelector</code> on the pod, which sends it there.</li>
+</ol>
+<p>Teams often add pod anti-affinity as well, to spread the replicas across those nodes.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># Toleration only: ALLOWED onto GPU nodes, but nothing sends it there.</span></span><span class="ln"><span class="tc"># The scheduler may still pick any ordinary node.</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: trainer-loose</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln kl">  <span class="tk">tolerations</span>:                       <span class="tc"># lets it in</span></span><span class="ln">  - <span class="tk">key</span>: dedicated</span><span class="ln">    <span class="tk">value</span>: gpu</span><span class="ln">    <span class="tk">effect</span>: NoSchedule</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: trainer</span><span class="ln">    <span class="tk">image</span>: my-company/trainer:2.0</span><span class="ln">---</span><span class="ln"><span class="tc"># Toleration + nodeSelector: allowed in AND sent there.</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: trainer-pinned</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln kl">  <span class="tk">tolerations</span>:                       <span class="tc"># lets it in</span></span><span class="ln">  - <span class="tk">key</span>: dedicated</span><span class="ln">    <span class="tk">value</span>: gpu</span><span class="ln">    <span class="tk">effect</span>: NoSchedule</span><span class="ln kl">  <span class="tk">nodeSelector</span>:                      <span class="tc"># sends it there</span></span><span class="ln kl">    <span class="tk">node-type</span>: gpu</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: trainer</span><span class="ln">    <span class="tk">image</span>: my-company/trainer:2.0</span></code></pre>
+<p>The full version, with node affinity and pod anti-affinity to spread replicas, is the <a href="deep-dives/d01-scheduler-step-1.html#dedicated-gpu-yaml">"dedicated GPU nodes" example</a> further down.</p>
+<h4 id="d-scheduler-the-long-affinity-names-decoded">The long affinity names, decoded</h4>
+<p>Each name has two halves. The first half is about <em>scheduling</em> and the second half is about <em>running</em>.</p>
+<ul>
+<li><code>requiredDuringScheduling…</code> is a <strong>hard rule</strong>. It is checked in the <strong>filter phase</strong>. If no node matches, the pod stays <code>Pending</code>.</li>
+<li><code>preferredDuringScheduling…</code> is a <strong>soft rule</strong>. It is checked in the <strong>scoring phase</strong>, with a <code>weight</code> from 1 to 100. The pod still runs if nothing matches.</li>
+<li><code>…IgnoredDuringExecution</code> means the rule is checked only when the pod is placed. If a node's labels, or the pods around it, change later, the running pod is <strong>not</strong> moved.</li>
+<li><code>requiredDuringSchedulingRequiredDuringExecution</code> is described in the Kubernetes docs as a possible future version. It would evict running pods when the rule stops matching. It has never been built, so <strong>affinity rules are never checked again once a pod is running</strong>.</li>
+</ul>
+<p>Both versions, <code>required…</code> and <code>preferred…</code>, exist for all three kinds of affinity. In the table, "both" means you can write either version.</p>
+<table class="mini"><thead><tr><th>Kind</th><th>What it controls</th><th>Versions</th><th>Needs <code>topologyKey</code>?</th></tr></thead><tbody><tr><td><code>nodeAffinity</code></td><td>which <b>nodes</b> to run on, by node label</td><td>both</td><td>no</td></tr><tr><td><code>podAffinity</code></td><td>run <b>near</b> certain other pods</td><td>both</td><td>yes</td></tr><tr><td><code>podAntiAffinity</code></td><td>run <b>away from</b> certain other pods</td><td>both</td><td>yes</td></tr></tbody></table>
+
+<h4 id="d-scheduler-what-topologykey-does">What topologyKey does</h4>
+<p>"Run near" or "run away from" another pod raises a question: how close is near? The same node? The same zone? <code>topologyKey</code> answers that. You give it the name of a node label. The scheduler then treats two nodes as the <em>same place</em> when they have the same value for that label.</p>
+<p>Here is an example. A pod with the anti-affinity rule "stay away from <code>app: api</code> pods" is being placed, and an <code>api</code> pod already runs on node A.</p>
+<table class="mini"><thead><tr><th>Node</th><th>hostname label</th><th>zone label</th><th>topologyKey: hostname</th><th>topologyKey: zone</th></tr></thead><tbody><tr><td>A (already runs an <code>api</code> pod)</td><td><code>node-a</code></td><td><code>us-east-1a</code></td><td>together</td><td>together</td></tr><tr><td>B</td><td><code>node-b</code></td><td><code>us-east-1a</code></td><td class="yes">apart: allowed</td><td class="no">together: avoided</td></tr><tr><td>C</td><td><code>node-c</code></td><td><code>us-east-1b</code></td><td class="yes">apart: allowed</td><td class="yes">apart: allowed</td></tr></tbody></table>
+
+<p>With <code>topologyKey: kubernetes.io/hostname</code>, every node has its own value, so only node A counts as "the same place". Node B is fine, even though it is in the same zone.</p>
+<p>With <code>topologyKey: topology.kubernetes.io/zone</code>, nodes A and B both say <code>us-east-1a</code>, so they count as the same place. The pod avoids both of them and goes to node C in another zone.</p>
+<p>So the same anti-affinity rule spreads pods across <strong>nodes</strong> or across <strong>zones</strong>. The only thing that changes is the label you name.</p>
+<h4 id="d-scheduler-moving-a-pod-when-things-change-noexecute-taints">Moving a pod when things change: NoExecute taints</h4>
+<p>Affinity can't move a running pod, but two other features can. The first is a taint with <code>effect: NoExecute</code>.</p>
+<p>Taints are a separate feature, and they are set on the <em>node</em>. Their <code>effect</code> decides how strict they are:</p>
+<ul>
+<li><code>NoSchedule</code> is a hard rule for new pods.</li>
+<li><code>PreferNoSchedule</code> is soft and only affects scoring.</li>
+<li><code>NoExecute</code> also evicts pods that are <em>already running</em> on the node without a matching toleration. <code>tolerationSeconds</code> lets a pod stay for a set time first.</li>
+</ul>
+<p>So the <code>NoExecute</code> effect behaves like the "during execution" half that affinity never got.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># The NODE carries the taints (here one of each effect, to compare them)</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Node</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-1</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">taints</span>:</span><span class="ln">  - <span class="tk">key</span>: dedicated</span><span class="ln">    <span class="tk">value</span>: gpu</span><span class="ln kl">    <span class="tk">effect</span>: NoSchedule           <span class="tc"># new pods without a toleration: not scheduled here</span></span><span class="ln">  - <span class="tk">key</span>: spot</span><span class="ln">    <span class="tk">value</span>: &quot;true&quot;</span><span class="ln kl">    <span class="tk">effect</span>: PreferNoSchedule     <span class="tc"># new pods: avoided if possible (scoring only)</span></span><span class="ln">  - <span class="tk">key</span>: maintenance</span><span class="ln">    <span class="tk">value</span>: &quot;true&quot;</span><span class="ln kl">    <span class="tk">effect</span>: NoExecute            <span class="tc"># running pods without a toleration: evicted NOW</span></span><span class="ln">---</span><span class="ln"><span class="tc"># The POD tolerates all three; for NoExecute it may stay 10 minutes, then is evicted</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">tolerations</span>:</span><span class="ln">  - <span class="tk">key</span>: dedicated</span><span class="ln">    <span class="tk">operator</span>: Equal</span><span class="ln">    <span class="tk">value</span>: gpu</span><span class="ln">    <span class="tk">effect</span>: NoSchedule</span><span class="ln">  - <span class="tk">key</span>: spot</span><span class="ln">    <span class="tk">operator</span>: Exists</span><span class="ln">    <span class="tk">effect</span>: PreferNoSchedule</span><span class="ln">  - <span class="tk">key</span>: maintenance</span><span class="ln">    <span class="tk">operator</span>: Exists</span><span class="ln">    <span class="tk">effect</span>: NoExecute</span><span class="ln kl">    <span class="tk">tolerationSeconds</span>: 600       <span class="tc"># stay up to 10 min after the taint appears, then leave</span></span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: server</span><span class="ln">    <span class="tk">image</span>: vllm/vllm-openai:latest</span></code></pre>
+<p>You can add the <code>NoExecute</code> taint to a running node with <code>kubectl taint nodes gpu-node-1 maintenance=true:NoExecute</code>. Pods <em>without</em> that toleration are evicted at once, and this pod is evicted after 600 seconds. Without <code>tolerationSeconds</code>, a pod with the toleration would stay forever.</p>
+<table class="mini"><thead><tr><th>The running pod has…</th><th>When the <code>NoExecute</code> taint is added</th></tr></thead><tbody><tr><td>no matching toleration</td><td class="no">evicted right away</td></tr><tr><td>a matching toleration with <code>tolerationSeconds: 600</code></td><td>stays 600 seconds, then evicted (unless the taint is removed first)</td></tr><tr><td>a matching toleration without <code>tolerationSeconds</code></td><td class="yes">never evicted by this taint</td></tr></tbody></table>
+
+<h4 id="d-scheduler-doesn-t-a-toleration-defeat-noexecute">Doesn't a toleration defeat NoExecute?</h4>
+<p>Yes, if the person who writes the pod wants it to. A toleration is an opt-out, and the pod's author controls it. A toleration for <code>maintenance</code> with no <code>tolerationSeconds</code> means this taint never evicts that pod. Even worse, a toleration with <strong>no key</strong> and <code>operator: Exists</code> matches <strong>every</strong> taint:</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">tolerations</span>:</span><span class="ln kl">- <span class="tk">operator</span>: Exists      <span class="tc"># no key, no effect: tolerates ALL taints, forever</span></span></code></pre>
+<p>This is on purpose. Taints and tolerations are a tool for <em>placement</em>. They were never meant as a <em>security</em> tool. Some pods really must stay put. Node agents that run as DaemonSets, such as the CNI, log shippers and the GPU <mark class="kw">device plugin</mark>, get tolerations with no time limit from Kubernetes itself. If you need to enforce a rule, put the control somewhere the pod's author can't change it. There are three ways to do that.</p>
+<p><strong>1. An admission policy that rejects such pods.</strong> You can use the built-in <code>ValidatingAdmissionPolicy</code> (stable since Kubernetes 1.30), <mark class="kw-tool">Kyverno</mark> or <mark class="kw-tool">OPA Gatekeeper</mark>. The policy below rejects any pod outside <code>kube-system</code> that tolerates the <code>maintenance</code> taint, or every taint, without a time limit:</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: admissionregistration.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ValidatingAdmissionPolicy</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: noexecute-needs-time-limit</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">failurePolicy</span>: Fail</span><span class="ln">  <span class="tk">matchConstraints</span>:</span><span class="ln">    <span class="tk">resourceRules</span>:</span><span class="ln">    - <span class="tk">apiGroups</span>: [&quot;&quot;]</span><span class="ln">      <span class="tk">apiVersions</span>: [&quot;v1&quot;]</span><span class="ln">      <span class="tk">operations</span>: [&quot;CREATE&quot;, &quot;UPDATE&quot;]</span><span class="ln">      <span class="tk">resources</span>: [&quot;pods&quot;]</span><span class="ln">  <span class="tk">validations</span>:</span><span class="ln kl">  - <span class="tk">expression</span>: &gt;-</span><span class="ln">      !has(object.spec.tolerations) ||</span><span class="ln">      object.spec.tolerations.all(t,</span><span class="ln">        has(t.tolerationSeconds) ||</span><span class="ln">        !((!has(t.effect) || t.effect == 'NoExecute') &amp;&amp;</span><span class="ln">          (!has(t.key) || t.key == '' || t.key == 'maintenance')))</span><span class="ln">    <span class="tk">message</span>: &quot;Tolerations for the maintenance NoExecute taint (or for all taints) must set tolerationSeconds.&quot;</span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: admissionregistration.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: ValidatingAdmissionPolicyBinding</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: noexecute-needs-time-limit</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">policyName</span>: noexecute-needs-time-limit</span><span class="ln kl">  <span class="tk">validationActions</span>: [&quot;Deny&quot;]</span><span class="ln">  <span class="tk">matchResources</span>:</span><span class="ln">    <span class="tk">namespaceSelector</span>:</span><span class="ln">      <span class="tk">matchExpressions</span>:</span><span class="ln">      - <span class="tk">key</span>: kubernetes.io/metadata.name</span><span class="ln">        <span class="tk">operator</span>: NotIn</span><span class="ln kl">        <span class="tk">values</span>: [&quot;kube-system&quot;]        <span class="tc"># node agents there legitimately tolerate forever</span></span></code></pre>
+<p><strong>2. Use <code>kubectl drain</code> for maintenance, and don't rely on the taint alone.</strong> <mark class="kw-act">Drain</mark> <mark class="kw-act">cordons</mark> the node. Then it evicts the node's pods through the eviction API, whatever their tolerations say (DaemonSet pods are the exception). It still respects <mark class="kw">PodDisruptionBudgets</mark>. In practice, the taint <em>signals</em> that a node is going away, and drain is what actually empties it.</p>
+<p><strong>3. RBAC and review.</strong> Limit who can create pods in sensitive namespaces, and check tolerations in CI before manifests reach the cluster.</p>
+<h4 id="d-scheduler-moving-a-pod-when-things-change-the-descheduler">Moving a pod when things change: the descheduler</h4>
+<p>The second tool is the <mark class="kw-tool">descheduler</mark>. It is a separate add-on, a Kubernetes SIG project that you install with Helm. It runs every few minutes, usually as a CronJob. It looks for running pods that are now in the "wrong" place and <strong>evicts</strong> them. Their controller then creates replacements, and the normal scheduler places those again, this time following the rules. The descheduler never chooses nodes itself.</p>
+<p>Two of its plugins matter here. <code>RemovePodsViolatingNodeAffinity</code> catches pods whose node no longer has the labels that their required node affinity asks for. <code>RemovePodsViolatingInterPodAntiAffinity</code> catches pods that now sit next to pods they should avoid. Evictions respect PodDisruptionBudgets.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># Helm values: helm install descheduler descheduler/descheduler -n kube-system -f values.yaml</span></span><span class="ln"><span class="tk">kind</span>: CronJob</span><span class="ln kl"><span class="tk">schedule</span>: &quot;*/10 * * * *&quot;                 <span class="tc"># check every 10 minutes</span></span><span class="ln"><span class="tk">deschedulerPolicy</span>:</span><span class="ln">  <span class="tk">profiles</span>:</span><span class="ln">  - <span class="tk">name</span>: fix-affinity</span><span class="ln">    <span class="tk">pluginConfig</span>:</span><span class="ln">    - <span class="tk">name</span>: DefaultEvictor</span><span class="ln">      <span class="tk">args</span>:</span><span class="ln kl">        <span class="tk">nodeFit</span>: true                    <span class="tc"># only evict if another node could take the pod</span></span><span class="ln">    - <span class="tk">name</span>: RemovePodsViolatingNodeAffinity</span><span class="ln">      <span class="tk">args</span>:</span><span class="ln">        <span class="tk">nodeAffinityType</span>:</span><span class="ln">        - requiredDuringSchedulingIgnoredDuringExecution</span><span class="ln">    - <span class="tk">name</span>: RemovePodsViolatingInterPodAntiAffinity</span><span class="ln">    <span class="tk">plugins</span>:</span><span class="ln">      <span class="tk">deschedule</span>:</span><span class="ln">        <span class="tk">enabled</span>:</span><span class="ln kl">        - RemovePodsViolatingNodeAffinity</span><span class="ln kl">        - RemovePodsViolatingInterPodAntiAffinity</span></code></pre>
+<h4 id="d-scheduler-full-example-dedicated-gpu-nodes">Full example: dedicated GPU nodes</h4>
+<p>This example puts the pieces together: a label and a taint on the GPU nodes, and a toleration, node affinity and pod anti-affinity on the workload.</p>
+<div id="dedicated-gpu-yaml" class="anchor"></div>
+
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># 1. The GPU nodes: a label (to be found) and a taint (to keep others out)</span></span><span class="ln"><span class="tc">#    Usually set in the node group or Karpenter NodePool, not by hand.</span></span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Node</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: gpu-node-1</span><span class="ln">  <span class="tk">labels</span>:</span><span class="ln kl">    <span class="tk">node-type</span>: gpu</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln kl">  <span class="tk">taints</span>:</span><span class="ln kl">  - <span class="tk">key</span>: dedicated</span><span class="ln">    <span class="tk">value</span>: gpu</span><span class="ln">    <span class="tk">effect</span>: NoSchedule</span><span class="ln">---</span><span class="ln"><span class="tc"># 2. The GPU workload: toleration + node affinity + pod anti-affinity</span></span><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: Deployment</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: inference</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">replicas</span>: 3</span><span class="ln">  <span class="tk">selector</span>:</span><span class="ln">    <span class="tk">matchLabels</span>: {app: inference}</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">labels</span>: {app: inference}</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln kl">      <span class="tk">tolerations</span>:                     <span class="tc"># allowed onto the tainted GPU nodes</span></span><span class="ln kl">      - <span class="tk">key</span>: dedicated</span><span class="ln">        <span class="tk">operator</span>: Equal</span><span class="ln">        <span class="tk">value</span>: gpu</span><span class="ln">        <span class="tk">effect</span>: NoSchedule</span><span class="ln">      - <span class="tk">key</span>: node.kubernetes.io/unreachable</span><span class="ln">        <span class="tk">operator</span>: Exists</span><span class="ln kl">        <span class="tk">effect</span>: NoExecute</span><span class="ln kl">        <span class="tk">tolerationSeconds</span>: 60          <span class="tc"># stay 60 s on an unreachable node, then get evicted</span></span><span class="ln">      <span class="tk">affinity</span>:</span><span class="ln kl">        <span class="tk">nodeAffinity</span>:                  <span class="tc"># sent to the GPU nodes (hard rule)</span></span><span class="ln kl">          <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">            <span class="tk">nodeSelectorTerms</span>:</span><span class="ln">            - <span class="tk">matchExpressions</span>:</span><span class="ln">              - <span class="tk">key</span>: node-type</span><span class="ln">                <span class="tk">operator</span>: In</span><span class="ln kl">                <span class="tk">values</span>: [&quot;gpu&quot;]</span><span class="ln kl">        <span class="tk">podAntiAffinity</span>:               <span class="tc"># spread replicas across nodes (soft rule)</span></span><span class="ln kl">          <span class="tk">preferredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">          - <span class="tk">weight</span>: 100</span><span class="ln">            <span class="tk">podAffinityTerm</span>:</span><span class="ln">              <span class="tk">labelSelector</span>:</span><span class="ln">                <span class="tk">matchLabels</span>: {app: inference}</span><span class="ln">              <span class="tk">topologyKey</span>: kubernetes.io/hostname</span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: server</span><span class="ln">        <span class="tk">image</span>: vllm/vllm-openai:latest</span><span class="ln">        <span class="tk">resources</span>:</span><span class="ln">          <span class="tk">limits</span>:</span><span class="ln">            <span class="tk">nvidia.com/gpu</span>: 1</span></code></pre>
+<h4 id="d-scheduler-why-does-this-example-have-two-tolerations">Why does this example have two tolerations?</h4>
+<p><code>tolerations</code> is a list, and each entry tolerates one kind of taint. A pod can tolerate as many taints as it needs. Here the two entries do different jobs.</p>
+<p>The first entry matches our own GPU taint (<code>dedicated=gpu</code>, <code>NoSchedule</code>). It matches the taint we put on the GPU nodes, so it decides <em>where the pod may go</em>. <code>operator: Equal</code> means the key and the value must both match.</p>
+<p>The second entry matches a built-in taint (<code>node.kubernetes.io/unreachable</code>, <code>NoExecute</code>). Nobody adds this one by hand. Kubernetes adds it on its own when a node stops talking to the control plane, for example after a crash or a lost network. A <code>NoExecute</code> taint doesn't only block new pods. It also evicts pods that are already running there. <code>operator: Exists</code> matches any taint with that key, whatever its value.</p>
+<p>Kubernetes already gives every pod this toleration automatically, with a default of 300 seconds. Writing <code>tolerationSeconds: 60</code> yourself only changes the timing. The pod stays on an unreachable node for 60 seconds, and then it is evicted and recreated on a healthy node. For a GPU inference service, 5 minutes on a dead node is a long outage. The downside is that a short network blip could move the pod for no good reason.</p>
+<p>So the first entry controls <em>where the pod may go</em>, and the second controls <em>how quickly it leaves</em> when its node fails.</p>
+<h4 id="d-scheduler-topology-spread-constraints-keeping-replicas-balanced">Topology spread constraints: keeping replicas balanced</h4>
+<p>A <code>topologySpreadConstraints</code> rule spreads a group of pods evenly across places, such as zones or nodes. It isn't a box in the picture. But with <code>whenUnsatisfiable: DoNotSchedule</code> it acts as another filter. A node is removed if placing the pod there would make the busiest place hold more than <code>maxSkew</code> pods above the emptiest one.</p>
+<ul>
+<li>A "place" is set by the <code>topologyKey</code>, the same field used in <mark class="kw">pod affinity</mark>. <code>topology.kubernetes.io/zone</code> means zones, and <code>kubernetes.io/hostname</code> means nodes.</li>
+<li><code>DoNotSchedule</code> makes it a hard rule that filters nodes out. <code>ScheduleAnyway</code> makes it soft, so it only lowers a node's score.</li>
+</ul>
+<p>How is this different from pod anti-affinity? Anti-affinity says "not where a pod like me already runs", so a hard rule allows only one pod per place. With 6 replicas in 3 zones, 3 of them stay <code>Pending</code>. A spread constraint allows several pods per place as long as the places stay balanced. So all 6 run, 2 per zone.</p>
+<p>Use anti-affinity for "never two on one node", for example one database replica per node. Use spread constraints for "balance across zones", which suits most web services. Even if you use neither, the scheduler applies a soft default spread across nodes and zones.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># 6 replicas spread evenly across 3 zones: 2 per zone.</span></span><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: Deployment</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: web</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">replicas</span>: 6</span><span class="ln">  <span class="tk">selector</span>:</span><span class="ln">    <span class="tk">matchLabels</span>: {app: web}</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">labels</span>: {app: web}</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln kl">      <span class="tk">topologySpreadConstraints</span>:</span><span class="ln kl">      - <span class="tk">maxSkew</span>: 1                                <span class="tc"># zones may differ by at most 1 pod</span></span><span class="ln kl">        <span class="tk">topologyKey</span>: topology.kubernetes.io/zone  <span class="tc"># a &quot;place&quot; is a zone</span></span><span class="ln kl">        <span class="tk">whenUnsatisfiable</span>: DoNotSchedule          <span class="tc"># hard rule; ScheduleAnyway = soft</span></span><span class="ln">        <span class="tk">labelSelector</span>:</span><span class="ln">          <span class="tk">matchLabels</span>: {app: web}                 <span class="tc"># which pods to count</span></span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: web</span><span class="ln">        <span class="tk">image</span>: nginx:1.27</span></code></pre>
+<h4 id="d-scheduler-using-pod-anti-affinity-and-topology-spread-together">Using pod anti-affinity and topology spread together</h4>
+<p>A common case is a service that must survive both a <strong>node</strong> failure and a <strong>zone</strong> outage, for example 6 replicas of an API. Each rule covers one level:</p>
+<ul>
+<li>Pod anti-affinity (required, per node) means there are never two replicas on the same node. Losing one node takes down at most one replica.</li>
+<li><mark class="kw">Topology spread</mark> (per zone) keeps the replicas balanced across zones. Losing a zone takes down about a third of them instead of half.</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: Deployment</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: api</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">replicas</span>: 6</span><span class="ln">  <span class="tk">selector</span>:</span><span class="ln">    <span class="tk">matchLabels</span>: {app: api}</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">labels</span>: {app: api}</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln">      <span class="tk">affinity</span>:</span><span class="ln">        <span class="tk">podAntiAffinity</span>:</span><span class="ln kl">          <span class="tk">requiredDuringSchedulingIgnoredDuringExecution</span>:</span><span class="ln">          - <span class="tk">labelSelector</span>:</span><span class="ln">              <span class="tk">matchLabels</span>: {app: api}</span><span class="ln kl">            <span class="tk">topologyKey</span>: kubernetes.io/hostname      <span class="tc"># at most one per NODE</span></span><span class="ln">      <span class="tk">topologySpreadConstraints</span>:</span><span class="ln">      - <span class="tk">maxSkew</span>: 1</span><span class="ln kl">        <span class="tk">topologyKey</span>: topology.kubernetes.io/zone     <span class="tc"># balanced across ZONES</span></span><span class="ln kl">        <span class="tk">whenUnsatisfiable</span>: DoNotSchedule</span><span class="ln">        <span class="tk">labelSelector</span>:</span><span class="ln">          <span class="tk">matchLabels</span>: {app: api}</span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: api</span><span class="ln">        <span class="tk">image</span>: my-company/api:4.2</span></code></pre>
+<p>Both rules are filters, and a node must pass <strong>every</strong> filter. So the scheduler keeps only the nodes that have no <code>api</code> replica yet <strong>and</strong> sit in a zone that won't get too far ahead of the others. With 3 zones of 3 nodes each, you end up with 2 replicas per zone, each on its own node.</p>
+<p>The two rules can clash. Say zone c has only one node. Anti-affinity lets zone c hold just one replica. The spread rule then limits the other zones to 2 each, because they can be at most 1 ahead of zone c. Only 5 replicas can run, and the 6th stays <code>Pending</code>, even though zones a and b have empty nodes. There are three fixes: add a node to zone c, set <code>whenUnsatisfiable: ScheduleAnyway</code> so the zone spread becomes a preference, or make the anti-affinity <code>preferred</code>.</p>
+<p>Could topology spread do both jobs on its own? Yes. You list two constraints, one with <code>topologyKey: kubernetes.io/hostname</code> and one with the zone key, each with <code>maxSkew: 1</code>. There is one difference. Once every node has a replica, a per-node spread allows a second replica on a node. Required anti-affinity never does.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># Topology spread doing both jobs: one constraint per node, one per zone.</span></span><span class="ln"><span class="tk">apiVersion</span>: apps/v1</span><span class="ln"><span class="tk">kind</span>: Deployment</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: api</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">replicas</span>: 6</span><span class="ln">  <span class="tk">selector</span>:</span><span class="ln">    <span class="tk">matchLabels</span>: {app: api}</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">metadata</span>:</span><span class="ln">      <span class="tk">labels</span>: {app: api}</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln">      <span class="tk">topologySpreadConstraints</span>:                       <span class="tc"># no podAntiAffinity needed</span></span><span class="ln">      - <span class="tk">maxSkew</span>: 1</span><span class="ln kl">        <span class="tk">topologyKey</span>: kubernetes.io/hostname            <span class="tc"># balanced across NODES</span></span><span class="ln">        <span class="tk">whenUnsatisfiable</span>: DoNotSchedule</span><span class="ln">        <span class="tk">labelSelector</span>:</span><span class="ln">          <span class="tk">matchLabels</span>: {app: api}</span><span class="ln">      - <span class="tk">maxSkew</span>: 1</span><span class="ln kl">        <span class="tk">topologyKey</span>: topology.kubernetes.io/zone       <span class="tc"># balanced across ZONES</span></span><span class="ln">        <span class="tk">whenUnsatisfiable</span>: DoNotSchedule</span><span class="ln">        <span class="tk">labelSelector</span>:</span><span class="ln">          <span class="tk">matchLabels</span>: {app: api}</span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: api</span><span class="ln">        <span class="tk">image</span>: my-company/api:4.2</span></code></pre>
+<p>With 9 nodes this gives the same result as before: one replica per node, and 2 per zone. Scale to 12 replicas and the two versions behave differently. Here, replicas 10 to 12 can double up on nodes, as long as nodes and zones stay within 1 of each other. The anti-affinity version leaves them <code>Pending</code>, because every node already has one.</p>
+<h4 id="d-scheduler-port-conflicts">Port conflicts</h4>
+<p>If the pod asks for a <code>hostPort</code>, say port 80 on the EC2 instance, and another pod on that node already uses it, the node is out. Two tenants can't share one mailbox.</p>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: Pod</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: edge-proxy</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">containers</span>:</span><span class="ln">  - <span class="tk">name</span>: proxy</span><span class="ln">    <span class="tk">image</span>: nginx:1.27</span><span class="ln">    <span class="tk">ports</span>:</span><span class="ln">    - <span class="tk">containerPort</span>: 8080</span><span class="ln kl">      <span class="tk">hostPort</span>: 80       <span class="tc"># only one pod per node can claim host port 80</span></span></code></pre>
+<h4 id="d-scheduler-filtering-for-gpus">Filtering for GPUs</h4>
+<p>For GPUs, these same filters do the steering. Node labels pick the GPU model. A taint keeps other pods off the GPU nodes. The GPU count is checked just like CPU and memory. The next deep dive, <a href="deep-dives/d02-gpu.html">Kubernetes and GPU</a>, covers how GPUs are advertised to the scheduler, how to steer pods to the right one, and <mark class="kw">Dynamic Resource Allocation</mark>.</p>
+<h4 id="d-scheduler-filtering-runs-one-pod-at-a-time">Filtering runs one pod at a time</h4>
+<p>Filtering looks at one pod at a time. The workers of a distributed job are judged separately, and that is the root of the <a href="deep-dives/d03-multischeduler.html#d02-2">gang problem</a>. Setting <code>parallelism</code> doesn't fix this. It only creates the pods together. "All 8 or none" needs something that knows the pods belong together:</p>
+<ul>
+<li>a queue in front of the scheduler, such as <strong>Kueue</strong>, which <mark class="kw-act">admits</mark> the whole job only when there is room for all of it (<a href="deep-dives/d03-multischeduler.html#d02-6">Volcano vs. Kueue</a>);</li>
+<li>a batch scheduler such as <strong>Volcano</strong>, <strong>KAI</strong> or <strong>YuniKorn</strong>, running as a second scheduler (see <a href="deep-dives/d03-multischeduler.html#d01-9">what a second scheduler changes</a> and <a href="deep-dives/d03-multischeduler.html#d02-7">the landscape</a>, both in <a href="deep-dives/d03-multischeduler.html">Kubernetes Multi-Scheduler</a>);</li>
+<li>the <strong>coscheduling plugin</strong> (a <mark class="kw">PodGroup</mark> with <code>minMember</code>), or the native <strong>Workload API</strong> from Kubernetes 1.35 (beta in 1.37, off by default). Both are covered in <a href="deep-dives/d03-multischeduler.html#d02-2">gang scheduling</a>.</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tc"># 8 workers that must all run together, but nothing here says so.</span></span><span class="ln"><span class="tc"># parallelism only lets the Job controller create 8 pods at once; it does NOT</span></span><span class="ln"><span class="tc"># make them a gang. The default scheduler filters and places each pod on its</span></span><span class="ln"><span class="tc"># own: with 6 free GPUs, 6 start (and sit idle) while 2 stay Pending.</span></span><span class="ln"><span class="tk">apiVersion</span>: batch/v1</span><span class="ln"><span class="tk">kind</span>: Job</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: distributed-train</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln kl">  <span class="tk">parallelism</span>: 8</span><span class="ln">  <span class="tk">completions</span>: 8</span><span class="ln">  <span class="tk">completionMode</span>: Indexed</span><span class="ln">  <span class="tk">template</span>:</span><span class="ln">    <span class="tk">spec</span>:</span><span class="ln">      <span class="tk">restartPolicy</span>: Never</span><span class="ln">      <span class="tk">containers</span>:</span><span class="ln">      - <span class="tk">name</span>: worker</span><span class="ln">        <span class="tk">image</span>: my-company/trainer:2.0</span><span class="ln">        <span class="tk">resources</span>:</span><span class="ln">          <span class="tk">limits</span>:</span><span class="ln kl">            <span class="tk">nvidia.com/gpu</span>: 1</span></code></pre>
+</div>
+    </div>
+    <aside class="companion" aria-label="Reading progress and key terms"></aside>
+  </div>
+  <nav class="pager" aria-label="Steps"><a class="prev" href="deep-dives/d01-scheduler-path.html">← The path</a><a class="next" href="deep-dives/d01-scheduler-step-2.html">Step 2: Scoring plugins →</a></nav>
+</article>
+    <footer>
+      <p>Facts about Kubernetes, Kueue and AWS reflect public documentation at the time of writing.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt">
+  <div class="vbar">
+    <span class="vt" id="vt"></span>
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zfit">Fit</button>
+    <button type="button" id="z100">100%</button>
+    <a id="vraw" href="#" target="_blank" rel="noopener">Open SVG</a>
+    <button type="button" id="vclose">Close (Esc)</button>
+  </div>
+  <div class="stage" id="stage"><img id="vimg" alt=""></div>
+  <div class="vhelp">Scroll or pinch to zoom · drag to pan · double-click to zoom in</div>
+</div>
+
+<script>
+// Accordions: expand / collapse all, and open the right item when a link points inside one.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".acc-tools button");
+  if (!b) return;
+  var open = b.getAttribute("data-acc") === "open";
+  b.closest(".acc-region").querySelectorAll("details.acc").forEach(function (d) { d.open = open; });
+});
+function openToHash() {
+  if (!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!el) return;
+  var d = el.closest("details.acc"), changed = false;
+  while (d) { if (!d.open) { d.open = true; changed = true; } d = d.parentElement && d.parentElement.closest("details.acc"); }
+  if (changed) setTimeout(function () { el.scrollIntoView({block: "start"}); }, 0);
+}
+window.addEventListener("hashchange", openToHash);
+window.addEventListener("load", openToHash);
+
+(function () {
+  var viewer = document.getElementById('viewer'), stage = document.getElementById('stage'),
+      img = document.getElementById('vimg'), vt = document.getElementById('vt'), raw = document.getElementById('vraw');
+  var s = 1, x = 0, y = 0, lastFocus = null, pts = new Map(), pinch = null;
+
+  function apply() {
+    var n = natural();
+    img.style.width = (n.w * s) + 'px'; img.style.height = (n.h * s) + 'px';
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+  }
+  var nat = null;
+  function natural() { return nat || { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 }; }
+  function fit() {
+    var n = natural(), r = stage.getBoundingClientRect();
+    s = Math.min(r.width / n.w, r.height / n.h) * 0.98;
+    x = (r.width - n.w * s) / 2; y = (r.height - n.h * s) / 2; apply();
+  }
+  function zoomAt(f, cx, cy) {
+    var ns = Math.min(12, Math.max(0.05, s * f));
+    x = cx - (cx - x) * (ns / s); y = cy - (cy - y) * (ns / s); s = ns; apply();
+  }
+  function center(f) { var r = stage.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); }
+
+  function open(src, title, btn) {
+    lastFocus = btn; vt.textContent = title; raw.href = src;
+    viewer.classList.add('on'); document.body.style.overflow = 'hidden';
+    nat = null; img.style.width = ''; img.style.height = '';
+    img.onload = function () {
+      nat = { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 };
+      fit();
+      if (s < 1) { var r = stage.getBoundingClientRect(); s = 1; x = 16; y = Math.max(16, (r.height - nat.h) / 2); apply(); }
+    };
+    img.src = src; if (img.complete && img.naturalWidth) img.onload();
+    document.getElementById('vclose').focus();
+  }
+  function close() {
+    viewer.classList.remove('on'); document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+
+  document.querySelectorAll('.diagram .open').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.dataset.src, b.dataset.title, b); });
+  });
+  document.getElementById('vclose').addEventListener('click', close);
+  document.getElementById('zin').addEventListener('click', function () { center(1.4); });
+  document.getElementById('zout').addEventListener('click', function () { center(1 / 1.4); });
+  document.getElementById('zfit').addEventListener('click', fit);
+  document.getElementById('z100').addEventListener('click', function () {
+    var r = stage.getBoundingClientRect(); zoomAt(1 / s, r.width / 2, r.height / 2);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('on')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') center(1.25);
+    else if (e.key === '-') center(0.8);
+    else if (e.key === '0') fit();
+  });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault(); var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect(); zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+  });
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('drag');
+    if (pts.size === 2) { var a = Array.from(pts.values()); pinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts.has(e.pointerId)) return;
+    var p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), r = stage.getBoundingClientRect();
+      zoomAt(d / pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); pinch = d;
+    } else if (pts.size === 1) { x += dx; y += dy; apply(); }
+  });
+  function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  window.addEventListener('resize', function () { if (viewer.classList.contains('on')) fit(); });
+
+
+  // Inline diagrams: real size (readable 12px text) unless the diagram is narrower than the column.
+  function sizeInline(im) {
+    var w = im.naturalWidth, box = im.parentElement.clientWidth - 28;
+    if (!w) return;
+    im.style.width = (w > box ? w : Math.min(w * 1.25, box)) + 'px';
+    var note = im.parentElement.parentElement.querySelector('.scrollnote');
+    if (w > box && !note) {
+      note = document.createElement('span'); note.className = 'scrollnote';
+      note.textContent = 'Wide diagram: scroll sideways, or open full screen to zoom.';
+      im.parentElement.parentElement.appendChild(note);
+    }
+  }
+  document.querySelectorAll('.diagram img').forEach(function (im) {
+    if (im.complete) sizeInline(im); else im.addEventListener('load', function () { sizeInline(im); });
+  });
+  // Pictures change the page height as they load; land on the linked section again once they're in.
+  window.addEventListener('load', function () {
+    if (!location.hash) return;
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+
+  // Keep the current page visible in the index rail.
+  var cur = document.querySelector('.rail a.current');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block: 'center'});
+})();
+</script>
+<script>
+// Reading companion: builds itself from the page. Sections light up as you reach them, and every key term
+// you read past flies from the text into the "Picked up" list.
+(function () {
+  var aside = document.querySelector('.companion'), prose = document.querySelector('.read-main .prose');
+  if (!aside || !prose) return;
+  var wide = window.matchMedia('(min-width: 1360px)'), still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var heads = [].slice.call(prose.querySelectorAll('h3[id], h4[id]'));
+  var marks = [].slice.call(prose.querySelectorAll('mark.kw, mark.kw-act, mark.kw-tool'));
+  if (heads.length < 3 && marks.length < 6) { aside.remove(); return; }
+  var page = location.href.split('#')[0];
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function go(target, e) {
+    if (e) e.preventDefault();
+    var d = target.closest('details.acc');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details.acc'); }
+    target.scrollIntoView({ block: target.matches('mark') ? 'center' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (target.id) history.replaceState(null, '', page + '#' + target.id);
+    return target;
+  }
+
+  // sections: every h3 with the h4s under it
+  var secs = [];
+  heads.forEach(function (h) {
+    if (h.tagName === 'H3' || !secs.length) secs.push({ h: h, subs: [] });
+    else secs[secs.length - 1].subs.push(h);
+  });
+
+  // key terms: one per word family, in reading order (same grouping as the build's highlighter)
+  function norm(w) { w = w.toLowerCase().trim(); return w.length > 4 ? w.replace(/(?:ations?|ions?|ings?|e[sd]|s|e)$/, '') : w; }
+  var terms = [], byKey = {};
+  marks.forEach(function (m) {
+    var k = norm(m.textContent);
+    if (!byKey[k]) {
+      byKey[k] = { text: m.textContent.trim(), marks: [], got: false,
+                   kind: m.classList.contains('kw-act') ? 'act' : m.classList.contains('kw-tool') ? 'tool' : 'idea' };
+      terms.push(byKey[k]);
+    }
+    byKey[k].marks.push(m);
+  });
+
+  // panel
+  var box = el('div', 'cmp');
+  var head = el('div', 'cmp-card cmp-reveal'); head.style.setProperty('--k', 0);
+  head.appendChild(el('p', 'cmp-label', 'Your progress'));
+  var meter = el('div', 'cmp-meter'), fill = el('span'); meter.appendChild(fill); head.appendChild(meter);
+  var stats = el('p', 'cmp-stats'), pctEl = el('b', null, '0%'), leftEl = el('span');
+  stats.appendChild(pctEl); stats.appendChild(document.createTextNode(' read · ')); stats.appendChild(leftEl);
+  head.appendChild(stats); box.appendChild(head);
+
+  if (secs.length > 1) {
+    var map = el('nav', 'cmp-card cmp-map cmp-reveal'); map.style.setProperty('--k', 1);
+    map.setAttribute('aria-label', 'Sections');
+    map.appendChild(el('p', 'cmp-label', 'Sections'));
+    var ol = el('ol');
+    secs.forEach(function (s) {
+      s.li = el('li', 'cmp-sec');
+      var a = el('a', null, s.h.textContent); a.href = page + '#' + s.h.id;
+      a.addEventListener('click', function (e) { go(s.h, e); });
+      s.li.appendChild(a);
+      if (s.subs.length) {
+        var wrap = el('div', 'cmp-subwrap'), sub = el('ol', 'cmp-sub');
+        s.subEl = sub; s.links = [];
+        s.subs.forEach(function (h, k) {
+          var li = el('li'), b = el('a', null, h.textContent); li.style.setProperty('--k', k);
+          b.href = page + '#' + h.id; b.addEventListener('click', function (e) { go(h, e); });
+          li.appendChild(b); sub.appendChild(li); s.links.push(b);
+        });
+        wrap.appendChild(sub); s.li.appendChild(wrap);
+      }
+      ol.appendChild(s.li);
+    });
+    map.appendChild(ol); box.appendChild(map);
+  }
+
+  var chips = null, countEl = null, empty = null, got = 0;
+  if (terms.length) {
+    var tb = el('section', 'cmp-card cmp-terms cmp-reveal'); tb.style.setProperty('--k', 2);
+    tb.setAttribute('aria-label', 'Key terms picked up');
+    var lab = el('p', 'cmp-label', 'Picked up'); countEl = el('span', 'cmp-count'); lab.appendChild(countEl); tb.appendChild(lab);
+    empty = el('p', 'cmp-empty', 'Key terms collect here as you read past them. Click one to jump back to it.');
+    tb.appendChild(empty);
+    chips = el('ul', 'cmp-chips'); chips.setAttribute('aria-live', 'polite'); tb.appendChild(chips);
+    var leg = el('p', 'cmp-legend');
+    [['act', 'actions'], ['', 'ideas'], ['tool', 'tools']].forEach(function (x) {
+      var s = el('span'); s.appendChild(el('i', x[0])); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    });
+    tb.appendChild(leg); box.appendChild(tb);
+    countEl.textContent = '0 of ' + terms.length;
+  }
+  aside.appendChild(box);
+
+  var words = (prose.textContent.match(/\S+/g) || []).length;
+
+  function shown(n) { return n.getClientRects().length > 0; }
+  function collect(line, vh) {
+    if (!chips) return;
+    var batch = [];
+    terms.forEach(function (t) {
+      if (t.got) return;
+      for (var i = 0; i < t.marks.length; i++) {
+        var m = t.marks[i];
+        if (!shown(m)) continue;
+        var r = m.getBoundingClientRect();
+        if (r.top < line) { t.got = true; t.from = m; t.rect = r; batch.push(t); return; }
+      }
+    });
+    if (!batch.length) return;
+    got += batch.length;
+    countEl.textContent = got + ' of ' + terms.length;
+    if (empty) { empty.remove(); empty = null; }
+    var flights = 0;
+    batch.forEach(function (t, k) {
+      var li = el('li'), c = el('button', 'cmp-chip ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      c.type = 'button'; c.title = 'Jump to "' + t.text + '"';
+      c.addEventListener('click', function () {
+        var m = go(t.from); m.classList.remove('cmp-flash'); void m.offsetWidth; m.classList.add('cmp-flash');
+      });
+      li.appendChild(c); chips.appendChild(li);
+      var visible = t.rect.bottom > 0 && t.rect.top < vh;
+      if (still.matches || !visible || flights >= 6 || !wide.matches) { li.classList.add('pop'); return; }
+      flights++; li.classList.add('wait'); t.li = li; t.delay = flights * 90;
+    });
+    chips.scrollTop = chips.scrollHeight;
+    batch.forEach(function (t) {
+      if (!t.li) return;
+      var li = t.li, m = t.from, to = li.firstChild.getBoundingClientRect(), from = m.getBoundingClientRect();
+      var g = el('span', 'cmp-ghost ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      g.style.left = to.left + 'px'; g.style.top = to.top + 'px';
+      document.body.appendChild(g);
+      var dx = from.left - to.left, dy = from.top - to.top, mx = dx * 0.45, my = dy * 0.45 - 60;
+      m.classList.remove('cmp-absorb'); void m.offsetWidth; m.classList.add('cmp-absorb');
+      var anim = g.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + dx + 'px,' + (dy - 6) + 'px) scale(1.08)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1.15)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1 }
+      ], { duration: 900, delay: t.delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' });
+      function land() { g.remove(); li.classList.remove('wait'); li.classList.add('pop'); }
+      anim.onfinish = land; anim.oncancel = land;
+      delete t.li;
+    });
+  }
+
+  var lastCur = null;
+  function showCurrent(cur) {
+    if (!map || cur === lastCur) return;
+    lastCur = cur;
+    function fit() {
+      var li = secs[Math.max(cur, 0)].li, top = li.offsetTop, h = map.clientHeight;
+      if (map.scrollHeight <= h) return;
+      var a = li.firstChild, end = top + a.offsetHeight + 24;
+      if (top < map.scrollTop + 28 || end > map.scrollTop + h)
+        map.scrollTo({ top: Math.max(0, top - h / 4), behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    fit(); setTimeout(fit, 550);  // again once the opening sub-list has settled
+  }
+  var queued = false, awake = false;
+  var ready = false;  // terms start flying once the panel has faded in
+  function wake() {
+    if (awake) return;
+    awake = true; aside.classList.add('awake');
+    setTimeout(function () { ready = true; soon(); }, still.matches ? 0 : 650);
+  }
+  function update() {
+    queued = false;
+    if (!wide.matches) return;
+    var vh = window.innerHeight, line = vh * 0.32;
+    var pr = prose.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (line - pr.top) / Math.max(1, pr.height)));
+    if (window.scrollY + vh >= document.documentElement.scrollHeight - 4) p = 1;
+    fill.style.transform = 'scaleX(' + p + ')';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    var mins = Math.ceil(words * (1 - p) / 230);
+    leftEl.textContent = p >= 1 ? 'finished' : (mins <= 1 ? 'about a minute left' : 'about ' + mins + ' min left');
+
+    if (secs.length > 1) {
+      var tops = secs.map(function (s) { return s.h.getBoundingClientRect().top; });
+      var cur = -1;
+      tops.forEach(function (t, i) { if (t < line) cur = i; });
+      showCurrent(cur);
+      secs.forEach(function (s, i) {
+        var end = i + 1 < secs.length ? tops[i + 1] : pr.bottom;
+        var sp = i < cur ? 1 : i > cur ? 0 : Math.min(1, Math.max(0, (line - tops[i]) / Math.max(1, end - tops[i])));
+        s.li.style.setProperty('--p', sp.toFixed(3));
+        s.li.classList.toggle('done', i < cur);
+        s.li.classList.toggle('current', i === cur);
+        s.li.classList.toggle('seen', i <= cur + 1);
+        if (!s.links) return;
+        var here = -1;
+        s.subs.forEach(function (h, k) { if (shown(h) && h.getBoundingClientRect().top < line) here = k; });
+        s.links.forEach(function (a, k) { a.classList.toggle('done', k < here); a.classList.toggle('here', k === here); });
+        if (i === cur && here >= 0 && s.here !== here) {
+          s.here = here;
+          var a = s.links[here], sub = s.subEl;
+          if (a.offsetTop < sub.scrollTop || a.offsetTop + a.offsetHeight > sub.scrollTop + sub.clientHeight)
+            sub.scrollTo({ top: a.offsetTop - sub.clientHeight / 3, behavior: still.matches ? 'auto' : 'smooth' });
+        }
+      });
+    }
+    if (ready) collect(vh * 0.62, vh);
+  }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', function () { wake(); soon(); }, { passive: true });
+  window.addEventListener('resize', soon);
+  document.addEventListener('toggle', soon, true);
+  if (wide.addEventListener) wide.addEventListener('change', soon);
+  // the panel arrives on the first scroll; if the reader lands mid-page or just waits, it arrives anyway
+  if (window.scrollY > 40 || location.hash) setTimeout(function () { wake(); soon(); }, 300);
+  setTimeout(function () { wake(); soon(); }, 2500);
+  soon();
+})();
+</script>
+
+</body>
+</html>
