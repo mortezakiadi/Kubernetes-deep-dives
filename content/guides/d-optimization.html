@@ -1,0 +1,308 @@
+<!-- The roadmap page for deep dive 12: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>The EKS bill grew 40% in a quarter while traffic grew only 10%. The checklist has three parts. For compute, request only what pods use, pay less for each hour, and stop GPUs from sitting idle. For the network, keep traffic inside one zone and away from the NAT gateway and the internet. For storage, pick cheaper volume types, let old data expire, and choose carefully where model weights live.</p>
+</section>
+
+<section class="ill-sec" id="ill-compute">
+  <h2 class="ill-h">Compute: right-size first, then choose how to pay</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 560" role="img" aria-labelledby="o1t">
+      <title id="o1t">First, right-size. Kubecost, Goldilocks, StormForge and KRR compare what pods request with what they actually use, and recommend smaller requests. Then choose how to pay for the capacity. EC2 On-Demand: full price, no commitment. Reserved Instances: standard RIs give the biggest discount on a fixed instance type, convertible RIs suit you if you might change families. Savings Plans: an alternative to RIs, flexible across instance sizes and types. Graviton: ARM-based, cheaper for the same work. Spot: large discounts with a 2-minute interruption notice, good for batch processing, stateless web servers and CI/CD pipelines; Karpenter can fall back to On-Demand. Fargate: serverless, paying per pod. Capacity Blocks for ML: reserve GPU capacity for a fixed window.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="110" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">First: right-size the requests</text>
+        <text x="500" y="88" class="s c">Kubecost, Goldilocks, StormForge and KRR compare what pods request</text>
+        <text x="500" y="114" class="s c">with what they actually use, and recommend smaller requests</text>
+        <path d="M500 132 L500 166 M493 158 L500 167 L507 158" class="arrow"/>
+        <text x="520" y="160" class="t">Then: choose how to pay</text>
+
+        <rect x="20" y="180" width="225" height="170" rx="10" class="f-paper"/>
+        <text x="132" y="214" class="t c">On-Demand</text>
+        <text x="132" y="250" class="s c">full price</text>
+        <text x="132" y="276" class="s c">no commitment</text>
+        <rect x="265" y="180" width="225" height="170" rx="10" class="f-blue"/>
+        <text x="377" y="214" class="t c">Reserved</text>
+        <text x="377" y="250" class="s c">standard: biggest</text>
+        <text x="377" y="276" class="s c">discount, fixed type</text>
+        <text x="377" y="306" class="s c">convertible: if you</text>
+        <text x="377" y="332" class="s c">might change families</text>
+        <rect x="510" y="180" width="225" height="170" rx="10" class="f-blue"/>
+        <text x="622" y="214" class="t c">Savings Plans</text>
+        <text x="622" y="250" class="s c">instead of RIs</text>
+        <text x="622" y="276" class="s c">flexible across</text>
+        <text x="622" y="302" class="s c">sizes and types</text>
+        <rect x="755" y="180" width="225" height="170" rx="10" class="f-green"/>
+        <text x="867" y="214" class="t c">Graviton</text>
+        <text x="867" y="250" class="s c">ARM-based</text>
+        <text x="867" y="276" class="s c">cheaper for the</text>
+        <text x="867" y="302" class="s c">same work</text>
+
+        <rect x="20" y="370" width="470" height="170" rx="10" class="f-orange"/>
+        <text x="255" y="404" class="t c">Spot</text>
+        <text x="255" y="438" class="s c">large discounts, <tspan class="red">2-minute interruption notice</tspan></text>
+        <text x="255" y="466" class="s c">for batch, stateless web servers, CI/CD</text>
+        <text x="255" y="494" class="s c">Karpenter falls back to On-Demand</text>
+        <text x="255" y="520" class="s c">when Spot isn't available</text>
+        <rect x="510" y="370" width="225" height="170" rx="10" class="f-green"/>
+        <text x="622" y="404" class="t c">Fargate</text>
+        <text x="622" y="440" class="s c">serverless</text>
+        <text x="622" y="466" class="s c">pay per pod</text>
+        <rect x="755" y="370" width="225" height="170" rx="10" class="f-pink"/>
+        <text x="867" y="404" class="t c">Capacity Blocks</text>
+        <text x="867" y="440" class="s c">for ML: reserve</text>
+        <text x="867" y="466" class="s c">GPU capacity for</text>
+        <text x="867" y="492" class="s c">a fixed window</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Oversized pod requests are the first thing to fix. Tools such as Kubecost, Goldilocks, StormForge and KRR compare what each pod asks for with what it really uses, and recommend smaller requests.</p>
+  <p>Then the same nodes can cost less per hour. On-Demand is full price with no commitment. Reserved Instances give a discount, the biggest one for a fixed instance type, and Savings Plans are a more flexible alternative. Spot comes at a large discount but with a 2-minute interruption notice, so it suits batch jobs, stateless web servers and CI/CD. Graviton, Fargate and Capacity Blocks for ML cover ARM nodes, pay-per-pod and reserved GPU time.</p>
+  <p class="ill-more"><a href="#d12-1">The details are in the deep dive: Compute →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-gpu">
+  <h2 class="ill-h">On GPU nodes, the waste is idle GPUs</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 470" role="img" aria-labelledby="o2t">
+      <title id="o2t">For GPU nodes, the biggest waste is idle GPUs, not instance pricing. Three fixes. Bin-pack: MostAllocated with GPUs weighted highest, so empty nodes can be removed. Share: GPUs that small models use only partly, MIG for isolation, time slicing for dev and bursty inference. Quantize where quality allows: a 70B model needs about 280 GB at fp32 but about 35 GB at 4-bit, drawn to scale. Weigh every consolidation against the checkpoint-and-restart it forces on training jobs.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="300" height="190" rx="10" class="f-green"/>
+        <text x="170" y="56" class="t c">Bin-pack</text>
+        <text x="170" y="92" class="s c">MostAllocated, with</text>
+        <text x="170" y="118" class="s c">GPUs weighted highest</text>
+        <text x="170" y="162" class="s c">so empty nodes</text>
+        <text x="170" y="188" class="s c">can be removed</text>
+        <rect x="350" y="20" width="300" height="190" rx="10" class="f-blue"/>
+        <text x="500" y="56" class="t c">Share</text>
+        <text x="500" y="92" class="s c">GPUs that small models</text>
+        <text x="500" y="118" class="s c">use only partly</text>
+        <text x="500" y="162" class="s c">MIG for isolation</text>
+        <text x="500" y="188" class="s c">time slicing for dev, bursty inference</text>
+        <rect x="680" y="20" width="300" height="190" rx="10" class="f-yellow"/>
+        <text x="830" y="56" class="t c">Quantize</text>
+        <text x="830" y="92" class="s c">where quality allows</text>
+        <text x="830" y="136" class="s c">a 70B model needs</text>
+        <text x="830" y="162" class="s c">much less memory</text>
+        <text x="830" y="188" class="s c">(below, to scale)</text>
+
+        <rect x="20" y="230" width="960" height="150" rx="10" class="f-paper"/>
+        <text x="40" y="268" class="t">70B model</text>
+        <text x="40" y="310" class="s">fp32</text>
+        <rect x="120" y="290" width="560" height="30" rx="4" class="f-orange"/>
+        <text x="690" y="311" class="s">about 280 GB</text>
+        <text x="40" y="356" class="s">4-bit</text>
+        <rect x="120" y="336" width="70" height="30" rx="4" class="f-green"/>
+        <text x="200" y="357" class="s">about 35 GB</text>
+
+        <rect x="20" y="400" width="960" height="50" rx="10" class="f-pink"/>
+        <text x="500" y="432" class="s c">Weigh every consolidation against the <tspan class="red">checkpoint-and-restart</tspan> it forces on training jobs</text>
+      </g>
+    </svg>
+  </figure>
+  <p>On GPU nodes the price of the instance matters less than GPUs that do nothing. Bin-packing with <strong>MostAllocated</strong>, with GPUs weighted highest, fills nodes so the empty ones can be removed. Small models that use only part of a GPU can share it, with MIG for isolation or time slicing for dev and bursty inference.</p>
+  <p>Quantizing shrinks the model itself, where quality allows. A 70B model needs about 280 GB at fp32 and about 35 GB at 4-bit. Every consolidation has a price for training jobs, because moving them forces a checkpoint and a restart.</p>
+  <p class="ill-more"><a href="#d12-1">The details are in the deep dive: Compute →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-network">
+  <h2 class="ill-h">Network: four places where traffic costs money</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 500" role="img" aria-labelledby="o3t">
+      <title id="o3t">Four places where network traffic costs money, and the fix for each. Pod to pod: traffic across AZs costs money; topology-aware routing with trafficDistribution PreferClose keeps traffic in the caller's zone when possible, and Karpenter can put nodes in the same AZ as the workloads that talk to each other. Load balancer: in IP mode, pods are registered directly as ELB targets, which skips the extra hop, and possible cross-AZ hop, through a node. Data transfer: VPC endpoints reach S3, ECR, DynamoDB and others without the public internet or a NAT gateway; VPC peering has no per-GB processing charge; Transit Gateway adds one but scales better across many VPCs. Image pull: pull images over an ECR VPC endpoint, and pre-cache large images in a custom AMI so they are already on the node at boot.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="220" rx="10" class="f-blue"/>
+        <text x="255" y="56" class="t c">Pod to pod</text>
+        <text x="255" y="88" class="s c red">traffic across AZs costs money</text>
+        <text x="255" y="126" class="s c">topology-aware routing:</text>
+        <text x="255" y="152" class="s c">trafficDistribution: PreferClose</text>
+        <text x="255" y="178" class="s c">stays in the caller's zone if it can</text>
+        <text x="255" y="216" class="s c">Karpenter: nodes in the same AZ</text>
+        <rect x="510" y="20" width="470" height="220" rx="10" class="f-green"/>
+        <text x="745" y="56" class="t c">Load balancer</text>
+        <text x="745" y="88" class="s c">IP mode: pods are ELB targets</text>
+        <rect x="540" y="116" width="100" height="50" rx="6" class="f-paper"/>
+        <text x="590" y="147" class="s c">ELB</text>
+        <path d="M642 141 L838 141 M830 134 L839 141 L830 148" class="arrow"/>
+        <text x="740" y="130" class="s c">straight to</text>
+        <rect x="840" y="116" width="110" height="50" rx="6" class="f-yellow"/>
+        <text x="895" y="147" class="s c">pod</text>
+        <text x="745" y="196" class="s c">skips the extra hop through a node,</text>
+        <text x="745" y="222" class="s c">and a possible cross-AZ hop</text>
+
+        <rect x="20" y="260" width="470" height="220" rx="10" class="f-orange"/>
+        <text x="255" y="296" class="t c">Data transfer</text>
+        <text x="255" y="330" class="s c">VPC endpoints: S3, ECR, DynamoDB</text>
+        <text x="255" y="356" class="s c">without the internet or a NAT gateway</text>
+        <text x="255" y="396" class="s c">VPC peering: no per-GB processing charge</text>
+        <text x="255" y="430" class="s c">Transit Gateway: adds one,</text>
+        <text x="255" y="456" class="s c">but scales better across many VPCs</text>
+        <rect x="510" y="260" width="470" height="220" rx="10" class="f-yellow"/>
+        <text x="745" y="296" class="t c">Image pull</text>
+        <text x="745" y="330" class="s c">ECR endpoint: pull images</text>
+        <text x="745" y="356" class="s c">over a VPC endpoint</text>
+        <text x="745" y="396" class="s c">pre-cache images in a custom AMI:</text>
+        <text x="745" y="422" class="s c">already on the node at boot,</text>
+        <text x="745" y="448" class="s c">less transfer and faster start-up</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Data transfer was the third-largest line on the cost report. Traffic between zones is charged, so <strong>topology-aware routing</strong> keeps a call in the caller's zone when it can, and Karpenter can put nodes in the same zone as the workloads that talk to each other. A load balancer in <strong>IP mode</strong> sends traffic straight to the pods, without an extra hop through a node.</p>
+  <p>Traffic to S3, ECR or DynamoDB can go through a <strong>VPC endpoint</strong> instead of a NAT gateway. VPC peering has no per-GB processing charge, while Transit Gateway adds one but scales better across many VPCs. Images can come through the ECR endpoint, or already sit in a custom AMI when the node boots.</p>
+  <p class="ill-more"><a href="#d12-2">The details are in the deep dive: Networking →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-startup">
+  <h2 class="ill-h">Big model images: start-up time is a cost too</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 560" role="img" aria-labelledby="o4t">
+      <title id="o4t">Model images are tens or hundreds of GB, and a slow-starting replica means paying for extra warm capacity. Layered OCI images let ten fine-tuned variants share one cached copy of the base model on a node. SOCI has two modes. Lazy loading starts the container before the image has fully downloaded; it needs a SOCI index v2, made with soci convert. Parallel pull downloads each layer in chunks over several connections and unpacks layers in parallel; it needs fast disk, EBS at 1000 MiB/s and 16K IOPS, or instance-store NVMe. For model servers: use imagePullPolicy IfNotPresent, pin images by version or digest instead of latest, avoid downloading weights at startup by using PVCs or OCI images, and use a parallel loader such as Run:ai Model Streamer or Tensorizer. Together these cut time-to-ready from minutes to tens of seconds.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="330" height="290" rx="10" class="f-paper"/>
+        <text x="185" y="54" class="t c">One node</text>
+        <text x="185" y="82" class="s c">ten fine-tuned variants</text>
+        <rect x="45" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="73" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="101" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="129" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="157" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="185" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="213" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="241" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="269" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="297" y="100" width="22" height="50" rx="3" class="f-pink"/>
+        <rect x="45" y="156" width="274" height="70" rx="6" class="f-yellow"/>
+        <text x="182" y="186" class="s c">one cached copy</text>
+        <text x="182" y="212" class="s c">of the base model</text>
+        <text x="185" y="260" class="s c">model images are tens</text>
+        <text x="185" y="286" class="s c">or hundreds of GB</text>
+
+        <rect x="370" y="20" width="610" height="290" rx="10" class="f-blue"/>
+        <text x="675" y="54" class="t c">SOCI has two modes</text>
+        <rect x="390" y="72" width="280" height="220" rx="8" class="f-paper"/>
+        <text x="530" y="104" class="t c">Lazy loading</text>
+        <text x="530" y="138" class="s c">the container starts</text>
+        <text x="530" y="164" class="s c">before the image has</text>
+        <text x="530" y="190" class="s c">fully downloaded</text>
+        <text x="530" y="236" class="s c">needs a SOCI index v2,</text>
+        <text x="530" y="262" class="s c">made with soci convert</text>
+        <rect x="680" y="72" width="280" height="220" rx="8" class="f-paper"/>
+        <text x="820" y="104" class="t c">Parallel pull</text>
+        <text x="820" y="138" class="s c">each layer in chunks</text>
+        <text x="820" y="164" class="s c">over several connections,</text>
+        <text x="820" y="190" class="s c">layers unpacked in parallel</text>
+        <text x="820" y="236" class="s c">needs fast disk: EBS at</text>
+        <text x="820" y="262" class="s c">1000 MiB/s, 16K IOPS, or NVMe</text>
+
+        <rect x="20" y="330" width="960" height="210" rx="10" class="f-green"/>
+        <text x="40" y="366" class="t">For model servers</text>
+        <text x="40" y="404" class="s">imagePullPolicy: IfNotPresent</text>
+        <text x="40" y="436" class="s">pin images by version or digest, not latest</text>
+        <text x="40" y="468" class="s">no weight downloads at startup: PVCs or OCI images</text>
+        <text x="40" y="500" class="s">a parallel loader: Run:ai Model Streamer, Tensorizer</text>
+        <rect x="620" y="380" width="340" height="140" rx="8" class="f-yellow"/>
+        <text x="790" y="414" class="s c">time-to-ready</text>
+        <text x="790" y="452" class="t c">minutes →</text>
+        <text x="790" y="490" class="t c">tens of seconds</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Model images are tens or hundreds of GB, and a replica that starts slowly means paying for extra warm capacity. Layered OCI images help, because ten fine-tuned variants can share one cached copy of the base model on a node. <strong>SOCI</strong> speeds up the pull itself. Lazy loading starts the container before the whole image is down, and parallel pull downloads and unpacks the layers in parallel on a fast disk.</p>
+  <p>Model servers have a short checklist. Pull only when the image is missing, pin images by version or digest, don't download weights at startup, and load them with a parallel loader. Together these cut a replica's time-to-ready from minutes to tens of seconds.</p>
+  <p class="ill-more"><a href="#d12-2">The details are in the deep dive: Networking →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-storage">
+  <h2 class="ill-h">Storage: cheaper volumes, data that expires, and where weights live</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 690" role="img" aria-labelledby="o5t">
+      <title id="o5t">EBS volumes through CSI: gp3 is about 20% cheaper than gp2. Reclaim policy: Delete is cheaper because volumes don't pile up; Retain is for production, and its orphaned volumes are the hidden cost. IOPS: io2 Block Express is expensive but gives up to 256,000 IOPS; logs and backups can go on st1 or sc1 HDD. Four more savings: pod ephemeral storage is cheap scratch space that doesn't outlive the pod; Mountpoint for S3 exposes S3 as a file system, cheap for large read-mostly data; multi-stage builds keep container images small; a retention policy for CloudWatch Logs and Elasticsearch lets old data expire. Model weights are a cost-versus-speed trade-off: a shared ReadOnlyMany PersistentVolume stores one copy for all replicas but pays network latency on every read; a copy in emptyDir gives fast local reads but one copy per pod per node; OCI images sit in between.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="300" height="230" rx="10" class="f-green"/>
+        <text x="170" y="56" class="t c">gp3 over gp2</text>
+        <text x="40" y="108" class="s">gp2</text>
+        <rect x="90" y="88" width="200" height="30" rx="4" class="f-orange"/>
+        <text x="40" y="158" class="s">gp3</text>
+        <rect x="90" y="138" width="160" height="30" rx="4" class="f-paper"/>
+        <text x="170" y="210" class="s c">about 20% cheaper</text>
+        <rect x="350" y="20" width="300" height="230" rx="10" class="f-blue"/>
+        <text x="500" y="56" class="t c">Reclaim policy</text>
+        <text x="500" y="94" class="s c">Delete: cheaper,</text>
+        <text x="500" y="120" class="s c">volumes don't pile up</text>
+        <text x="500" y="162" class="s c">Retain: for production</text>
+        <text x="500" y="200" class="s c red">its orphaned volumes</text>
+        <text x="500" y="226" class="s c red">are the hidden cost</text>
+        <rect x="680" y="20" width="300" height="230" rx="10" class="f-orange"/>
+        <text x="830" y="56" class="t c">IOPS</text>
+        <text x="830" y="94" class="s c">io2 Block Express:</text>
+        <text x="830" y="120" class="s c">expensive, but up to</text>
+        <text x="830" y="150" class="t c">256,000 IOPS</text>
+        <text x="830" y="196" class="s c">logs and backups:</text>
+        <text x="830" y="222" class="s c">st1 or sc1 HDD</text>
+
+        <rect x="20" y="270" width="225" height="150" rx="10" class="f-paper"/>
+        <text x="132" y="304" class="t c">Ephemeral</text>
+        <text x="132" y="338" class="s c">cheap scratch space</text>
+        <text x="132" y="364" class="s c">that doesn't</text>
+        <text x="132" y="390" class="s c">outlive the pod</text>
+        <rect x="265" y="270" width="225" height="150" rx="10" class="f-paper"/>
+        <text x="377" y="304" class="t c">Mountpoint S3</text>
+        <text x="377" y="338" class="s c">S3 as a file system</text>
+        <text x="377" y="364" class="s c">cheap for large</text>
+        <text x="377" y="390" class="s c">read-mostly data</text>
+        <rect x="510" y="270" width="225" height="150" rx="10" class="f-paper"/>
+        <text x="622" y="304" class="t c">Image size</text>
+        <text x="622" y="338" class="s c">multi-stage builds</text>
+        <text x="622" y="364" class="s c">keep images small</text>
+        <rect x="755" y="270" width="225" height="150" rx="10" class="f-paper"/>
+        <text x="867" y="304" class="t c">Retention</text>
+        <text x="867" y="338" class="s c">CloudWatch Logs and</text>
+        <text x="867" y="364" class="s c">Elasticsearch: old</text>
+        <text x="867" y="390" class="s c">data expires</text>
+
+        <rect x="20" y="440" width="960" height="230" rx="10" class="f-yellow"/>
+        <text x="500" y="476" class="t c">Model weights: a cost-vs-speed trade-off</text>
+        <rect x="40" y="496" width="290" height="154" rx="8" class="f-blue"/>
+        <text x="185" y="528" class="t c">ReadOnlyMany PV</text>
+        <text x="185" y="564" class="s c">one copy for all replicas</text>
+        <text x="185" y="604" class="s c red">network latency</text>
+        <text x="185" y="630" class="s c red">on every read</text>
+        <rect x="355" y="496" width="290" height="154" rx="8" class="f-green"/>
+        <text x="500" y="528" class="t c">OCI images</text>
+        <text x="500" y="564" class="s c">in between</text>
+        <rect x="670" y="496" width="290" height="154" rx="8" class="f-orange"/>
+        <text x="815" y="528" class="t c">Copy into emptyDir</text>
+        <text x="815" y="564" class="s c">fast local reads</text>
+        <text x="815" y="604" class="s c red">one copy per pod</text>
+        <text x="815" y="630" class="s c red">per node</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Old volumes, logs kept forever and gp2 everywhere make the storage bill creep up. <strong>gp3</strong> is about 20% cheaper than gp2. The <code>Delete</code> reclaim policy stops volumes from piling up, while <code>Retain</code> belongs in production and leaves orphaned volumes behind. Fast io2 Block Express reaches up to 256,000 IOPS, and logs and backups can sit on cheap st1 or sc1 HDD.</p>
+  <p>Ephemeral storage, Mountpoint for S3, small images and a retention policy are four more savings. Model weights need a choice. A shared ReadOnlyMany volume keeps one copy but every read crosses the network. A copy in <code>emptyDir</code> reads fast but is stored once per pod per node, and OCI images sit in between.</p>
+  <p class="ill-more"><a href="#d12-3">The details are in the deep dive: Storage →</a></p>
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Right-sizing</dt><dd>Comparing what pods request with what they actually use, and making the requests smaller.</dd>
+    <dt>Spot instance</dt><dd>EC2 capacity at a large discount, with a 2-minute interruption notice.</dd>
+    <dt>Savings Plans</dt><dd>An alternative to Reserved Instances that is flexible across instance sizes and types.</dd>
+    <dt>Topology-aware routing</dt><dd>kube-proxy sends traffic based on the zone it came from, keeping it in the same AZ when possible.</dd>
+    <dt>VPC endpoint</dt><dd>A private way to reach AWS services such as S3 or ECR without the public internet or a NAT gateway.</dd>
+    <dt>SOCI</dt><dd>A snapshotter that starts containers before the image is fully downloaded, or pulls layers in parallel.</dd>
+    <dt>Reclaim policy</dt><dd>What happens to an EBS volume when its PVC is deleted: <code>Delete</code> removes it, <code>Retain</code> keeps it.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Right-size pod requests first, then choose On-Demand, Reserved Instances, Savings Plans, Spot, Graviton, Fargate or Capacity Blocks.</li>
+    <li>On GPU nodes, bin-pack, share and quantize. A 70B model drops from about 280 GB at fp32 to about 35 GB at 4-bit.</li>
+    <li>Keep traffic in one zone, use IP mode for load balancers, and reach AWS services through VPC endpoints.</li>
+    <li>Slow start-up costs warm capacity. SOCI speeds up the pull, and a short model-server checklist cuts time-to-ready to tens of seconds.</li>
+    <li>Use gp3, let old data expire, watch for orphaned volumes, and pick where model weights live by cost and speed.</li>
+  </ul>
+</section>

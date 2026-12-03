@@ -466,6 +466,7 @@ GUIDES = {
     ],
     "d-cgroups": [],
     "d-challenges-2": [],
+    "d-optimization": [],
     "d-challenges-1": [
         ("Why does a database pod wait forever for its disk?", 3),
         ("How can a disk lose data, slow the app down, or cost more than compute?", 3),
