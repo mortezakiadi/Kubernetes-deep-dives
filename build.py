@@ -457,6 +457,13 @@ GUIDES = {
         "How do you keep pods that talk a lot on fast links?",
         ("How do teams share GPUs, and which tool fits?", 5),
     ],
+    "d-batch-realtime": [
+        "Which nodes does each kind of workload run on?",
+        ("When there's no room, who gets bumped, and how does each tier scale?", 2),
+        ("Can a batch job slow the API down on CPU?", 2),
+        "When memory runs out, which pod gets killed?",
+        ("Can a batch job's network or disk traffic hurt the API?", 2),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}

@@ -1,0 +1,266 @@
+<!-- The roadmap page for deep dive 04: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>One cluster runs a latency-critical web API next to cheap batch jobs. Batch should use every spare resource, but never slow down or kill the API. Each layer answers the same question for a different resource: when the API and batch compete, who wins? Kubernetes has tools for nodes, priority, CPU and memory. For network and disk it has none, so you build the guardrails yourself.</p>
+</section>
+
+<section class="ill-sec" id="ill-tiers">
+  <h2 class="ill-h">Two kinds of work, and a kind of node for each</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 480" role="img" aria-labelledby="b1t">
+      <title id="b1t">The web API is the VIP: p99 under 100 ms, 99.9% or more uptime, CPU- and network-bound, it must scale fast and tolerate almost no failure. Batch jobs are the opportunists: minutes or hours are fine, they are bursty and fed from a queue, and they can retry. Each gets its own kind of node. Tier 1 for web: On-Demand c6i nodes, tainted NoSchedule so batch stays off. Tier 2 for batch: Spot m5, m5a and m6i nodes, tainted workload=batch and run by Karpenter, which consolidates after 30 seconds. Tier 3, shared: a mixed pool with no taints, where 5 placeholder pods at priority −10 hold room that any real pod can take.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="150" rx="10" class="f-yellow"/>
+        <text x="255" y="54" class="t c">Web API, the VIP</text>
+        <text x="255" y="86" class="s c">p99 under 100 ms, 99.9%+ uptime</text>
+        <text x="255" y="112" class="s c">CPU- and network-bound</text>
+        <text x="255" y="138" class="s c">must scale fast, almost no failure</text>
+        <rect x="510" y="20" width="470" height="150" rx="10" class="f-blue"/>
+        <text x="745" y="54" class="t c">Batch jobs, the opportunists</text>
+        <text x="745" y="86" class="s c">minutes or hours are fine</text>
+        <text x="745" y="112" class="s c">bursty, fed from a queue</text>
+        <text x="745" y="138" class="s c">can retry and tolerate failure</text>
+
+        <text x="500" y="204" class="s c">Give each kind of work the right kind of node</text>
+
+        <rect x="20" y="224" width="300" height="196" rx="10" class="f-orange"/>
+        <text x="170" y="258" class="t c">Tier 1: web</text>
+        <text x="170" y="292" class="s c">On-Demand c6i nodes</text>
+        <text x="170" y="318" class="s c">tainted NoSchedule,</text>
+        <text x="170" y="344" class="s c">so batch stays off</text>
+        <text x="170" y="400" class="s c">for stability</text>
+        <rect x="350" y="224" width="300" height="196" rx="10" class="f-green"/>
+        <text x="500" y="258" class="t c">Tier 2: batch</text>
+        <text x="500" y="292" class="s c">Spot: m5, m5a, m6i</text>
+        <text x="500" y="318" class="s c">tainted workload=batch</text>
+        <text x="500" y="344" class="s c">Karpenter consolidates</text>
+        <text x="500" y="370" class="s c">after 30 s</text>
+        <text x="500" y="400" class="s c">for cost</text>
+        <rect x="680" y="224" width="300" height="196" rx="10" class="f-paper"/>
+        <text x="830" y="258" class="t c">Tier 3: shared</text>
+        <text x="830" y="292" class="s c">mixed pool, no taints</text>
+        <text x="830" y="318" class="s c">5 placeholder pods at</text>
+        <text x="830" y="344" class="s c">priority −10 hold room</text>
+        <text x="830" y="370" class="s c">any real pod can take</text>
+        <text x="830" y="400" class="s c">for spikes</text>
+
+        <text x="500" y="458" class="s c">Taints keep each kind of work on its own nodes. On the shared tier, priority and QoS decide.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The web API is latency-sensitive: p99 under 100 ms and 99.9% uptime or better. Batch jobs don't care if they take minutes or hours, and they can retry. So each gets its own tier of nodes. Web runs on On-Demand nodes with a <code>NoSchedule</code> taint that keeps batch off. Batch runs on cheap Spot nodes from several families, managed by <strong>Karpenter</strong>.</p>
+  <p>A third, shared tier has no taints. It keeps 5 placeholder pods at priority −10, each holding 1 CPU and 2 GiB. Any real pod can preempt them, so a sudden spike gets room at once instead of waiting for a new node.</p>
+  {{step1}}
+</section>
+
+<section class="ill-sec" id="ill-priority">
+  <h2 class="ill-h">When there's no room: who goes first, and how each tier grows</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 480" role="img" aria-labelledby="b2t">
+      <title id="b2t">Two separate tools decide who wins. The scheduler uses priority: web-critical at 10000 can preempt everything, and batch-low at 100 has preemptionPolicy Never. On a full node, web pods evict batch pods, so web never waits for a new node. The kubelet uses QoS when a node runs out of RAM: BestEffort, with no resources set, goes first; Burstable, with requests below limits, such as batch, goes next; Guaranteed, with requests equal to limits, such as web, goes last. Below, how each tier grows: web uses an HPA at 60% CPU, scaling up in about 15 seconds and down after about 5 minutes. Batch uses Karpenter, which removes empty nodes in about 30 seconds, and Spot gives a 2-minute warning to checkpoint.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="300" rx="10" class="f-pink"/>
+        <text x="255" y="52" class="t c">The scheduler: priority</text>
+        <rect x="40" y="72" width="430" height="74" rx="8" class="f-yellow"/>
+        <text x="255" y="102" class="t c">web-critical: 10000</text>
+        <text x="255" y="130" class="s c">can preempt everything else</text>
+        <rect x="40" y="160" width="430" height="74" rx="8" class="f-blue"/>
+        <text x="255" y="190" class="t c">batch-low: 100</text>
+        <text x="255" y="218" class="s c">preemptionPolicy: Never</text>
+        <text x="255" y="270" class="s c">On a full node, web pods evict batch,</text>
+        <text x="255" y="296" class="s c">so web never waits for a new node</text>
+
+        <rect x="510" y="20" width="470" height="300" rx="10" class="f-green"/>
+        <text x="745" y="52" class="t c">The kubelet: QoS, out of RAM</text>
+        <rect x="530" y="72" width="430" height="74" rx="8" class="f-paper"/>
+        <text x="745" y="102" class="t c red">1st out: BestEffort</text>
+        <text x="745" y="130" class="s c">no resources set</text>
+        <rect x="530" y="156" width="430" height="74" rx="8" class="f-paper"/>
+        <text x="745" y="186" class="t c">next: Burstable (batch)</text>
+        <text x="745" y="214" class="s c">requests lower than limits</text>
+        <rect x="530" y="240" width="430" height="74" rx="8" class="f-paper"/>
+        <text x="745" y="270" class="t c">last: Guaranteed (web)</text>
+        <text x="745" y="298" class="s c">requests equal limits</text>
+
+        <rect x="20" y="344" width="470" height="120" rx="10" class="f-orange"/>
+        <text x="255" y="376" class="t c">Web grows with an HPA</text>
+        <text x="255" y="408" class="s c">at 60% CPU: up in about 15 s,</text>
+        <text x="255" y="434" class="s c">down only after about 5 min</text>
+        <rect x="510" y="344" width="470" height="120" rx="10" class="f-yellow"/>
+        <text x="745" y="376" class="t c">Batch grows with Karpenter</text>
+        <text x="745" y="408" class="s c">empty nodes go in about 30 s</text>
+        <text x="745" y="434" class="s c">Spot: a 2-minute warning to checkpoint</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Two separate tools decide who wins. For the scheduler, <strong>priority</strong> matters: <code>web-critical</code> at 10000 can push batch pods off a full node, and <code>batch-low</code> at 100 never pushes anyone out. For the kubelet, the <strong>QoS class</strong> matters. It comes from requests and limits, and when a node runs out of RAM it sets the order: BestEffort first, then Burstable, then Guaranteed.</p>
+  <p>Each tier also grows its own way. The web HPA scales up within about 15 seconds and down only after about 5 minutes. Karpenter removes empty batch nodes in about 30 seconds and packs half-used ones together. When AWS takes back a Spot node, the 2-minute warning gives batch jobs time to checkpoint and drain.</p>
+  {{step2}}
+</section>
+
+<section class="ill-sec" id="ill-cpu">
+  <h2 class="ill-h">CPU: shares decide who wins, limits can freeze you</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 500" role="img" aria-labelledby="b3t">
+      <title id="b3t">Shares decide who wins when the CPU is full: a 1000m request becomes 1024 shares and a 500m request 512, so web gets 2/3 of the time and batch 1/3. When web is idle, batch can use the spare. A limit works per 100 ms window: a limit of 500m gives 50 ms of CPU per window. A multi-threaded app can use it all in the first 10 ms and is frozen for the other 90 ms, so a request that takes 10 ms ends up taking about 100 ms. Below, who enforces it: Kubernetes is the policy maker, where you write cpu: 250m; the kubelet is the translator, which writes it into the pod's cgroup; the Linux kernel is the enforcer, reading cpu.shares or cpu.weight. The scheduler's real job is admission: on a 4-core node with 3.8 cores already requested, it adds no more pods.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="230" rx="10" class="f-blue"/>
+        <text x="255" y="52" class="t c">Shares: who wins a full CPU</text>
+        <rect x="40" y="74" width="287" height="50" rx="4" class="f-yellow"/>
+        <text x="183" y="106" class="s c">web: 2/3</text>
+        <rect x="327" y="74" width="143" height="50" rx="4" class="f-orange"/>
+        <text x="398" y="106" class="s c">batch: 1/3</text>
+        <text x="255" y="160" class="s c">request 1000m → 1024 shares</text>
+        <text x="255" y="186" class="s c">request 500m → 512 shares</text>
+        <text x="255" y="226" class="s c">When web is idle, batch can use the spare.</text>
+
+        <rect x="510" y="20" width="470" height="230" rx="10" class="f-pink"/>
+        <text x="745" y="52" class="t c">Limits: one 100 ms window</text>
+        <text x="551" y="96" class="s c">10 ms</text>
+        <rect x="530" y="106" width="43" height="44" rx="4" class="f-green"/>
+        <rect x="573" y="106" width="387" height="44" rx="4" class="f-paper"/>
+        <text x="766" y="134" class="s c red">frozen for 90 ms</text>
+        <text x="745" y="182" class="s c">limit 500m = 50 ms of CPU per window,</text>
+        <text x="745" y="206" class="s c">and the threads use it in the first 10 ms</text>
+        <text x="745" y="232" class="s c red">A 10 ms request takes about 100 ms.</text>
+
+        <text x="20" y="290" class="t">Who enforces a request</text>
+        <rect x="20" y="306" width="290" height="110" rx="10" class="f-yellow"/>
+        <text x="165" y="338" class="t c">Kubernetes</text>
+        <text x="165" y="366" class="s c">the policy maker:</text>
+        <text x="165" y="392" class="s c">you write cpu: 250m</text>
+        <path d="M312 361 L338 361 M330 354 L339 361 L330 368" class="arrow"/>
+        <rect x="345" y="306" width="290" height="110" rx="10" class="f-orange"/>
+        <text x="490" y="338" class="t c">The kubelet</text>
+        <text x="490" y="366" class="s c">the translator: writes</text>
+        <text x="490" y="392" class="s c">it into the pod's cgroup</text>
+        <path d="M637 361 L663 361 M655 354 L664 361 L655 368" class="arrow"/>
+        <rect x="670" y="306" width="310" height="110" rx="10" class="f-green"/>
+        <text x="825" y="338" class="t c">The Linux kernel</text>
+        <text x="825" y="366" class="s c">the enforcer: reads</text>
+        <text x="825" y="392" class="s c">cpu.shares or cpu.weight</text>
+        <text x="500" y="452" class="s c">The scheduler's real job is admission: on a 4-core node</text>
+        <text x="500" y="478" class="s c">with 3.8 cores already requested, it adds no more pods.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>CPU can be stretched, so when it's short pods slow down instead of dying. A request becomes <strong>CPU shares</strong>: 1000m is 1024 shares and 500m is 512. When the CPU is 100% busy, web gets 2/3 of the time and batch 1/3. When web is idle, batch can use the spare, and is squeezed back the moment web wakes up.</p>
+  <p>A <strong>limit</strong> is different. The kernel enforces it per 100 ms window, so 500m means 50 ms of CPU per window. A multi-threaded app can burn that in 10 ms and then sit frozen, even on a mostly idle node. Average latency looks fine while p99 spikes. In the deep dive's scenario the API is hitting its own limit, not losing CPU to batch.</p>
+  {{step3}}
+</section>
+
+<section class="ill-sec" id="ill-memory">
+  <h2 class="ill-h">Memory: the pod furthest over its request goes first</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 460" role="img" aria-labelledby="b4t">
+      <title id="b4t">Two Burstable pods on a node that runs out of memory. The API pod asked for 100 Mi and uses 150 Mi, 50 over. The batch pod asked for 500 Mi and uses 510 Mi, 10 over. The kubelet evicts the pod furthest over its request, so the API pod goes first even though it uses far less memory. On the right, the kernel's scoreboard, oom_score_adj: BestEffort 1000, kill me first; Burstable between 2 and 999; Guaranteed −997, don't kill me. Below, the fix: set the API's memory request close to what it really uses, or make it Guaranteed, and give it a higher PriorityClass than batch.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="560" height="310" rx="10" class="f-paper"/>
+        <text x="300" y="52" class="t c">Two Burstable pods, no memory left</text>
+        <text x="40" y="92" class="t">API pod</text>
+        <rect x="40" y="104" width="70" height="32" rx="3" class="f-blue"/>
+        <rect x="110" y="104" width="35" height="32" rx="3" class="f-orange"/>
+        <text x="40" y="164" class="s">asked for 100 Mi, uses 150 Mi: 50 over</text>
+        <text x="40" y="202" class="t">batch pod</text>
+        <rect x="40" y="214" width="350" height="32" rx="3" class="f-blue"/>
+        <rect x="390" y="214" width="8" height="32" rx="2" class="f-orange"/>
+        <text x="40" y="274" class="s">asked for 500 Mi, uses 510 Mi: 10 over</text>
+        <text x="300" y="312" class="s c red">Furthest over its request goes first: the API pod.</text>
+
+        <rect x="600" y="20" width="380" height="310" rx="10" class="f-blue"/>
+        <text x="790" y="52" class="t c">The kernel's scoreboard</text>
+        <text x="790" y="78" class="s c">oom_score_adj</text>
+        <rect x="620" y="94" width="340" height="66" rx="8" class="f-pink"/>
+        <text x="790" y="122" class="t c">BestEffort: 1000</text>
+        <text x="790" y="148" class="s c">kill me first</text>
+        <rect x="620" y="170" width="340" height="66" rx="8" class="f-yellow"/>
+        <text x="790" y="198" class="t c">Burstable: 2 to 999</text>
+        <text x="790" y="224" class="s c">a bigger request is safer</text>
+        <rect x="620" y="246" width="340" height="66" rx="8" class="f-green"/>
+        <text x="790" y="274" class="t c">Guaranteed: −997</text>
+        <text x="790" y="300" class="s c">don't kill me</text>
+
+        <rect x="20" y="354" width="960" height="90" rx="10" class="f-green"/>
+        <text x="500" y="390" class="s c">The fix: set the API's memory request close to real use, or make it Guaranteed,</text>
+        <text x="500" y="418" class="s c">and give it a higher PriorityClass than batch.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Memory can't be stretched, so when a node runs out someone has to die. The kubelet ranks pods by how far they are over their <em>request</em>. The API pod asked for 100 Mi and uses 150 Mi. The batch pod asked for 500 Mi and uses 510 Mi. So the small API pod is evicted first, because Kubernetes doesn't know it matters unless you say so.</p>
+  <p>If the kernel's OOM killer acts first, it uses <code>oom_score_adj</code>: 1000 for BestEffort, −997 for Guaranteed, and in between for Burstable. Either way the fix is in the API's spec: a memory request close to real use, or Guaranteed, plus a higher PriorityClass. The scheduler's score plays no part here. It is forgotten once the pod is placed.</p>
+  {{step4}}
+</section>
+
+<section class="ill-sec" id="ill-unmanaged">
+  <h2 class="ill-h">Network and disk: the resources Kubernetes doesn't share out</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 470" role="img" aria-labelledby="b5t">
+      <title id="b5t">Network: a pod spec has no network requests or limits. On one node, a backup pod starts a 10 Gbps transfer and fills the node's NIC. The API's latency spikes and it drops connections, while its CPU and memory look normal. Disk: a gp3 volume has 3,000 IOPS for the whole volume. A log archiver uses all 3,000, and the database on the same disk goes from 1 ms to 200 ms. Its liveness probe fails and the restart makes it worse. There is no resources.limits.iops field. The fixes: a CNI bandwidth limit such as egress-bandwidth: 1G, and its own EBS volume for each critical pod.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="310" rx="10" class="f-blue"/>
+        <text x="255" y="52" class="t c">Network: no requests, no limits</text>
+        <rect x="40" y="70" width="430" height="140" rx="8" class="f-paper"/>
+        <text x="60" y="96" class="s">one node</text>
+        <rect x="60" y="108" width="180" height="56" rx="6" class="f-yellow"/>
+        <text x="150" y="142" class="s c">API pod</text>
+        <rect x="270" y="108" width="180" height="56" rx="6" class="f-orange"/>
+        <text x="360" y="132" class="s c">backup pod</text>
+        <text x="360" y="154" class="s c">10 Gbps transfer</text>
+        <text x="255" y="196" class="s c red">the node's NIC is full</text>
+        <text x="255" y="250" class="s c">The API's latency spikes and it drops</text>
+        <text x="255" y="276" class="s c">connections, while its CPU and memory</text>
+        <text x="255" y="302" class="s c">look normal.</text>
+
+        <rect x="510" y="20" width="470" height="310" rx="10" class="f-pink"/>
+        <text x="745" y="52" class="t c">Disk: one gp3 volume, 3,000 IOPS</text>
+        <rect x="530" y="70" width="200" height="74" rx="6" class="f-orange"/>
+        <text x="630" y="102" class="s c">log archiver</text>
+        <text x="630" y="126" class="s c">uses all 3,000</text>
+        <rect x="760" y="70" width="200" height="74" rx="6" class="f-yellow"/>
+        <text x="860" y="102" class="s c">database</text>
+        <text x="860" y="126" class="s c red">1 ms → 200 ms</text>
+        <text x="745" y="184" class="s c">Its liveness probe fails, and</text>
+        <text x="745" y="210" class="s c red">the restart makes it worse.</text>
+        <text x="745" y="260" class="s c">There is no field for this:</text>
+        <text x="745" y="286" class="s c">no resources.limits.iops</text>
+
+        <rect x="20" y="354" width="470" height="96" rx="10" class="f-green"/>
+        <text x="255" y="390" class="t c">Fix: a CNI bandwidth limit</text>
+        <text x="255" y="420" class="s c">such as egress-bandwidth: 1G</text>
+        <rect x="510" y="354" width="470" height="96" rx="10" class="f-green"/>
+        <text x="745" y="390" class="t c">Fix: a volume of its own</text>
+        <text x="745" y="420" class="s c">its own EBS volume per critical pod</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A pod spec has no field for network bandwidth, and every pod on a node shares the same pipe. A backup pod's 10 Gbps transfer can fill the node's NIC, and the API slows down while its own graphs look normal. Linux <code>tc</code> can shape traffic on the node, and a CNI bandwidth plugin can cap a pod's traffic with an annotation.</p>
+  <p>Disk is the same. AWS limits the whole EBS volume, for example 3,000 IOPS on gp3, and doesn't care which pod used them. The kernel has an I/O controller, but Kubernetes doesn't expose it. The practical fix is to give each critical pod its own volume through its own PVC, so another pod's reads can't touch it.</p>
+  {{step5}}
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Taint</dt><dd>A mark on a node that keeps other pods off. The web tier's <code>NoSchedule</code> taint keeps batch jobs away.</dd>
+    <dt>Spot and On-Demand</dt><dd>Two ways to buy EC2 capacity. Spot is cheaper, but AWS can take it back with a 2-minute warning.</dd>
+    <dt>Karpenter</dt><dd>A node autoscaler that adds the nodes pending pods need and removes or packs together nodes that are empty or half-used.</dd>
+    <dt>PriorityClass and preemption</dt><dd>A named priority for pods. When there's no room, the scheduler can evict lower-priority pods to place a higher one.</dd>
+    <dt>QoS class</dt><dd>Guaranteed, Burstable or BestEffort, worked out from a pod's requests and limits. It sets how safe the pod is when a node runs short.</dd>
+    <dt>CPU shares</dt><dd>The kernel's weight for a cgroup. A request of 1000m becomes 1024 shares, and shares decide who gets CPU when it's full.</dd>
+    <dt>Throttling</dt><dd>What a CPU limit does: once a pod has used its time in a 100 ms window, it waits for the next one.</dd>
+    <dt>cgroup</dt><dd>The kernel's control group for a pod. The kubelet writes the pod's CPU and memory settings into it, and the kernel enforces them.</dd>
+    <dt>oom_score_adj</dt><dd>A number the kubelet gives each process so the kernel's OOM killer knows whom to kill first.</dd>
+    <dt>IOPS</dt><dd>Disk input and output operations per second. On EBS the limit belongs to the whole volume.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Taints give web and batch their own tiers of nodes. A shared tier with placeholder pods absorbs spikes.</li>
+    <li>Priority decides who the scheduler bumps. The QoS class decides who the kubelet evicts when RAM runs out.</li>
+    <li>CPU requests become shares, which split a busy CPU. CPU limits throttle per 100 ms window and cause p99 spikes.</li>
+    <li>On memory pressure the pod furthest over its request goes first. Set requests close to real use to protect a pod.</li>
+    <li>Kubernetes doesn't isolate network or disk. Use bandwidth limits and a volume of its own for each critical pod.</li>
+  </ul>
+</section>
