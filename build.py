@@ -434,8 +434,9 @@ KINDS = {  # kind: (content folder, output folder, label)
 OPEN_KINDS = {"tab"}  # pages shown fully open: no collapsed boxes
 
 
-# ---- guided paths: a long deep dive as stepping stones ----
-# deep dive id: one plain question per step (one step per h3 section, in order)
+# ---- guided paths: a long deep dive or design as stepping stones ----
+# page id: one plain question per step, in order. A plain question is a step of one h3 section;
+# (question, n) is a step made of the next n h3 sections. An empty list means a roadmap page only, no steps.
 GUIDES = {
     "d-scheduler": [
         "Which nodes is the pod even allowed on?",
@@ -443,8 +444,20 @@ GUIDES = {
         "How do the points from each plugin add up?",
         "Why can a soft rule lose, and how do you make it win?",
     ],
+    "d-gpu": [
+        "How does Kubernetes find out that a node has GPUs?",
+        ("How does a pod end up on the right kind of GPU?", 2),
+        "How can a pod describe the exact GPU it needs?",
+        "What changes when one server mixes GPUs, or one GPU is cut into slices?",
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
+_NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
+
+
+def _steps_of(guide):
+    """[(question, number of h3 sections)] for a GUIDES entry"""
+    return [(g, 1) if isinstance(g, str) else tuple(g) for g in guide]
 
 
 def _path_urls(e, n):
@@ -455,8 +468,11 @@ def _path_urls(e, n):
 def guide_banner(e):
     if e["meta"]["id"] not in GUIDES:
         return ""
-    hub, _ = _path_urls(e, len(GUIDES[e["meta"]["id"]]))
     n = len(GUIDES[e["meta"]["id"]])
+    hub, _ = _path_urls(e, n)
+    if not n:
+        return (f'<p class="guide-banner"><a href="{hub}">Want the big picture first? See the roadmap &rarr;</a>'
+                f'<span>The whole page in a few pictures, before the details.</span></p>')
     return (f'<p class="guide-banner"><a href="{hub}">Long page? Take it in {n} steps instead &rarr;</a>'
             f'<span>Same content, one step per page, with a map that shows where you are.</span></p>')
 
@@ -465,12 +481,17 @@ def _words(h):
     return len(html.unescape(re.sub(r"<[^>]+>", " ", h)).split())
 
 
-def _stairs(steps, current=None):
+def _topics(n, sep=" · "):
+    """"12 topics · " for the step boxes, nothing when a step has no sub-topics"""
+    return f"{n} topic{'s' if n != 1 else ''}{sep}" if n else ""
+
+
+def _stairs(steps, current=None, what="deep dive"):
     """Hand-drawn style stairs: one box per step, climbing to the right. Each box links to its step."""
     n = len(steps)
     w, h, dx, dy = 300, 62, 170, 70
     W, H = dx * (n - 1) + w + 20, dy * (n - 1) + h + 20
-    out = [f'<svg class="stairs" viewBox="0 0 {W} {H}" role="group" aria-label="The steps of this deep dive">']
+    out = [f'<svg class="stairs" viewBox="0 0 {W} {H}" role="group" aria-label="The steps of this {what}">']
     for k, s in enumerate(steps):
         x, y = 10 + dx * k, 10 + dy * (n - 1 - k)
         here = ' here' if k == current else ''
@@ -478,16 +499,23 @@ def _stairs(steps, current=None):
                    f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{STONE_COLOURS[k % len(STONE_COLOURS)]}"/>'
                    f'<text class="sn" x="{x + 14}" y="{y + 40}">{k + 1}</text>'
                    f'<text class="st" x="{x + 42}" y="{y + 27}">{html.escape(s["short"])}</text>'
-                   f'<text class="ss" x="{x + 42}" y="{y + 48}">{s["topics"]} topics · {s["mins"]} min</text></a>')
+                   f'<text class="ss" x="{x + 42}" y="{y + 48}">{_topics(s["topics"])}{s["mins"]} min</text></a>')
     out.append("</svg>")
     return "".join(out)
 
 
 def guided_path(e, questions, render, rail, target, where, site_title, broken):
     meta, h = e["meta"], e["html"]
+    what = KINDS[e["kind"]][2]  # "Deep dive" or "Design"
+    plan = _steps_of(questions)
+    questions = [q for q, _ in plan]
     cuts = [m.start() for m in re.finditer(r"<h3 ", h)]
-    assert len(cuts) == len(questions), (meta["id"], len(cuts), len(questions))
-    intro, chunks = h[:cuts[0]], [h[a:b] for a, b in zip(cuts, cuts[1:] + [len(h)])]
+    assert not plan or sum(n for _, n in plan) == len(cuts), (meta["id"], len(cuts), [n for _, n in plan])
+    starts, at = [], 0
+    for _, n in plan:
+        starts.append(cuts[at]); at += n
+    intro = h[:cuts[0]] if cuts else ""
+    chunks = [h[a:b] for a, b in zip(starts, starts[1:] + [len(h)])]
     hub, urls = _path_urls(e, len(chunks))
     owner = {}
     for k, c in enumerate(chunks):
@@ -511,8 +539,10 @@ def guided_path(e, questions, render, rail, target, where, site_title, broken):
         short = re.sub(r"^Phase \d+:\s*", "", title)
         short = short[:1].upper() + short[1:]
         steps.append(dict(title=title, short=short if len(short) <= 32 else short[:31] + "…", url=urls[k], q=questions[k],
-                          topics=len(re.findall(r"<h4 ", c)), mins=max(1, round(_words(c) / 200)), html=fix(c),
-                          subs=re.findall(r'<h4 id="([^"]+)">(.*?)</h4>', c)))
+                          mins=max(1, round(_words(c) / 200)), html=fix(c),
+                          # a step of several sections lists its sections too, so they can be found
+                          subs=re.findall(r'<h[34] id="([^"]+)">(.*?)</h[34]>' if plan[k][1] > 1 else r'<h4 id="([^"]+)">(.*?)</h4>', c)))
+        steps[-1]["topics"] = len(steps[-1]["subs"])
     total = sum(s["mins"] for s in steps)
     title = html.escape(meta["title"])
     rail_toc = '<ol class="rail-toc">' + "".join(f'<li><a href="{s["url"]}">{k + 1}. {html.escape(s["short"])}</a></li>'
@@ -528,33 +558,43 @@ def guided_path(e, questions, render, rail, target, where, site_title, broken):
         f'<li><a class="stone-card" href="{s["url"]}" style="--stone:{STONE_COLOURS[k % len(STONE_COLOURS)]}">'
         f'<span class="sc-num">Step {k + 1}</span><span class="sc-title">{html.escape(s["title"])}</span>'
         f'<span class="sc-q">{html.escape(s["q"])}</span>'
-        f'<span class="sc-meta">{s["topics"]} topics · about {s["mins"]} min'
+        f'<span class="sc-meta">{_topics(s["topics"])}about {s["mins"]} min'
         + (' · <b>start here</b>' if k == 0 else '') + '</span></a></li>' for k, s in enumerate(steps))
     # an optional hand-written roadmap: the whole story in pictures, with a link to the step that has the details
-    roadmap = ""
+    roadmap, n_pics = "", 0
     rp = ROOT / "content" / "guides" / f"{meta['id']}.html"
     if rp.exists():
         roadmap = rp.read_text(encoding="utf-8")
+        n_pics = roadmap.count('class="ill-fig"')
         for k, s in enumerate(steps):
             roadmap = roadmap.replace("{{step%d}}" % (k + 1),
                                       f'<p class="ill-more"><a href="{s["url"]}">The details are in Step {k + 1}: {html.escape(s["short"])} →</a></p>')
         assert "{{step" not in roadmap, "roadmap points at a step that doesn't exist"
-        roadmap = f'<div class="ill">{roadmap}</div>'
-    write(hub, f"{meta['title']}: the path", f"""
-<article class="entry tab guided" aria-labelledby="{meta['id']}-path-h">
-  <header class="entry-head">
-    <a class="home" href="index.html">← {site_title}</a>
-    <span class="tag">Deep dive {e['num']} · the roadmap · {len(steps)} steps · about {total} min in all</span>
-    <h1 id="{meta['id']}-path-h">{title}</h1>
-  </header>
-  <div class="guide-hub">
-    <div class="prose guide-intro">{fix(intro)}<p>{'This page tells the whole story in five pictures. ' if roadmap else ''}When you want the details, each step is its own short page, and every page shows where you are on the path.</p></div>
-    {_stairs(steps)}
-  </div>
-  {roadmap}
+        roadmap = f'<div class="ill">{fix(roadmap)}</div>'
+    story = f'This page tells the whole story in {_NUM_WORDS.get(n_pics, n_pics)} pictures. ' if roadmap else ''
+    if steps:
+        tag = f"{what} {e['num']} · the roadmap · {len(steps)} steps · about {total} min in all"
+        more = "When you want the details, each step is its own short page, and every page shows where you are on the path."
+        tail = f"""
   <h2 class="ill-h guide-steps-h" id="{meta['id']}-steps">Now take it step by step</h2>
   <ol class="stone-cards">{cards}</ol>
-  <p class="guide-alt">Prefer one long page? <a href="{e['url']}">Read the whole deep dive on one page</a>.</p>
+  <p class="guide-alt">Prefer one long page? <a href="{e['url']}">Read the whole {what.lower()} on one page</a>.</p>"""
+    else:
+        tag = f"{what} {e['num']} · the roadmap"
+        more = f"The {what.lower()} itself is short, so the details are all on one page."
+        tail = f'\n  <p class="guide-alt">Ready for the details? <a href="{e["url"]}">Read the whole {what.lower()}</a>.</p>'
+    write(hub, f"{meta['title']}: the path", f"""
+<article class="entry {e['kind']} guided" aria-labelledby="{meta['id']}-path-h">
+  <header class="entry-head">
+    <a class="home" href="index.html">← {site_title}</a>
+    <span class="tag">{tag}</span>
+    <h1 id="{meta['id']}-path-h">{title}</h1>
+  </header>
+  {f'''<div class="guide-hub">
+    <div class="prose guide-intro">{fix(intro)}<p>{story}{more}</p></div>
+    {_stairs(steps, what=what.lower())}
+  </div>''' if steps else f'<div class="prose guide-intro">{fix(intro)}<p>{story}{more}</p></div>'}
+  {roadmap}{tail}
 </article>""")
 
     # one page per step
@@ -575,14 +615,14 @@ def guided_path(e, questions, render, rail, target, where, site_title, broken):
                   if k + 1 < len(steps) else f'<a class="next" href="{hub}">Done. Back to the path →</a>')
         h3id = re.search(r'<h3 id="([^"]+)"', s["html"]).group(1)
         write(s["url"], f"Step {k + 1}: {s['title']}", f"""
-<article class="entry tab guided" aria-labelledby="{h3id}">
+<article class="entry {e['kind']} guided" aria-labelledby="{h3id}">
   <header class="entry-head">
     <a class="home" href="{hub}">← {title}: the path</a>
-    <span class="tag">Deep dive {e['num']} · Step {k + 1} of {len(steps)} · about {s['mins']} min</span>
+    <span class="tag">{what} {e['num']} · Step {k + 1} of {len(steps)} · about {s['mins']} min</span>
     <h1 id="{h3id}">{html.escape(s['title'])}</h1>
     <p class="step-q">{html.escape(s['q'])}</p>
   </header>
-  <nav class="path-bar" aria-label="Steps in this deep dive"><ol>{bar}</ol></nav>
+  <nav class="path-bar" aria-label="Steps in this {what.lower()}"><ol>{bar}</ol></nav>
   <div class="read-grid">
     <div class="read-main">
       {topics}

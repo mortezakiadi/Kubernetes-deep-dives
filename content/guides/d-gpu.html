@@ -1,0 +1,311 @@
+<!-- The roadmap page for deep dive 02: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>A GPU only becomes schedulable once something tells Kubernetes it is there. The classic way is a count from the device plugin, plus node labels to choose the right kind of GPU. Dynamic Resource Allocation (DRA) replaces both. It lists each device with its own facts, and the scheduler picks the exact one.</p>
+</section>
+
+<section class="ill-sec" id="ill-plugin">
+  <h2 class="ill-h">From a GPU in the server to a GPU in the container</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 360" role="img" aria-labelledby="g1t">
+      <title id="g1t">The device plugin finds the 8 A100s of a p4d.24xlarge node. The kubelet reports nvidia.com/gpu: 8. A pod asks for nvidia.com/gpu: 1 and the scheduler picks a node with a GPU still free. On that node the kubelet asks the plugin for one GPU, and the container starts with exactly that one. Without the plugin the pod stays Pending with Insufficient nvidia.com/gpu.</title>
+      <g class="ink">
+        <g transform="translate(15 60)">
+          <rect x="0" y="0" width="220" height="210" rx="10" class="f-blue"/>
+          <text x="110" y="-14" class="t c">1. Find</text>
+          <g class="nodes">
+            <rect x="23" y="20" width="36" height="28" rx="3"/><rect x="69" y="20" width="36" height="28" rx="3"/><rect x="115" y="20" width="36" height="28" rx="3"/><rect x="161" y="20" width="36" height="28" rx="3"/>
+            <rect x="23" y="56" width="36" height="28" rx="3"/><rect x="69" y="56" width="36" height="28" rx="3"/><rect x="115" y="56" width="36" height="28" rx="3"/><rect x="161" y="56" width="36" height="28" rx="3"/>
+          </g>
+          <text x="110" y="120" class="s c">the device plugin</text>
+          <text x="110" y="144" class="s c">finds 8 A100s on a</text>
+          <text x="110" y="168" class="s c">p4d.24xlarge node</text>
+          <text x="110" y="236" class="s c">runs on every GPU node</text>
+        </g>
+        <path d="M237 165 L257 165 M249 158 L258 165 L249 172" class="arrow"/>
+        <g transform="translate(265 60)">
+          <rect x="0" y="0" width="220" height="210" rx="10" class="f-orange"/>
+          <text x="110" y="-14" class="t c">2. Report</text>
+          <text x="110" y="50" class="s c">the kubelet adds</text>
+          <rect x="15" y="72" width="190" height="44" rx="5" class="f-paper"/>
+          <text x="110" y="101" class="s c">nvidia.com/gpu: 8</text>
+          <text x="110" y="150" class="s c">to what the node</text>
+          <text x="110" y="174" class="s c">can offer</text>
+          <text x="110" y="236" class="s c">now a count, like CPU</text>
+        </g>
+        <path d="M487 165 L507 165 M499 158 L508 165 L499 172" class="arrow"/>
+        <g transform="translate(515 60)">
+          <rect x="0" y="0" width="220" height="210" rx="10" class="f-yellow"/>
+          <text x="110" y="-14" class="t c">3. Schedule</text>
+          <text x="110" y="50" class="s c">a pod asks for</text>
+          <rect x="15" y="72" width="190" height="44" rx="5" class="f-paper"/>
+          <text x="110" y="101" class="s c">nvidia.com/gpu: 1</text>
+          <text x="110" y="150" class="s c">the scheduler picks a</text>
+          <text x="110" y="174" class="s c">node with a GPU free</text>
+          <text x="110" y="236" class="s c">it only counts</text>
+        </g>
+        <path d="M737 165 L757 165 M749 158 L758 165 L749 172" class="arrow"/>
+        <g transform="translate(765 60)">
+          <rect x="0" y="0" width="220" height="210" rx="10" class="f-green"/>
+          <text x="110" y="-14" class="t c">4. Hand over</text>
+          <text x="110" y="50" class="s c">the kubelet asks</text>
+          <text x="110" y="74" class="s c">the plugin for one GPU</text>
+          <rect x="70" y="92" width="80" height="40" rx="5" class="f-paper"/>
+          <text x="110" y="118" class="s c">GPU</text>
+          <text x="110" y="166" class="s c">the container starts</text>
+          <text x="110" y="190" class="s c">with exactly that one</text>
+          <text x="110" y="236" class="s c">decided on the node</text>
+        </g>
+        <text x="500" y="340" class="s c red">No device plugin, no count: the pod stays Pending with "Insufficient nvidia.com/gpu".</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A node can have eight GPUs installed and still show none to Kubernetes. The <strong>device plugin</strong> fixes that. It runs on every GPU node as a DaemonSet, finds the GPUs, and the kubelet then reports them as <code>nvidia.com/gpu</code>, a count like CPU or memory.</p>
+  <p>A pod asks for <code>nvidia.com/gpu: 1</code> and the scheduler treats it like any other request. It never knows which GPU the pod will get, only that one is free. The plugin picks the GPU on the node when the container starts.</p>
+  {{step1}}
+</section>
+
+<section class="ill-sec" id="ill-advertise">
+  <h2 class="ill-h">Three ways to tell Kubernetes about a GPU</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 380" role="img" aria-labelledby="g2t">
+      <title id="g2t">Labels are facts about the node, used with a nodeSelector, and reserve nothing; nobody picks the exact GPU. A count such as nvidia.com/gpu: 8 is reserved like CPU; the device plugin picks the GPU when the container starts. DRA lists one entry per device and the pod brings a ResourceClaim; the scheduler picks the device and records it in the claim.</title>
+      <g class="ink">
+        <g transform="translate(20 20)">
+          <rect x="0" y="0" width="300" height="300" rx="10" class="f-pink"/>
+          <text x="150" y="36" class="t c">Labels</text>
+          <text x="150" y="64" class="s c">facts about the node</text>
+          <rect x="20" y="82" width="260" height="42" rx="5" class="f-paper"/>
+          <text x="150" y="110" class="s c">nvidia.com/gpu.memory: "81920"</text>
+          <text x="150" y="160" class="s c">pod uses: nodeSelector</text>
+          <text x="150" y="188" class="s c">reserves: nothing</text>
+          <path d="M20 208 L280 208" class="rule"/>
+          <text x="150" y="240" class="s c">who picks the GPU?</text>
+          <text x="150" y="272" class="t c">nobody</text>
+        </g>
+        <g transform="translate(350 20)">
+          <rect x="0" y="0" width="300" height="300" rx="10" class="f-orange"/>
+          <text x="150" y="36" class="t c">A count</text>
+          <text x="150" y="64" class="s c">a number to reserve</text>
+          <rect x="20" y="82" width="260" height="42" rx="5" class="f-paper"/>
+          <text x="150" y="110" class="s c">nvidia.com/gpu: 8</text>
+          <text x="150" y="160" class="s c">pod uses: resources.limits</text>
+          <text x="150" y="188" class="s c">reserves: like CPU</text>
+          <path d="M20 208 L280 208" class="rule"/>
+          <text x="150" y="240" class="s c">who picks the GPU?</text>
+          <text x="150" y="272" class="t c">the device plugin</text>
+        </g>
+        <g transform="translate(680 20)">
+          <rect x="0" y="0" width="300" height="300" rx="10" class="f-blue"/>
+          <text x="150" y="36" class="t c">DRA</text>
+          <text x="150" y="64" class="s c">one entry per device</text>
+          <rect x="20" y="82" width="260" height="42" rx="5" class="f-paper"/>
+          <text x="150" y="110" class="s c">gpu-2: A100, 80Gi</text>
+          <text x="150" y="160" class="s c">pod uses: a ResourceClaim</text>
+          <text x="150" y="188" class="s c">reserves: one exact device</text>
+          <path d="M20 208 L280 208" class="rule"/>
+          <text x="150" y="240" class="s c">who picks the GPU?</text>
+          <text x="150" y="272" class="t c">the scheduler</text>
+        </g>
+        <text x="500" y="362" class="s c">The classic setup uses two of them: labels choose the node, and the count reserves a GPU on it.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Five tools seem to "advertise GPUs": the device plugin, Node Feature Discovery, GPU Feature Discovery, Karpenter's labels and DRA. They come in three kinds. <strong>Labels</strong> describe the node and only help choose it. A <strong>count</strong> is something the scheduler reserves. <strong>DRA</strong> lists each device with its own facts.</p>
+  <p>A label never reserves anything. A pod that only matches an A100 label lands on an A100 node but gets no GPU, so it still needs <code>nvidia.com/gpu: 1</code>. On EKS the instance type and Karpenter's labels already name the GPU, so GPU Feature Discovery is often not needed.</p>
+  {{step2}}
+</section>
+
+<section class="ill-sec" id="ill-steer">
+  <h2 class="ill-h">Steering: three pods, four GPU nodes</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 430" role="img" aria-labelledby="g3t">
+      <title id="g3t">Four tainted GPU nodes: g4dn with a T4 of about 15 GB, g5 with an A10G of about 23 GB, p4de with an 80 GB A100 and p5 with an 80 GB H100. Pod A pins the A100 80GB with a nodeSelector, so only the p4de matches. Pod B needs more than 40 GB and prefers Hopper, so the p5 wins and the p4de is the fallback. Pod C has no toleration, so every GPU node is out and it runs on a CPU node.</title>
+      <g class="ink">
+        <text x="20" y="54" class="t">GPU nodes</text>
+        <text x="20" y="80" class="s">all four tainted</text>
+        <g transform="translate(220 20)">
+          <rect x="0" y="0" width="180" height="84" rx="8" class="f-paper"/>
+          <text x="90" y="34" class="t c">g4dn: T4</text><text x="90" y="62" class="s c">about 15 GB, Turing</text>
+        </g>
+        <g transform="translate(415 20)">
+          <rect x="0" y="0" width="180" height="84" rx="8" class="f-paper"/>
+          <text x="90" y="34" class="t c">g5: A10G</text><text x="90" y="62" class="s c">about 23 GB, Ampere</text>
+        </g>
+        <g transform="translate(610 20)">
+          <rect x="0" y="0" width="180" height="84" rx="8" class="f-paper"/>
+          <text x="90" y="34" class="t c">p4de: A100</text><text x="90" y="62" class="s c">80 GB, Ampere</text>
+        </g>
+        <g transform="translate(805 20)">
+          <rect x="0" y="0" width="180" height="84" rx="8" class="f-paper"/>
+          <text x="90" y="34" class="t c">p5: H100</text><text x="90" y="62" class="s c">80 GB, Hopper</text>
+        </g>
+
+        <g transform="translate(20 125)">
+          <rect x="0" y="0" width="185" height="76" rx="8" class="f-yellow"/>
+          <text x="92" y="26" class="t c">Pod A</text><text x="92" y="47" class="s c">nodeSelector:</text><text x="92" y="66" class="s c">A100 80GB only</text>
+        </g>
+        <text x="310" y="169" class="s c red">out</text>
+        <text x="505" y="169" class="s c red">out</text>
+        <rect x="630" y="141" width="140" height="44" rx="6" class="f-green"/><text x="700" y="169" class="s c">only match</text>
+        <text x="895" y="169" class="s c red">out</text>
+
+        <g transform="translate(20 215)">
+          <rect x="0" y="0" width="185" height="76" rx="8" class="f-yellow"/>
+          <text x="92" y="26" class="t c">Pod B</text><text x="92" y="47" class="s c">more than 40 GB,</text><text x="92" y="66" class="s c">Hopper preferred</text>
+        </g>
+        <text x="310" y="259" class="s c red">out</text>
+        <text x="505" y="259" class="s c red">out</text>
+        <rect x="630" y="231" width="140" height="44" rx="6" class="f-orange"/><text x="700" y="259" class="s c">fallback</text>
+        <rect x="825" y="231" width="140" height="44" rx="6" class="f-green"/><text x="895" y="259" class="s c">wins</text>
+
+        <g transform="translate(20 305)">
+          <rect x="0" y="0" width="185" height="76" rx="8" class="f-yellow"/>
+          <text x="92" y="26" class="t c">Pod C</text><text x="92" y="47" class="s c">a web pod,</text><text x="92" y="66" class="s c">no toleration</text>
+        </g>
+        <text x="310" y="349" class="s c red">out</text>
+        <text x="505" y="349" class="s c red">out</text>
+        <text x="700" y="349" class="s c red">out</text>
+        <text x="895" y="349" class="s c red">out</text>
+
+        <text x="500" y="416" class="s c">Pod C runs on a CPU node. Pods A and B still ask for nvidia.com/gpu: 1 to reserve the GPU.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The count treats every GPU the same: a 16 GB T4 and an 80 GB H100 are both "1". Labels fill that gap. A <code>nodeSelector</code> pins an exact model, node affinity can say "more than 40 GB, Hopper if possible", and a taint on the GPU nodes keeps ordinary pods off them.</p>
+  <p>Pod B's Hopper rule is only a preference, so the p5 wins when it has room and the p4de is the fallback. The web pod has no toleration for the taint, so every GPU node is filtered out.</p>
+  {{step2}}
+</section>
+
+<section class="ill-sec" id="ill-dra">
+  <h2 class="ill-h">DRA: every device, two filters</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 440" role="img" aria-labelledby="g4t">
+      <title id="g4t">gpu-node-2 has four devices: gpu-0 a Tesla T4, gpu-1 an A100, gpu-2 an H100, all of type gpu, and mig-0, a slice of an H100 of type mig. Filter 1, the class, keeps type gpu and removes mig-0. Filter 2, the claim, keeps Hopper only and removes gpu-0 and gpu-1. gpu-2 is the only candidate, and the scheduler writes it into the pod's claim.</title>
+      <g class="ink">
+        <text x="20" y="56" class="t">gpu-node-2</text>
+        <text x="20" y="82" class="s">four devices</text>
+        <g transform="translate(220 20)">
+          <rect x="0" y="0" width="180" height="96" rx="8" class="f-paper"/>
+          <text x="90" y="30" class="t c">gpu-0</text><text x="90" y="56" class="s c">Tesla T4, Turing</text><text x="90" y="80" class="s c">type: gpu</text>
+        </g>
+        <g transform="translate(415 20)">
+          <rect x="0" y="0" width="180" height="96" rx="8" class="f-paper"/>
+          <text x="90" y="30" class="t c">gpu-1</text><text x="90" y="56" class="s c">A100, Ampere</text><text x="90" y="80" class="s c">type: gpu</text>
+        </g>
+        <g transform="translate(610 20)">
+          <rect x="0" y="0" width="180" height="96" rx="8" class="f-paper"/>
+          <text x="90" y="30" class="t c">gpu-2</text><text x="90" y="56" class="s c">H100, Hopper</text><text x="90" y="80" class="s c">type: gpu</text>
+        </g>
+        <g transform="translate(805 20)">
+          <rect x="0" y="0" width="180" height="96" rx="8" class="f-pink"/>
+          <text x="90" y="30" class="t c">mig-0</text><text x="90" y="56" class="s c">H100 slice, Hopper</text><text x="90" y="80" class="s c">type: mig</text>
+        </g>
+
+        <g transform="translate(20 135)">
+          <rect x="0" y="0" width="185" height="80" rx="8" class="f-blue"/>
+          <text x="92" y="27" class="t c">Filter 1</text><text x="92" y="50" class="s c">the class:</text><text x="92" y="70" class="s c">type is gpu</text>
+        </g>
+        <text x="310" y="181" class="s c">pass</text>
+        <text x="505" y="181" class="s c">pass</text>
+        <text x="700" y="181" class="s c">pass</text>
+        <text x="895" y="181" class="s c red">out</text>
+
+        <g transform="translate(20 235)">
+          <rect x="0" y="0" width="185" height="80" rx="8" class="f-yellow"/>
+          <text x="92" y="27" class="t c">Filter 2</text><text x="92" y="50" class="s c">your claim:</text><text x="92" y="70" class="s c">Hopper only</text>
+        </g>
+        <text x="310" y="281" class="s c red">out</text>
+        <text x="505" y="281" class="s c red">out</text>
+        <rect x="630" y="253" width="140" height="44" rx="6" class="f-green"/><text x="700" y="281" class="s c">passes both</text>
+        <text x="895" y="281" class="s c">(already out)</text>
+
+        <g transform="translate(20 335)">
+          <rect x="0" y="0" width="185" height="60" rx="8" class="f-orange"/>
+          <text x="92" y="38" class="t c">Result</text>
+        </g>
+        <rect x="220" y="335" width="765" height="60" rx="8" class="f-green"/>
+        <text x="602" y="372" class="s c">gpu-2 is the only candidate. The scheduler writes it into the pod's ResourceClaim.</text>
+
+        <text x="500" y="428" class="s c">The class comes with NVIDIA's DRA driver. The claim's own rule is optional and can only narrow further.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>With <strong>Dynamic Resource Allocation</strong>, the driver publishes every device as its own entry in a ResourceSlice, with facts such as product name, architecture and memory. A pod brings a claim that describes the device it needs. The scheduler tests every device against two filters: the DeviceClass's rule and the claim's own CEL rule.</p>
+  <p>The class checks the device type so that a small MIG slice never fills a claim for a whole GPU. DRA can also keep a GPU and its network card on the same PCIe root. In one test on p4d.24xlarge machines that gave about 11.35 GB/s, against about 6.04 GB/s across roots.</p>
+  {{step3}}
+</section>
+
+<section class="ill-sec" id="ill-mig">
+  <h2 class="ill-h">Mixed servers, and one GPU cut into slices</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 400" role="img" aria-labelledby="g5t">
+      <title id="g5t">One 80 GB H100 cut into the balanced layout: one 3g.40gb, one 2g.20gb and two 1g.10gb slices, 7 compute slices in all. 3g means 3 of the 7 compute slices and 40gb means 40 GB of memory. The device plugin counts slices, for example nvidia.com/mig-1g.10gb: 2. GPU Feature Discovery labels each slice size. DRA lists each slice as a device in the class mig.nvidia.com.</title>
+      <g class="ink">
+        <text x="40" y="40" class="t">One 80 GB H100, cut into the "balanced" layout</text>
+        <rect x="40" y="60" width="300" height="80" class="f-blue"/><text x="190" y="108" class="t c">3g.40gb</text>
+        <rect x="340" y="60" width="200" height="80" class="f-green"/><text x="440" y="108" class="t c">2g.20gb</text>
+        <rect x="540" y="60" width="100" height="80" class="f-orange"/><text x="590" y="108" class="t c">1g.10gb</text>
+        <rect x="640" y="60" width="100" height="80" class="f-orange"/><text x="690" y="108" class="t c">1g.10gb</text>
+        <text x="390" y="170" class="s c">7 compute slices in all, and each slice has its own memory</text>
+        <g transform="translate(770 50)">
+          <rect x="0" y="0" width="215" height="140" rx="8" class="f-yellow"/>
+          <text x="107" y="30" class="t c">How to read it</text>
+          <text x="107" y="60" class="s c">3g = 3 of the 7</text>
+          <text x="107" y="82" class="s c">compute slices</text>
+          <text x="107" y="108" class="s c">40gb = 40 GB</text>
+          <text x="107" y="128" class="s c">of memory</text>
+        </g>
+        <g transform="translate(20 210)">
+          <rect x="0" y="0" width="300" height="120" rx="10" class="f-orange"/>
+          <text x="150" y="34" class="t c">Count (device plugin)</text>
+          <text x="150" y="66" class="s c">mixed strategy:</text>
+          <text x="150" y="92" class="s c">nvidia.com/mig-1g.10gb: 2</text>
+        </g>
+        <g transform="translate(350 210)">
+          <rect x="0" y="0" width="300" height="120" rx="10" class="f-pink"/>
+          <text x="150" y="34" class="t c">Labels (GFD)</text>
+          <text x="150" y="66" class="s c">a label for each slice size,</text>
+          <text x="150" y="92" class="s c">with the mixed strategy</text>
+        </g>
+        <g transform="translate(680 210)">
+          <rect x="0" y="0" width="300" height="120" rx="10" class="f-blue"/>
+          <text x="150" y="34" class="t c">DRA</text>
+          <text x="150" y="66" class="s c">each slice is a device</text>
+          <text x="150" y="92" class="s c">in class mig.nvidia.com</text>
+        </g>
+        <text x="500" y="376" class="s c">The slices must exist first. The GPU Operator's MIG manager cuts them.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Lab servers can mix GPU models. One with an 80 GB A100 and a 16 GB T4 reports <code>nvidia.com/gpu: 2</code>, so a pod asking for one GPU can get either. A node label can't describe both honestly. DRA lists each GPU on its own, so a claim for "at least 40Gi" can only get the A100.</p>
+  <p><strong>MIG</strong> cuts one GPU into isolated slices, up to seven on an A100 or H100. It is not another way to advertise GPUs. The count, the labels and DRA simply report slices instead of whole GPUs. The MIG manager cuts the slices when a node gets a layout label.</p>
+  {{step4}}
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Device plugin</dt><dd>The DaemonSet that counts a node's GPUs and hands one to a container.</dd>
+    <dt>nvidia.com/gpu</dt><dd>The GPU count a node reports and a pod asks for.</dd>
+    <dt>NFD and GFD</dt><dd>Node Feature Discovery and GPU Feature Discovery. They write facts about the hardware onto the node as labels.</dd>
+    <dt>Taint</dt><dd>A "keep out" mark on GPU nodes. Only pods with a matching toleration get in.</dd>
+    <dt>ResourceSlice</dt><dd>The DRA driver's list of the devices on one node, each with its facts.</dd>
+    <dt>DeviceClass</dt><dd>A named category of devices, such as <code>gpu.nvidia.com</code>, with its own rule.</dd>
+    <dt>ResourceClaim</dt><dd>One request for a device. A template makes one claim per pod.</dd>
+    <dt>CEL</dt><dd>A one-line true-or-false rule tested on each device, such as "memory is at least 40Gi".</dd>
+    <dt>MIG</dt><dd>Multi-Instance GPU: one physical GPU cut into isolated slices.</dd>
+    <dt>PCIe root</dt><dd>The part of the machine that connects the CPU and memory to devices such as GPUs and network cards.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Without the device plugin, a node reports no GPUs and GPU pods stay Pending.</li>
+    <li>The count treats every GPU the same. Labels choose the node, and the count reserves the GPU.</li>
+    <li>A taint on GPU nodes keeps ordinary pods off them.</li>
+    <li>DRA lists every device, tests it against the class's rule and the claim's rule, and the scheduler picks the exact one.</li>
+    <li>MIG cuts a GPU into slices, and each slice is then advertised on its own.</li>
+  </ul>
+</section>
