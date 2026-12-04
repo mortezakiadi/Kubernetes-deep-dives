@@ -1,0 +1,343 @@
+<!-- The roadmap page for deep dive 16: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>A training job reads terabytes of data and writes large checkpoints. A serving pod must fetch the weights of its model before it can answer a request. Both are the same problem: getting bytes from storage to the GPUs. The bytes live somewhere, a Kubernetes object connects them to the pod, and every hop costs time and sometimes money. AWS is the worked example. The page first picks a storage path for training, then follows a new serving pod from scheduled to ready. The numbers close the page.</p>
+</section>
+<section class="ill-sec" id="ill-lanes">
+  <h2 class="ill-h">Four ways for a training pod to reach its data</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 670" role="img" aria-labelledby="s1t">
+      <title id="s1t">An illustrative job on 8 GPU nodes: every pod reads the same dataset and every rank writes its own checkpoint shard. The team mounted a bucket, and the GPUs wait for data. Four lanes. Lane 1, an S3 bucket through the Mountpoint CSI driver: a static PersistentVolume names the bucket, with no dynamic provisioning; the bytes cross the node's NIC to S3, requests are limited per prefix, and a variant is S3 Express One Zone. Lane 2, FSx for Lustre through the FSx CSI driver: a StorageClass and a claim, and the driver creates the file system (static provisioning works too); the bytes cross the NIC to its file servers, up to 100 Gbps per client and 700 Gbps with EFA. Lane 3, node-local NVMe, 8 x 3.84 TB on a p5.48xlarge: a local PersistentVolume with a node affinity that ties it to one node; the bytes never leave the node, and the data is lost if the instance is stopped, hibernated or terminated. Lane 4, emptyDir, scratch space: a volume in the pod spec, made when the pod lands on a node and deleted when it leaves; it uses the disk that holds the kubelet's root directory, with no size limit unless sizeLimit is set.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-yellow"/>
+        <text x="500" y="52" class="t c">8 GPU nodes read one dataset and write checkpoint shards</text>
+        <text x="500" y="80" class="s c">the team mounted a bucket, and the GPUs wait for data (illustrative)</text>
+        <text x="150" y="134" class="t c">Lane</text>
+        <text x="455" y="134" class="t c">Kubernetes object</text>
+        <text x="805" y="134" class="t c">Where the bytes go</text>
+        <rect x="20" y="150" width="260" height="96" rx="8" class="f-blue"/>
+        <text x="36" y="188" class="t">1 · S3 bucket</text>
+        <text x="36" y="220" class="s">Mountpoint CSI driver</text>
+        <rect x="290" y="150" width="330" height="96" rx="8" class="f-paper"/>
+        <text x="306" y="178" class="s">a static PersistentVolume that</text>
+        <text x="306" y="204" class="s">names the bucket: no dynamic</text>
+        <text x="306" y="230" class="s">provisioning</text>
+        <rect x="630" y="150" width="350" height="96" rx="8" class="f-paper"/>
+        <text x="646" y="178" class="s">across the node's NIC to S3;</text>
+        <text x="646" y="204" class="s">requests are limited per prefix</text>
+        <text x="646" y="230" class="s">variant: S3 Express One Zone</text>
+        <rect x="20" y="256" width="260" height="96" rx="8" class="f-green"/>
+        <text x="36" y="294" class="t">2 · FSx for Lustre</text>
+        <text x="36" y="326" class="s">FSx CSI driver</text>
+        <rect x="290" y="256" width="330" height="96" rx="8" class="f-paper"/>
+        <text x="306" y="284" class="s">a StorageClass and a claim:</text>
+        <text x="306" y="310" class="s">the driver creates the file</text>
+        <text x="306" y="336" class="s">system (static works too)</text>
+        <rect x="630" y="256" width="350" height="96" rx="8" class="f-paper"/>
+        <text x="646" y="284" class="s">across the NIC to its file servers:</text>
+        <text x="646" y="310" class="s">up to 100 Gbps per client,</text>
+        <text x="646" y="336" class="s">700 Gbps with EFA</text>
+        <rect x="20" y="362" width="260" height="96" rx="8" class="f-orange"/>
+        <text x="36" y="400" class="t">3 · Local NVMe</text>
+        <text x="36" y="432" class="s">p5.48xlarge: 8 × 3.84 TB</text>
+        <rect x="290" y="362" width="330" height="96" rx="8" class="f-paper"/>
+        <text x="306" y="390" class="s">a local PersistentVolume with</text>
+        <text x="306" y="416" class="s">a node affinity that ties it</text>
+        <text x="306" y="442" class="s">to one node</text>
+        <rect x="630" y="362" width="350" height="96" rx="8" class="f-paper"/>
+        <text x="646" y="390" class="s">the bytes never leave the node;</text>
+        <text x="646" y="416" class="s red">lost if the instance is stopped,</text>
+        <text x="646" y="442" class="s red">hibernated or terminated</text>
+        <rect x="20" y="468" width="260" height="96" rx="8" class="f-pink"/>
+        <text x="36" y="506" class="t">4 · emptyDir</text>
+        <text x="36" y="538" class="s">scratch space</text>
+        <rect x="290" y="468" width="330" height="96" rx="8" class="f-paper"/>
+        <text x="306" y="496" class="s">a volume in the pod spec, made</text>
+        <text x="306" y="522" class="s">when the pod lands on a node,</text>
+        <text x="306" y="548" class="s">deleted when it leaves</text>
+        <rect x="630" y="468" width="350" height="96" rx="8" class="f-paper"/>
+        <text x="646" y="496" class="s">the disk that holds the</text>
+        <text x="646" y="522" class="s">kubelet's root directory;</text>
+        <text x="646" y="548" class="s">no size limit unless sizeLimit</text>
+        <rect x="20" y="584" width="960" height="66" rx="10" class="f-paper"/>
+        <text x="500" y="612" class="t c">Every hop costs time, and sometimes money</text>
+        <text x="500" y="638" class="s c">the next picture compares the first three lanes</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A team runs a job on 8 GPU nodes. Every pod reads the same dataset, and every rank writes its own checkpoint shard. The team mounted a bucket as a volume, and now the GPUs wait for data. There are four paths from a training pod to its data, and each one reaches the pod through a different Kubernetes object.</p>
+  <p>An S3 bucket is mounted through the Mountpoint CSI driver, and only by hand: a PersistentVolume names a bucket that already exists. FSx for Lustre is a parallel file system, and its driver creates one when a claim appears. Local NVMe is fast, and the bytes never leave the node, but the data is gone when the instance stops. An emptyDir is scratch space that Kubernetes deletes when the pod leaves the node.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-choose">
+  <h2 class="ill-h">Pick the path by what the job does</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 670" role="img" aria-labelledby="s2t">
+      <title id="s2t">The first three lanes compared. Does it behave like a normal file system, with rename and locks? S3 with Mountpoint: no rename and no edits in place. FSx for Lustre: yes, POSIX, with file locks. Local NVMe: yes, a disk (this page's reading). Can many nodes read the same data? Mountpoint: yes, many clients at once. FSx: yes, thousands of instances. NVMe: no, tied to its node. Can many pods write? Mountpoint: different files, one writer each. FSx: yes. NVMe: only that node's pods (this page's reading). Does the data survive losing the node? Mountpoint: yes (this page's reading). FSx: persistent yes, scratch is not replicated. NVMe: no, gone when the instance stops. A limit to know: Mountpoint, 3,500 writes or 11,000 reads per second per prefix; FSx, 5 Gbps from one client to one storage server; NVMe, gone when the instance stops or terminates. Then place it near the GPUs: put FSx in the same zone as the GPU nodes, one file system per zone; EFA can be turned on only when the file system is created; and AWS advises to benchmark storage with your own workload.</title>
+      <g class="ink">
+        <rect x="310" y="20" width="220" height="56" rx="8" class="f-blue"/>
+        <text x="420" y="56" class="t c">S3 + Mountpoint</text>
+        <rect x="540" y="20" width="220" height="56" rx="8" class="f-green"/>
+        <text x="650" y="56" class="t c">FSx for Lustre</text>
+        <rect x="770" y="20" width="210" height="56" rx="8" class="f-orange"/>
+        <text x="875" y="56" class="t c">Local NVMe</text>
+        <rect x="20" y="86" width="280" height="70" rx="8" class="f-yellow"/>
+        <text x="36" y="114" class="s">A normal file system,</text>
+        <text x="36" y="140" class="s">with rename and locks?</text>
+        <rect x="310" y="86" width="220" height="70" rx="8" class="f-paper"/>
+        <text x="326" y="114" class="s red">No rename, no</text>
+        <text x="326" y="140" class="s red">edits in place</text>
+        <rect x="540" y="86" width="220" height="70" rx="8" class="f-paper"/>
+        <text x="556" y="114" class="s">Yes, POSIX,</text>
+        <text x="556" y="140" class="s">with file locks</text>
+        <rect x="770" y="86" width="210" height="70" rx="8" class="f-paper"/>
+        <text x="786" y="114" class="s">Yes, a disk (this</text>
+        <text x="786" y="140" class="s">page's reading)</text>
+        <rect x="20" y="164" width="280" height="70" rx="8" class="f-yellow"/>
+        <text x="36" y="192" class="s">Many nodes read</text>
+        <text x="36" y="218" class="s">the same data?</text>
+        <rect x="310" y="164" width="220" height="70" rx="8" class="f-paper"/>
+        <text x="326" y="192" class="s">Yes, many clients</text>
+        <text x="326" y="218" class="s">at once</text>
+        <rect x="540" y="164" width="220" height="70" rx="8" class="f-paper"/>
+        <text x="556" y="192" class="s">Yes, thousands</text>
+        <text x="556" y="218" class="s">of instances</text>
+        <rect x="770" y="164" width="210" height="70" rx="8" class="f-paper"/>
+        <text x="786" y="192" class="s red">No, tied to</text>
+        <text x="786" y="218" class="s red">its node</text>
+        <rect x="20" y="242" width="280" height="70" rx="8" class="f-yellow"/>
+        <text x="36" y="284" class="s">Many pods write?</text>
+        <rect x="310" y="242" width="220" height="70" rx="8" class="f-paper"/>
+        <text x="326" y="270" class="s">Different files,</text>
+        <text x="326" y="296" class="s">one writer each</text>
+        <rect x="540" y="242" width="220" height="70" rx="8" class="f-paper"/>
+        <text x="556" y="284" class="s">Yes</text>
+        <rect x="770" y="242" width="210" height="70" rx="8" class="f-paper"/>
+        <text x="786" y="270" class="s">Only that node's</text>
+        <text x="786" y="296" class="s">pods (reading)</text>
+        <rect x="20" y="320" width="280" height="70" rx="8" class="f-yellow"/>
+        <text x="36" y="348" class="s">Data survives</text>
+        <text x="36" y="374" class="s">losing the node?</text>
+        <rect x="310" y="320" width="220" height="70" rx="8" class="f-paper"/>
+        <text x="326" y="348" class="s">Yes (this page's</text>
+        <text x="326" y="374" class="s">reading)</text>
+        <rect x="540" y="320" width="220" height="70" rx="8" class="f-paper"/>
+        <text x="556" y="348" class="s">Persistent: yes</text>
+        <text x="556" y="374" class="s">Scratch: not replicated</text>
+        <rect x="770" y="320" width="210" height="70" rx="8" class="f-paper"/>
+        <text x="786" y="348" class="s red">No, gone when the</text>
+        <text x="786" y="374" class="s red">instance stops</text>
+        <rect x="20" y="398" width="280" height="96" rx="8" class="f-yellow"/>
+        <text x="36" y="452" class="s">A limit to know</text>
+        <rect x="310" y="398" width="220" height="96" rx="8" class="f-paper"/>
+        <text x="326" y="426" class="s">3,500 writes or</text>
+        <text x="326" y="452" class="s">11,000 reads per</text>
+        <text x="326" y="478" class="s">second per prefix</text>
+        <rect x="540" y="398" width="220" height="96" rx="8" class="f-paper"/>
+        <text x="556" y="426" class="s">5 Gbps from one</text>
+        <text x="556" y="452" class="s">client to one</text>
+        <text x="556" y="478" class="s">storage server</text>
+        <rect x="770" y="398" width="210" height="96" rx="8" class="f-paper"/>
+        <text x="786" y="426" class="s">Gone when the</text>
+        <text x="786" y="452" class="s">instance stops</text>
+        <text x="786" y="478" class="s">or terminates</text>
+        <rect x="20" y="514" width="960" height="136" rx="10" class="f-paper"/>
+        <text x="500" y="548" class="t c">Then put it near the GPUs</text>
+        <text x="500" y="582" class="s c">FSx in the same zone as the GPU nodes, one file system in each zone</text>
+        <text x="500" y="608" class="s c">EFA can be turned on only when the file system is created</text>
+        <text x="500" y="634" class="s c">AWS advises to benchmark storage with your own workload</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Mountpoint reads a bucket with ordinary file operations, but it is not a full file system. It has no rename on general purpose buckets and no edits to existing files, and each file has one writer. Many nodes can read the same objects at once. FSx for Lustre behaves like a normal Linux file system, and thousands of instances can share it. Local NVMe is tied to its node and loses its data with the instance.</p>
+  <p>Checkpoints follow the same rules. PyTorch's Distributed Checkpoint writes at least one file per rank, and many ranks writing new files fits lanes 1 and 2. Lane 3 loses the files with the node, so copy them to a durable path. For FSx, decide on EFA when you create the file system, and put the file system in the zone of the GPU nodes.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-chain">
+  <h2 class="ill-h">A new serving pod waits on four things in a row</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 710" role="img" aria-labelledby="s3t">
+      <title id="s3t">An illustrative model with 70 billion parameters at 2 bytes each has 140 GB of weights. The autoscaler adds a replica on a new node, and requests wait for all of the chain. From pod scheduled to ready for traffic, four steps. 1, image pull: the kubelet pulls one image at a time by default, and serializeImagePulls false allows parallel pulls; keep the image small, pre-pull it or use an EBS snapshot of the image cache, or load it lazily with SOCI. 2, weight fetch: copy the weights with an init container into an emptyDir, or mount a shared volume, an image volume, or stream them into GPU memory. 3, load into GPU memory: the loader you choose sets the speed. 4, ready: a startup probe's failureThreshold times periodSeconds should cover the worst start, and a readiness probe holds back traffic. The blocks say nothing about time. 140 GB is 1,120 gigabits: 224 seconds at 5 Gbps and 11.2 seconds at 100 Gbps, both derived. No source gives the total time from scheduled to ready.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-yellow"/>
+        <text x="500" y="52" class="t c">70 billion parameters × 2 bytes = 140 GB of weights</text>
+        <text x="500" y="80" class="s c">a new replica on a new node; requests wait for all of it (illustrative)</text>
+        <text x="150" y="134" class="t c">pod scheduled</text>
+        <rect x="20" y="148" width="260" height="84" rx="8" class="f-blue"/>
+        <text x="150" y="198" class="t c">1 · Image pull</text>
+        <rect x="290" y="148" width="690" height="84" rx="8" class="f-paper"/>
+        <text x="306" y="182" class="s">one image at a time by default · serializeImagePulls: false</text>
+        <text x="306" y="210" class="s">a smaller image · pre-pull, or an EBS snapshot · lazy loading (SOCI)</text>
+        <path d="M150 236 L150 256 M142 248 L150 257 L158 248" class="arrow"/>
+        <rect x="20" y="260" width="260" height="84" rx="8" class="f-green"/>
+        <text x="150" y="310" class="t c">2 · Weight fetch</text>
+        <rect x="290" y="260" width="690" height="84" rx="8" class="f-paper"/>
+        <text x="306" y="294" class="s">an init container copies them into an emptyDir, or mount</text>
+        <text x="306" y="322" class="s">a shared volume, an image volume, or stream into GPU memory</text>
+        <path d="M150 348 L150 368 M142 360 L150 369 L158 360" class="arrow"/>
+        <rect x="20" y="372" width="260" height="84" rx="8" class="f-orange"/>
+        <text x="150" y="422" class="t c">3 · Load into GPU</text>
+        <rect x="290" y="372" width="690" height="84" rx="8" class="f-paper"/>
+        <text x="306" y="406" class="s">the loader you choose sets the speed</text>
+        <text x="306" y="434" class="s">the next picture has the measured loads</text>
+        <path d="M150 460 L150 480 M142 472 L150 481 L158 472" class="arrow"/>
+        <rect x="20" y="484" width="260" height="84" rx="8" class="f-pink"/>
+        <text x="150" y="534" class="t c">4 · Ready</text>
+        <rect x="290" y="484" width="690" height="84" rx="8" class="f-paper"/>
+        <text x="306" y="518" class="s">startup probe: failureThreshold × periodSeconds covers the worst start</text>
+        <text x="306" y="546" class="s">readiness probe: no traffic until the pod is ready</text>
+        <text x="150" y="604" class="t c">ready for traffic</text>
+        <rect x="290" y="582" width="690" height="108" rx="10" class="f-paper"/>
+        <text x="635" y="614" class="t c">140 GB is 1,120 gigabits</text>
+        <text x="635" y="644" class="s c">at 5 Gbps: 224 seconds · at 100 Gbps: 11.2 seconds (derived)</text>
+        <text x="635" y="672" class="s c red">no source gives the total time from scheduled to ready</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A team serves a model with 70 billion parameters in 16-bit numbers, so the weights are 140 GB. The autoscaler adds a replica on a new node. The node pulls a container image of many gigabytes, the pod fetches the weights, and the server loads them into GPU memory. Requests wait until all of it is done. No source gives the time for the whole chain, so the picture shows the steps without adding them up.</p>
+  <p>Each step has its own fix. The kubelet pulls one image at a time unless you set <code>serializeImagePulls</code> to false. A smaller image, a pre-pulled image or lazy loading cuts the pull. The weights can come through an init container, a shared volume, an image volume, or a streamer that reads straight into GPU memory. A startup probe must allow for the slowest start, and a readiness probe keeps traffic away until the model is loaded.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-weights">
+  <h2 class="ill-h">Five ways to get the weights in, and what one sample measured</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 694" role="img" aria-labelledby="s4t">
+      <title id="s4t">Five ways to get weights into a pod. Bake them into the image: AWS recommends it for smaller models with infrequent updates. An init container download into an emptyDir: AWS says to start here for large models with frequent updates. A shared volume, a claim with ReadOnlyMany or ReadWriteMany: S3, FSx for Lustre, FSx for OpenZFS or EFS through their CSI drivers. An image volume, volumes[*].image: read-only, and the runtime must support it. Stream into GPU memory, a server option such as vLLM's runai_streamer: many readers at once, straight to GPU memory. What one AWS sample measured for 892.7 GB of weights on one p5en.48xlarge with 8 H200 GPUs: FSx for Lustre with the default vLLM loader, 1,703.0 seconds; S3 with the Run:ai streamer at concurrency 32, 316.3 seconds for rank 0, 5.4 times faster; FSx for Lustre with GDS and the instanttensor loader, 35.5 seconds, 48.0 times faster. The 48.0 times is the loader, GDS and the path together, and the sample is a proof of concept.</title>
+      <g class="ink">
+        <text x="150" y="44" class="t c">Way</text>
+        <text x="455" y="44" class="t c">Kubernetes object</text>
+        <text x="805" y="44" class="t c">What the sources say</text>
+        <rect x="20" y="60" width="260" height="62" rx="8" class="f-yellow"/>
+        <text x="36" y="97" class="s">Bake into the image</text>
+        <rect x="290" y="60" width="330" height="62" rx="8" class="f-paper"/>
+        <text x="306" y="97" class="s">the image</text>
+        <rect x="630" y="60" width="350" height="62" rx="8" class="f-paper"/>
+        <text x="646" y="86" class="s">smaller models with</text>
+        <text x="646" y="110" class="s">infrequent updates</text>
+        <rect x="20" y="130" width="260" height="62" rx="8" class="f-yellow"/>
+        <text x="36" y="167" class="s">Init container download</text>
+        <rect x="290" y="130" width="330" height="62" rx="8" class="f-paper"/>
+        <text x="306" y="167" class="s">initContainers and an emptyDir</text>
+        <rect x="630" y="130" width="350" height="62" rx="8" class="f-paper"/>
+        <text x="646" y="156" class="s">start here for large models</text>
+        <text x="646" y="180" class="s">with frequent updates</text>
+        <rect x="20" y="200" width="260" height="62" rx="8" class="f-yellow"/>
+        <text x="36" y="237" class="s">Shared volume</text>
+        <rect x="290" y="200" width="330" height="62" rx="8" class="f-paper"/>
+        <text x="306" y="226" class="s">a claim with ReadOnlyMany</text>
+        <text x="306" y="250" class="s">or ReadWriteMany</text>
+        <rect x="630" y="200" width="350" height="62" rx="8" class="f-paper"/>
+        <text x="646" y="226" class="s">S3, FSx for Lustre, OpenZFS</text>
+        <text x="646" y="250" class="s">or EFS, through CSI drivers</text>
+        <rect x="20" y="270" width="260" height="62" rx="8" class="f-yellow"/>
+        <text x="36" y="307" class="s">Image volume</text>
+        <rect x="290" y="270" width="330" height="62" rx="8" class="f-paper"/>
+        <text x="306" y="307" class="s">volumes[*].image</text>
+        <rect x="630" y="270" width="350" height="62" rx="8" class="f-paper"/>
+        <text x="646" y="296" class="s">read-only; the runtime</text>
+        <text x="646" y="320" class="s">must support it</text>
+        <rect x="20" y="340" width="260" height="62" rx="8" class="f-yellow"/>
+        <text x="36" y="377" class="s">Stream into GPU memory</text>
+        <rect x="290" y="340" width="330" height="62" rx="8" class="f-paper"/>
+        <text x="306" y="366" class="s">a server option, such as</text>
+        <text x="306" y="390" class="s">vLLM's runai_streamer</text>
+        <rect x="630" y="340" width="350" height="62" rx="8" class="f-paper"/>
+        <text x="646" y="366" class="s">many readers at once,</text>
+        <text x="646" y="390" class="s">straight to GPU memory</text>
+        <rect x="20" y="424" width="960" height="250" rx="10" class="f-paper"/>
+        <text x="40" y="458" class="t">Measured: 892.7 GB of weights on one p5en.48xlarge (8 H200)</text>
+        <text x="40" y="504" class="s">FSx, default vLLM loader</text>
+        <rect x="430" y="484" width="420" height="28" rx="4" class="f-pink"/>
+        <text x="862" y="504" class="s">1,703.0 s</text>
+        <text x="40" y="558" class="s">S3, Run:ai streamer (32)</text>
+        <rect x="430" y="538" width="78" height="28" rx="4" class="f-yellow"/>
+        <text x="520" y="558" class="s">316.3 s (rank 0) · 5.4× faster</text>
+        <text x="40" y="612" class="s">FSx, GDS + instanttensor</text>
+        <rect x="430" y="592" width="9" height="28" rx="3" class="f-green"/>
+        <text x="452" y="612" class="s">35.5 s · 48.0× faster</text>
+        <text x="500" y="656" class="s c">the 48.0× is the loader, GDS and the path together · a proof of concept</text>
+      </g>
+    </svg>
+  </figure>
+  <p>There are five ways to get the weights into a pod. Baking them into the image suits smaller models that change rarely, because a large image is slow to pull from the registry. An init container that downloads into an <code>emptyDir</code> is where AWS says to start for large models, but every new pod pays the whole download again. A shared volume lets many pods read one copy. An image volume mounts the weights read-only from a registry, and a streamer reads them straight into GPU memory.</p>
+  <p>One AWS sample loaded 892.7 GB of weights on one server with 8 H200 GPUs. From FSx for Lustre with vLLM's default loader, the weights took 1,703.0 seconds. From S3 with the streamer, 316.3 seconds. With GDS and a different loader, 35.5 seconds, 48.0 times faster than the default. That gain is the loader, GDS and the path together. The GDS path also needs a privileged pod and a host module that the EKS GPU machine image doesn't ship.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-numbers">
+  <h2 class="ill-h">The numbers in the back of the page</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 650" role="img" aria-labelledby="s5t">
+      <title id="s5t">A 15 GB model, Meta-Llama-3-8B, loaded from a cold start to the GPU on a g5.12xlarge with one A10G GPU used. From S3 with the Model Streamer: concurrency 4, 28.24 seconds; concurrency 16, 8.45 seconds; concurrency 32, 4.88 seconds; concurrency 64, 5.01 seconds. From a GP3 SSD: concurrency 1, 47.56 seconds; concurrency 16, 14.34 seconds, the limit of the GP3 SSD at 1 GiB/s. The arithmetic, all derived: 1 byte is 8 bits; 140 GB is 1,120 Gb; at 5 Gbps 224 seconds and at 100 Gbps 11.2 seconds. 1 TB of training data from FSx for Lustre to one client: 80 seconds at 100 Gbps, about 11.4 seconds at 700 Gbps with EFA, and 1,600 seconds at 5 Gbps, the one-client to one-server figure. Meta's Tectonic file system for Llama 3: 240 PB on 7,500 servers with SSDs, 2 TB/s sustained and 7 TB/s peak; checkpoints of 1 MB to 4 GB per GPU, in bursts. Also in the appendices: FSx throughput per TiB, lazy image loading, S3 Files and the Mountpoint defaults.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="380" rx="10" class="f-paper"/>
+        <text x="255" y="54" class="t c">15 GB model, cold start</text>
+        <text x="255" y="84" class="s c">Llama-3-8B, g5.12xlarge, one A10G</text>
+        <text x="40" y="132" class="s">S3, concurrency 4</text>
+        <rect x="210" y="114" width="119" height="24" rx="4" class="f-blue"/>
+        <text x="338" y="132" class="s">28.24 s</text>
+        <text x="40" y="176" class="s">S3, concurrency 16</text>
+        <rect x="210" y="158" width="36" height="24" rx="4" class="f-blue"/>
+        <text x="254" y="176" class="s">8.45 s</text>
+        <text x="40" y="220" class="s">S3, concurrency 32</text>
+        <rect x="210" y="202" width="21" height="24" rx="4" class="f-green"/>
+        <text x="239" y="220" class="s">4.88 s</text>
+        <text x="40" y="264" class="s">S3, concurrency 64</text>
+        <rect x="210" y="246" width="21" height="24" rx="4" class="f-blue"/>
+        <text x="239" y="264" class="s">5.01 s</text>
+        <text x="40" y="308" class="s">GP3, concurrency 1</text>
+        <rect x="210" y="290" width="200" height="24" rx="4" class="f-orange"/>
+        <text x="418" y="308" class="s">47.56 s</text>
+        <text x="40" y="352" class="s">GP3, concurrency 16</text>
+        <rect x="210" y="334" width="60" height="24" rx="4" class="f-orange"/>
+        <text x="278" y="352" class="s">14.34 s</text>
+        <text x="255" y="388" class="s c">GP3 hit its limit of 1 GiB/s</text>
+        <rect x="510" y="20" width="470" height="380" rx="10" class="f-yellow"/>
+        <text x="745" y="54" class="t c">The arithmetic (derived)</text>
+        <text x="745" y="96" class="s c">1 byte is 8 bits</text>
+        <text x="745" y="126" class="s c">140 GB = 1,120 Gb</text>
+        <text x="745" y="156" class="s c">at 5 Gbps: 224 s · at 100 Gbps: 11.2 s</text>
+        <text x="745" y="214" class="t c">1 TB from FSx, one client</text>
+        <text x="745" y="250" class="s c">at 100 Gbps: 80 s</text>
+        <text x="745" y="280" class="s c">at 700 Gbps with EFA: about 11.4 s</text>
+        <text x="745" y="310" class="s c">at 5 Gbps, one server: 1,600 s</text>
+        <text x="745" y="370" class="s c">the rates are sourced, the times derived</text>
+        <rect x="20" y="420" width="960" height="110" rx="10" class="f-blue"/>
+        <text x="500" y="454" class="t c">Meta's Tectonic file system for Llama 3</text>
+        <text x="500" y="486" class="s c">240 PB on 7,500 servers with SSDs · 2 TB/s sustained, 7 TB/s peak</text>
+        <text x="500" y="514" class="s c">checkpoints of 1 MB to 4 GB per GPU, written in bursts</text>
+        <rect x="20" y="550" width="960" height="80" rx="10" class="f-paper"/>
+        <text x="500" y="584" class="s c">Also in the appendices: FSx throughput per TiB, lazy image loading,</text>
+        <text x="500" y="610" class="s c">S3 Files, and the Mountpoint defaults</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The appendices hold the numbers that don't change what you request on Kubernetes. A benchmark of the Model Streamer loaded a 15 GB model from S3 in 28.24 seconds with 4 readers and 4.88 seconds with 32. More readers stopped helping after that, and 64 took 5.01 seconds. From a GP3 SSD, 16 readers took 14.34 seconds, at the disk's limit of 1 GiB/s.</p>
+  <p>The transfer times on the pictures are arithmetic, not measurements. 140 GB is 1,120 gigabits, so it takes 224 seconds at 5 Gbps and 11.2 seconds at 100 Gbps. One company's numbers close the page: Meta's file system for Llama 3 held 240 PB on 7,500 servers, and its checkpoint writes came in short bursts.</p>
+  {{step3}}
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Checkpoint</dt><dd>A saved copy of the training state.</dd>
+    <dt>CSI driver</dt><dd>A plug-in that connects a storage system to Kubernetes.</dd>
+    <dt>PersistentVolume and claim</dt><dd>A piece of storage in the cluster, and a user's request for storage.</dd>
+    <dt>Mountpoint for S3</dt><dd>A tool that lets a program read and write S3 objects with ordinary file operations.</dd>
+    <dt>FSx for Lustre</dt><dd>AWS's managed parallel file system, which spreads one file over several storage volumes.</dd>
+    <dt>emptyDir</dt><dd>Scratch space in the pod spec, deleted when the pod leaves the node.</dd>
+    <dt>Init container</dt><dd>A container that runs to completion before the app containers of the pod start.</dd>
+    <dt>Image volume</dt><dd>A read-only volume whose files come from a container image.</dd>
+    <dt>EFA</dt><dd>Elastic Fabric Adapter, AWS's network device for AI, machine learning and HPC traffic.</dd>
+    <dt>GDS</dt><dd>GPUDirect Storage, a direct transfer between the file system and GPU memory that bypasses the CPU.</dd>
+    <dt>Startup probe</dt><dd>A check that protects a slow-starting container.</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>A training pod reaches its data through S3 with Mountpoint, FSx for Lustre, local NVMe or an emptyDir, and each comes through a different Kubernetes object.</li>
+    <li>Mountpoint isn't a full file system, FSx for Lustre is, and local NVMe loses its data with the instance.</li>
+    <li>Put FSx in the zone of the GPU nodes, and decide on EFA when you create it.</li>
+    <li>A new serving pod waits for the image pull, the weight fetch and the load into GPU memory, and each step has its own fix.</li>
+    <li>The loader matters: one sample loaded 892.7 GB in 1,703.0 seconds by default and 35.5 seconds with GDS.</li>
+  </ul>
+</section>

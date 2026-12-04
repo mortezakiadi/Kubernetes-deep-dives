@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Step 1: Training data and checkpoints: which storage path, and how it reaches the pods · Kubernetes deep dives</title>
+<meta name="description" content="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
+   scenario entries on the right; every diagram sits on a white "sheet". */
+:root {
+  --paper: #f3f5f7;
+  --sheet: #ffffff;
+  --ink: #141a22;
+  --muted: #56606d;
+  --line: #d5dbe2;
+  --accent: #1d4ed8;
+  --accent-soft: #e3eafc;
+  --mark: #b45309;
+  --mark-soft: #fdf0dc;
+  --tool: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+    --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+  --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px;
+  border-right: 1px solid var(--line); }
+.rail .brand { font: 600 18px/1.25 var(--font-display); margin: 0 0 18px; }
+.rail h3 { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 22px 0 8px; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+  font-size: 14px; line-height: 1.35; }
+.rail a b { font: 500 12px var(--font-mono); color: var(--accent); margin-right: 6px; }
+.rail a:hover, .rail a.current { background: var(--accent-soft); }
+
+main { padding: 48px clamp(16px, 4vw, 56px) 80px; max-width: 1560px; min-width: 0; }
+.hero h1 { font: 700 clamp(32px, 4.4vw, 52px)/1.05 var(--font-display); margin: 0 0 14px; text-wrap: balance; }
+.hero .sub { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
+.hero .prose { max-width: 70ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.stats li { font: 500 13px var(--font-mono); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums; }
+
+.part { margin: 64px 0 8px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.part h2 { font: 700 30px/1.15 var(--font-display); margin: 0 0 6px; }
+.part p { color: var(--muted); margin: 0; max-width: 70ch; }
+
+.entry { margin: 40px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+.entry-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.tag { font: 500 13px var(--font-mono); color: var(--accent); }
+.deep .tag { color: var(--mark); }
+.entry h2 { font: 600 clamp(24px, 2.6vw, 32px)/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12px var(--font-mono); background: var(--accent-soft); color: var(--accent);
+  padding: 3px 8px; border-radius: 4px; }
+
+.diagram { margin: 0 0 22px; position: relative; }
+.diagram .open { position: relative; display: block; width: 100%; padding: 14px; border: 1px solid var(--line);
+  background: var(--sheet); border-radius: 10px; cursor: zoom-in; }
+.diagram .open { overflow-x: auto; overflow-y: hidden; }
+.diagram img { display: block; height: auto; max-width: none; }
+.diagram .scrollnote { display: block; margin-top: 6px; font: 500 12px var(--font-mono); color: var(--muted); }
+.diagram .hint { position: absolute; right: 12px; bottom: 12px; font: 500 12px var(--font-mono);
+  background: #141a22; color: #fff; padding: 5px 9px; border-radius: 5px; opacity: .85; }
+
+.prose { max-width: 72ch; }
+.prose h3x { font: 600 19px/1.3 var(--font-display); margin: 26px 0 6px; letter-spacing: .01em; }
+.prose p, .prose li { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 22px; margin: 0 0 12px; }
+.prose code { font: 14px var(--font-mono); background: var(--mark-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.related { font-size: 14px; color: var(--muted); }
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+
+.byline { font: 500 14px var(--font-mono); color: var(--muted); margin: -8px 0 18px; }
+.railnote { margin-top: 22px; font-size: 13px; }
+.rail li.notes a b { color: var(--mark); }
+.toc { margin: 0 0 22px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-soft, transparent); max-width: 72ch; }
+.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 28px; font-size: 14px; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+.prose h3 { font: 600 22px/1.25 var(--font-display); margin: 44px 0 8px; padding-top: 14px; border-top: 1px dashed var(--line); text-wrap: balance; }
+.prose h3:first-child { margin-top: 8px; }
+.prose figure.diagram { margin: 16px 0 16px; max-width: none; }
+.prose { max-width: 980px; }
+.prose > p, .prose > ul, .prose > ol, .prose > blockquote { max-width: 72ch; }
+.prose blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--mark); background: var(--mark-soft); border-radius: 0 6px 6px 0; }
+.prose blockquote p { margin: 0; }
+.prose pre { max-width: 88ch; margin: 8px 0 14px 22px; padding: 12px 14px; background: #0f1720; color: #e6edf3; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--font-mono); }
+.prose pre code { background: none; padding: 0; font: inherit; color: inherit; }
+.prose mark.kw-tool { background: none; color: var(--tool); font-weight: 600; }
+.prose pre.snippet .ln { display: block; min-height: 1.55em; white-space: pre; }
+.prose pre.snippet .tk { color: #7dd3fc; }
+.prose pre.snippet .tc { color: #8b949e; font-style: italic; }
+.prose pre.snippet .kl { background: rgba(250, 204, 21, .16); box-shadow: inset 3px 0 #facc15; margin: 0 -14px; padding: 0 14px; color: #fff3c4; }
+.prose pre.snippet .kl .tk { color: #fde68a; font-weight: 600; }
+.prose pre.snippet .kl .tc { color: #e5c76b; }
+.prose pre.snippet.numbered { counter-reset: kl; }
+.prose pre.snippet.numbered .ln { padding-left: 26px; }
+.prose pre.snippet.numbered .kl { position: relative; padding-left: 40px; }
+.prose pre.snippet.numbered .kl::before { counter-increment: kl; content: counter(kl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #facc15; color: #1e293b; font: 700 10px/16px var(--font-mono); text-align: center; }
+.legend mark { margin-right: 2px; }
+.prose table code { white-space: nowrap; }
+.prose table { border-collapse: collapse; margin: 10px 0 14px; font-size: 14.5px; max-width: 100%; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose thead th { background: var(--accent-soft); font-weight: 600; }
+/* colour-coded plugin tables: a row has the colour of the pod-spec field that triggers it */
+.prose table.plugmap td:first-child { padding-left: 16px; }
+.prose table.plugmap tr.g1 td { background: hsla(2, 80%, 55%, 0.18); }
+.prose table.plugmap tr.g1 td:first-child { box-shadow: inset 6px 0 0 hsl(2, 70%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g2 td { background: hsla(28, 90%, 55%, 0.2); }
+.prose table.plugmap tr.g2 td:first-child { box-shadow: inset 6px 0 0 hsl(28, 80%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g3 td { background: hsla(52, 95%, 50%, 0.24); }
+.prose table.plugmap tr.g3 td:first-child { box-shadow: inset 6px 0 0 hsl(52, 85%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g4 td { background: hsla(85, 70%, 50%, 0.22); }
+.prose table.plugmap tr.g4 td:first-child { box-shadow: inset 6px 0 0 hsl(85, 60%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g5 td { background: hsla(140, 60%, 45%, 0.2); }
+.prose table.plugmap tr.g5 td:first-child { box-shadow: inset 6px 0 0 hsl(140, 50%, 33%); padding-left: 16px; }
+.prose table.plugmap tr.g6 td { background: hsla(172, 70%, 42%, 0.2); }
+.prose table.plugmap tr.g6 td:first-child { box-shadow: inset 6px 0 0 hsl(172, 60%, 30%); padding-left: 16px; }
+.prose table.plugmap tr.g7 td { background: hsla(195, 85%, 50%, 0.2); }
+.prose table.plugmap tr.g7 td:first-child { box-shadow: inset 6px 0 0 hsl(195, 75%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g8 td { background: hsla(220, 80%, 58%, 0.2); }
+.prose table.plugmap tr.g8 td:first-child { box-shadow: inset 6px 0 0 hsl(220, 70%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g9 td { background: hsla(258, 65%, 62%, 0.2); }
+.prose table.plugmap tr.g9 td:first-child { box-shadow: inset 6px 0 0 hsl(258, 55%, 50%); padding-left: 16px; }
+.prose table.plugmap tr.g10 td { background: hsla(295, 65%, 58%, 0.2); }
+.prose table.plugmap tr.g10 td:first-child { box-shadow: inset 6px 0 0 hsl(295, 55%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g11 td { background: hsla(328, 85%, 58%, 0.2); }
+.prose table.plugmap tr.g11 td:first-child { box-shadow: inset 6px 0 0 hsl(328, 75%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g12 td { background: hsla(210, 12%, 50%, 0.24); }
+.prose table.plugmap tr.g12 td:first-child { box-shadow: inset 6px 0 0 hsl(210, 10%, 38%); padding-left: 16px; }
+.prose table.mini td:not(:first-child), .prose table.mini th:not(:first-child) { text-align: center; }
+.prose table.mini tr.sum td { font-weight: 600; background: rgba(127,127,127,.06); }
+.prose table.mini td.no { color: #b91c1c; font-weight: 600; }
+.prose table.mini td.yes { color: #15803d; font-weight: 600; }
+.prose div.anchor { scroll-margin-top: 80px; }
+.prose .acc-region { margin: 6px 0 14px; }
+.prose .acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+.prose .acc-tools button { font: 500 12.5px var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); cursor: pointer; }
+.prose .acc-tools button:hover { background: var(--accent-soft); }
+.prose details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: rgba(127,127,127,.03); }
+.prose details.acc[open] { background: transparent; box-shadow: 0 1px 0 var(--line); }
+.prose details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; }
+.prose details.acc > summary::-webkit-details-marker { display: none; }
+.prose details.acc > summary::after { content: "▸"; margin-left: auto; color: var(--accent); transition: transform .15s; }
+.prose details.acc[open] > summary::after { transform: rotate(90deg); }
+.prose details.acc > summary:hover { color: var(--accent); }
+.prose .acc-num { flex: none; min-width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.prose details.acc.gd { margin-top: 18px; border-style: dashed; }
+.prose details.acc.gd > summary .acc-title { text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; color: var(--accent); }
+.prose .acc-count { font-weight: 400; font-size: 13px; color: var(--muted); }
+.prose details.acc.gd .acc-body { padding-left: 16px; }
+.prose .acc-body { padding: 0 16px 10px 48px; }
+.prose details.acc.step .acc-body { padding-left: 16px; }
+.prose details.acc.step > summary .acc-title { font-weight: 600; }
+.prose .acc-body > p:first-child { margin-top: 0; }
+.prose mark.kw { background: none; color: var(--accent); font-weight: 600; }
+.prose mark.kw-act { background: var(--mark-soft); color: var(--mark); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+.prose > p > strong:first-child, .prose blockquote > p > strong:first-child { font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-right: 4px; }
+.prose strong { color: var(--ink); }
+.key-legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+.post .tag { color: var(--mark); }
+.design .tag { color: var(--tool); }
+.rail li.design a b { color: var(--tool); }
+@media (max-width: 700px) { .toc ol { columns: 1; } }
+
+/* Full-screen viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; background: rgba(12,15,20,.94); }
+.viewer.on { display: flex; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; flex-wrap: wrap; }
+.vbar .vt { flex: 1; min-width: 0; font: 600 16px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar button, .vbar a { font: 500 13px var(--font-mono); color: #fff; background: #2a3340; border: 1px solid #3c4756;
+  border-radius: 6px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+.vbar button:hover, .vbar a:hover { background: #3a4656; }
+.stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: #fff; margin: 0 14px 14px; border-radius: 8px; }
+.stage.drag { cursor: grabbing; }
+.stage img { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-drag: none; max-width: none; max-height: none; }
+.vhelp { color: #c9d1db; font: 12px var(--font-mono); padding: 0 14px 10px; }
+
+/* one page per entry */
+.entry-head .home { font: 500 13px var(--font-mono); text-decoration: none; }
+.entry-head h1 { font: 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+.entry { margin-top: 0; padding-top: 0; border-top: 0; }
+.toc .toc-h { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+.toc ol { columns: 1; }
+.toc ol.sub { columns: 1; list-style: none; padding: 0; margin: 3px 0 8px; display: flex; flex-wrap: wrap; gap: 3px 0; font-size: 13.5px; }
+.toc ol.sub li { margin: 0; }
+.toc ol.sub li:not(:last-child)::after { content: "·"; color: var(--muted); margin: 0 8px; }
+.toc > ol > li { margin-top: 6px; font-weight: 600; }
+.toc ol.sub li { font-weight: 400; }
+.prose h4 { font: 600 18px/1.3 var(--font-display); margin: 30px 0 6px; text-wrap: balance; }
+.prose h4 + pre, .prose h4 + figure { margin-top: 8px; }
+.open-layout .prose pre { margin-left: 0; }
+.open-layout .prose blockquote { max-width: 72ch; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin: 56px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-weight: 600; }
+.rail .rail-toc { list-style: none; margin: 2px 0 8px 10px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-soft); }
+.rail .rail-toc a { font-size: 13px; padding: 3px 6px; color: var(--muted); }
+.rail .rail-toc a:hover { color: var(--ink); }
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; background: rgba(127,127,127,.03); }
+.card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.card .cnum { font: 500 12px var(--font-mono); color: var(--accent); }
+.card .ct { font: 600 18px/1.25 var(--font-display); }
+.card .cd { font-size: 14px; color: var(--muted); }
+.card .cm { font: 500 12px var(--font-mono); color: var(--muted); }
+#designs .card .cnum { color: var(--tool); }
+
+/* Reading companion: the empty right margin of an entry page. It fills in as you read:
+   a section map that lights up, and the key terms you scroll past "fly" over into it. */
+.companion { display: none; }
+@media (min-width: 1360px) {
+  .read-grid { display: grid; grid-template-columns: minmax(0, 980px) 280px; gap: 0 44px; align-items: start; }
+  .read-main { min-width: 0; }
+  .companion { display: block; position: sticky; top: 20px; }
+}
+.cmp { --tool-soft: color-mix(in srgb, var(--tool) 14%, transparent); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 40px); font-size: 13px; line-height: 1.4; }
+.cmp-reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+  transition-delay: calc(var(--k, 0) * 140ms); }
+.companion.awake .cmp-reveal { opacity: 1; transform: none; }
+.cmp-card { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--accent-soft) 22%, transparent); }
+.cmp-label { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cmp-count { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cmp-meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--tool)); transition: transform .35s ease-out; }
+.cmp-stats { margin: 8px 0 0; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-stats b { color: var(--ink); }
+.cmp-map { flex: 0 1 auto; min-height: 96px; overflow-y: auto; position: relative; scrollbar-width: thin; overscroll-behavior: contain; }
+.cmp-map ol { list-style: none; margin: 0; padding: 0; }
+.cmp-sec { position: relative; padding: 0 0 10px 24px; }
+.cmp-sec::before, .cmp-sec::after { content: ""; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 2px; border-radius: 2px; }
+.cmp-sec::before { background: var(--line); }
+.cmp-sec::after { background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); transition: transform .3s ease-out; }
+.cmp-sec:last-child::before, .cmp-sec:last-child::after { display: none; }
+.cmp-sec > a { display: block; color: var(--muted); text-decoration: none; font-weight: 500; opacity: .55; transition: opacity .5s, color .5s; }
+.cmp-sec > a::before { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--paper); transition: background .4s, border-color .4s, box-shadow .4s; }
+.cmp-sec.seen > a { opacity: 1; }
+.cmp-sec.done > a::before { background: var(--accent); border-color: var(--accent); }
+.cmp-sec.current > a { color: var(--ink); opacity: 1; font-weight: 600; }
+.cmp-sec.current > a::before { border-color: var(--accent); background: var(--sheet); animation: cmpPulse 2.2s ease-out infinite; }
+.cmp-sec > a:hover { color: var(--accent); opacity: 1; }
+.cmp-subwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.2,.8,.2,1); }
+.cmp-sec.current .cmp-subwrap { grid-template-rows: 1fr; }
+.cmp-sub { position: relative; min-height: 0; overflow: hidden auto; max-height: 30vh; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
+.cmp-sec.current .cmp-sub { padding-top: 6px; }
+.cmp-sub li { opacity: 0; }
+.cmp-sec.current .cmp-sub li { animation: cmpIn .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--k, 0) * 40ms); }
+.cmp-sub a { display: flex; gap: 6px; padding: 2px 4px; border-radius: 5px; color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.cmp-sub a::before { content: "○"; flex: none; width: 1em; color: var(--line); transition: color .3s; }
+.cmp-sub a.done::before { content: "✓"; color: var(--tool); }
+.cmp-sub a.here { color: var(--ink); background: var(--accent-soft); }
+.cmp-sub a.here::before { content: "●"; color: var(--accent); }
+.cmp-sub a:hover { color: var(--accent); }
+.cmp-terms { display: flex; flex-direction: column; flex: 1 1 200px; min-height: 200px; }
+.cmp-empty { margin: 0; color: var(--muted); font-style: italic; }
+.cmp-chips { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; min-height: 0;
+  scrollbar-width: thin; }
+.cmp-chip, .cmp-ghost { font: 500 12px/1.2 var(--font-body); padding: 3px 8px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.cmp-chip { cursor: pointer; background: var(--accent-soft); color: var(--accent); }
+.cmp-chip.act, .cmp-ghost.act { background: var(--mark-soft); color: var(--mark); }
+.cmp-chip.tool, .cmp-ghost.tool { background: var(--tool-soft, rgba(15,118,110,.14)); color: var(--tool); }
+.cmp-ghost { background: var(--accent-soft); color: var(--accent); }
+.cmp-chip:hover { border-color: currentColor; }
+.cmp-chips li.wait { visibility: hidden; }
+.cmp-chips li.pop .cmp-chip { animation: cmpPop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.cmp-legend { display: flex; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 11.5px; }
+.cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: var(--accent); }
+.cmp-legend i.act { background: var(--mark); }
+.cmp-legend i.tool { background: var(--tool); }
+.cmp-ghost { position: fixed; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 6px 18px rgba(20,26,34,.18); will-change: transform; }
+.prose mark.cmp-absorb { animation: cmpGlow 1s ease-out; border-radius: 3px; }
+.prose mark.cmp-flash { animation: cmpGlow 1.6s ease-out 2; border-radius: 3px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cmpPop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes cmpGlow { 0% { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-reveal, .cmp-sec::after, .cmp-meter span, .cmp-subwrap { transition: none; }
+  .cmp-sec.current .cmp-sub li, .cmp-chips li.pop .cmp-chip, .cmp-sec.current > a::before { animation: none; }
+  .cmp-sub li { opacity: 1; }
+}
+@media print { .companion { display: none !important; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+  .rail nav { max-height: 40vh; overflow-y: auto; }
+  main { padding-top: 28px; }
+}
+
+/* ---------- Guided path: a long deep dive as stepping stones ---------- */
+.guide-banner { display: grid; gap: 2px; max-width: 72ch; margin: 0 0 16px; padding: 12px 16px; border-radius: 8px;
+  background: var(--mark-soft); border-left: 4px solid var(--mark); }
+.guide-banner a { font-weight: 600; color: var(--ink); }
+.guide-banner span { font-size: 14px; color: var(--muted); }
+.guide-hub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; max-width: 1200px; }
+.guide-intro { max-width: 60ch; }
+.stairs { width: 100%; height: auto; overflow: visible; }
+.stairs .stone rect { stroke: #141a22; stroke-width: 2.5; transition: transform .15s ease; }
+.stairs .stone:hover rect, .stairs .stone:focus-visible rect { stroke: #b45309; stroke-width: 3.5; }
+.stairs .stone:focus-visible { outline: none; }
+.stairs .sn { font: 700 26px var(--font-display); fill: #b45309; }
+.stairs .st { font: 600 17px var(--font-display); fill: #141a22; }
+.stairs .ss { font: 400 13px var(--font-body); fill: #3a4350; }
+.stone-cards { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; max-width: 1200px; }
+.stone-card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border-radius: 10px; text-decoration: none; color: #141a22;
+  background: var(--stone); border: 2px solid #141a22; box-shadow: 4px 4px 0 #141a22; transition: transform .15s ease, box-shadow .15s ease; }
+.stone-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #141a22; }
+.sc-num { font: 500 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: #8a3f06; }
+.sc-title { font: 700 20px/1.2 var(--font-display); }
+.sc-q { font-size: 15px; line-height: 1.45; }
+.sc-meta { margin-top: auto; font: 500 13px var(--font-mono); color: #3a4350; }
+.guide-alt { margin: 28px 0 0; color: var(--muted); }
+.step-q { margin: 0; font-size: 18px; color: var(--muted); max-width: 60ch; }
+.path-bar { margin: 4px 0 24px; }
+.path-bar ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.path-bar li { position: relative; }
+.path-bar li:not(:last-child)::after { content: ""; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 2px dashed var(--line); }
+.path-bar a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px;
+  color: var(--ink); text-decoration: none; font-size: 14px; background: var(--sheet-soft, transparent); }
+.path-bar a:hover { border-color: var(--accent); }
+.path-bar .pb-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 600 12px var(--font-mono);
+  border: 1.5px solid currentColor; }
+.path-bar li.done .pb-n { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.path-bar li.done .pb-n::before { content: "\2713"; }
+.path-bar li.done .pb-n { font-size: 0; }
+.path-bar li.done .pb-n::before { font-size: 12px; }
+.path-bar li.here a { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.path-bar .pb-here { font: 500 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: var(--mark); color: #fff; }
+.step-topics { max-width: 72ch; margin: 0 0 22px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.step-topics summary { cursor: pointer; font-weight: 600; }
+.step-topics ol { margin: 10px 0 4px; padding-left: 22px; font-size: 14px; }
+/* ---------- Roadmap page: the whole story in pictures, hand-drawn like the illustrated courses ---------- */
+.ill { max-width: 1100px; margin: 36px 0 0; }
+.ill-h { font: 700 clamp(26px, 3vw, 34px)/1.15 "Kalam", var(--font-display); margin: 0 0 14px; }
+.ill-sec { margin: 0 0 48px; }
+.ill-sec > p { max-width: 70ch; }
+.ill-fig { margin: 0 0 16px; padding: clamp(10px, 2vw, 22px); background: #fff; border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .08), 0 18px 28px -20px rgba(20, 26, 34, .5); position: relative; }
+.ill-fig::before { content: ""; position: absolute; top: -10px; left: 50%; width: 110px; height: 22px; transform: translateX(-50%) rotate(-2deg);
+  background: rgba(255, 222, 140, .8); }
+.ill-fig svg { display: block; width: 100%; height: auto; }
+.ill-fig text { font-family: "Kalam", var(--font-body); fill: #141a22; }
+.ill-fig .t { font-size: 22px; font-weight: 700; }
+.ill-fig .s { font-size: 17px; }
+.ill-fig .c { text-anchor: middle; }
+.ill-fig .r { text-anchor: end; }
+.ill-fig .red { fill: #c42e2e; font-weight: 700; }
+.ill-fig .ink rect, .ill-fig .nodes rect { stroke: #141a22; stroke-width: 2.4; }
+.ill-fig .nodes rect { fill: #fff; }
+.ill-fig .cross path { stroke: #c42e2e; stroke-width: 3.2; stroke-linecap: round; fill: none; }
+.ill-fig .arrow { stroke: #141a22; stroke-width: 3; fill: none; marker-end: none; }
+.ill-fig .rule { stroke: #141a22; stroke-width: 1.5; stroke-dasharray: 5 5; fill: none; }
+.ill-fig .f-yellow { fill: #ffe873; } .ill-fig .f-blue { fill: #a6dcf7; } .ill-fig .f-green { fill: #bdeba3; }
+.ill-fig .f-orange { fill: #ffc777; } .ill-fig .f-pink { fill: #ffb3cf; } .ill-fig .f-paper { fill: #f5f7f9; }
+.ill-more { margin: 10px 0 0; font: 700 18px "Kalam", var(--font-body); }
+.ill-more a { color: var(--ink); text-decoration: underline wavy; text-underline-offset: 5px; }
+.ill-note { max-width: 70ch; margin: 0 0 40px; padding: 18px 22px 16px; color: #141a22; font-family: "Kalam", var(--font-body); font-size: 18px; line-height: 1.45;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .1), 0 16px 20px -14px rgba(20, 26, 34, .55); transform: rotate(-.6deg); }
+.ill-yellow { background: #ffe873; } .ill-blue { background: #a6dcf7; transform: rotate(.5deg); } .ill-green { background: #bdeba3; }
+.ill-note-title { margin: 0 0 6px; font-weight: 700; font-size: 24px; }
+.ill-note p { margin: 0; }
+.ill-note dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.ill-note dt { font-weight: 700; }
+.ill-note dd { margin: 0; }
+.ill-note ul { margin: 0; padding-left: 20px; }
+.guide-steps-h { margin-top: 12px; }
+@media (max-width: 700px) { .ill-note dl { grid-template-columns: 1fr; } .ill-note dd { margin-bottom: 6px; } }
+@media (max-width: 900px) { .guide-hub { grid-template-columns: 1fr; } .stairs { max-width: 560px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="rail">
+    <p class="brand"><a href="index.html" style="color:inherit;text-decoration:none">Kubernetes deep dives</a></p>
+    <nav aria-label="Contents">
+      <h3>Deep dives</h3><ul><li class=""><a href="deep-dives/d01-scheduler.html"><b>01</b> Kubernetes Scheduler</a></li><li class=""><a href="deep-dives/d02-gpu.html"><b>02</b> Kubernetes and GPU</a></li><li class=""><a href="deep-dives/d03-multischeduler.html"><b>03</b> Kubernetes Multi-Scheduler</a></li><li class=""><a href="deep-dives/d04-batch-realtime.html"><b>04</b> Batch and real-time: sharing a cluster</a></li><li class=""><a href="deep-dives/d05-cgroups.html"><b>05</b> cgroups</a></li><li class=""><a href="deep-dives/d06-challenges-1.html"><b>06</b> Challenges 1</a></li><li class=""><a href="deep-dives/d07-multitenancy.html"><b>07</b> Kubernetes Multi-tenancy</a></li><li class=""><a href="deep-dives/d08-stateful.html"><b>08</b> Kubernetes Stateful workloads</a></li><li class=""><a href="deep-dives/d09-pod-networking.html"><b>09</b> EKS Pod Networking</a></li><li class=""><a href="deep-dives/d10-networking.html"><b>10</b> Kubernetes Networking</a></li><li class=""><a href="deep-dives/d11-challenges-2.html"><b>11</b> Challenges 2</a></li><li class=""><a href="deep-dives/d12-optimization.html"><b>12</b> EKS Optimization</a></li><li class=""><a href="deep-dives/d13-security.html"><b>13</b> Kubernetes Security</a></li><li class=""><a href="deep-dives/d14-storage-basics.html"><b>14</b> StorageClass, PV and PVC</a></li><li class=""><a href="deep-dives/d15-ai-hardware-network.html"><b>15</b> AI hardware and network path</a></li><li class=""><a href="deep-dives/d16-data-and-model-loading.html" class="current" aria-current="page"><b>16</b> Training data and model loading</a><ol class="rail-toc"><li><a href="deep-dives/d16-data-and-model-loading-step-1.html">1. Training data and checkpoints: …</a></li><li><a href="deep-dives/d16-data-and-model-loading-step-2.html">2. Serving and loading heavy model…</a></li><li><a href="deep-dives/d16-data-and-model-loading-step-3.html">3. Appendices: numbers and details</a></li></ol></li><li class=""><a href="deep-dives/d17-finetune-examples.html"><b>17</b> Fine-tuning and worked examples</a></li><li class=""><a href="deep-dives/d18-data-pipeline-platforms.html"><b>18</b> Data and pipeline platforms</a></li></ul>
+<h3>Designs</h3><ul><li class="design"><a href="designs/ds01-sandboxing.html"><b>01</b> Sandboxing and secure execution</a></li><li class="design"><a href="designs/ds02-multicluster-compute.html"><b>02</b> Multi-cluster CPU and GPU platform</a></li><li class="design"><a href="designs/ds05-networking.html"><b>05</b> Networking across clouds and clusters</a></li><li class="design"><a href="designs/ds07-scaling-rl.html"><b>07</b> Scaling RL</a></li><li class="design"><a href="designs/ds08-long-horizon.html"><b>08</b> Long-horizon reasoning</a></li><li class="design"><a href="designs/ds40-inference-engine-comparison.html"><b>40</b> Comparing inference engines</a></li></ul>
+<h3>Further research</h3><ul><li class="notes"><a href="notes/p01-serving-llms.html">Serving LLMs on Kubernetes</a></li><li class="notes"><a href="notes/p02-model-data.html">Getting model weights into pods</a></li><li class="notes"><a href="notes/p03-running-in-production.html">Running LLMs in production</a></li><li class="notes"><a href="notes/p04-observing-llms.html">Observing LLMs</a></li><li class="notes"><a href="notes/p05-customizing-models.html">Customizing models</a></li><li class="notes"><a href="notes/p06-ai-applications.html">RAG and agents on Kubernetes</a></li><li class="notes"><a href="notes/p07-agents-in-production.html">Running agents in production</a></li></ul>
+    </nav>
+  </aside>
+  <main>
+    
+<article class="entry tab guided" aria-labelledby="d16-1">
+  <header class="entry-head">
+    <a class="home" href="deep-dives/d16-data-and-model-loading-path.html">← Storage and the data path: training data, checkpoints and heavy models: the path</a>
+    <span class="tag">Deep dive 16 · Step 1 of 3 · about 23 min</span>
+    <h1 id="d16-1">Training data and checkpoints: which storage path, and how it reaches the pods</h1>
+    <p class="step-q">Which storage can feed many training pods, and how does it reach them?</p>
+  </header>
+  <nav class="path-bar" aria-label="Steps in this deep dive"><ol><li class="here"><a href="deep-dives/d16-data-and-model-loading-step-1.html" aria-current="page"><span class="pb-n">1</span>Training data and checkpoints: …<span class="pb-here">You are here</span></a></li><li class=""><a href="deep-dives/d16-data-and-model-loading-step-2.html"><span class="pb-n">2</span>Serving and loading heavy model…</a></li><li class=""><a href="deep-dives/d16-data-and-model-loading-step-3.html"><span class="pb-n">3</span>Appendices: numbers and details</a></li></ol></nav>
+  <div class="read-grid">
+    <div class="read-main">
+      
+      <div class="prose">
+<p><strong>The Kubernetes question.</strong> Many training pods read one large dataset and write large <mark class="kw-act">checkpoints</mark> at the same time. Which storage can serve that, which Kubernetes objects mount it, and what does each path cost in speed, money and risk?</p>
+<p><strong>Scenario.</strong> This scenario is illustrative. A team starts a job on 8 GPU nodes. Every pod reads the same dataset, and every rank writes its own <mark class="kw-act">checkpoint</mark> shard. A rank is one GPU taking part in the job (<a href="deep-dives/d15-ai-hardware-network.html#d15-2">What a training job asks of the cluster</a>). The team mounted a bucket as a volume, and the GPUs wait for data. They need to know which storage paths exist, how each one reaches a pod, and what each one gives up.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/sections/d16-1.svg" data-title="Training data and checkpoints: four storage paths" aria-label="Open diagram full screen: Training data and checkpoints: four storage paths"><img src="diagrams/sections/d16-1.svg" alt="Diagram: Training data and checkpoints: four storage paths" width="1180" height="1273" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> Four paths from a training pod to its data, one lane for each. A lane shows the Kubernetes object that mounts the path, the driver, and where the bytes live. The right side of a lane lists three facts and a price line, with the sourced numbers. A fact marked "this page's reading" has no source that states it. Only the first lane has a second variant, S3 Express One Zone. The picture names it in the lane, and the point "Lane 1, the variant S3 Express One Zone" explains it.</p>
+<ul>
+<li><strong>Lane 1, object storage: what it is.</strong> S3 is AWS's object storage service (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html">AWS S3</a>). <mark class="kw-tool">Mountpoint for S3</mark> lets a program read and write S3 objects with ordinary file operations such as open and read (<a href="https://github.com/awslabs/mountpoint-s3/blob/main/doc/SEMANTICS.md">Mountpoint</a>). The Mountpoint CSI driver mounts a bucket into a pod (<a href="https://docs.aws.amazon.com/eks/latest/userguide/s3-csi.html">AWS EKS S3 CSI</a>).</li>
+<li><strong>Lane 1, how it reaches the pod.</strong> The driver supports only static provisioning, which means you create the volume by hand: a <mark class="kw">PersistentVolume</mark> names an existing bucket. Dynamic provisioning, where a driver creates storage when a claim appears, is not supported (<a href="https://docs.aws.amazon.com/eks/latest/userguide/s3-csi.html">AWS EKS S3 CSI</a>). The driver is compatible with Kubernetes v1.31 and later (<a href="https://github.com/awslabs/mountpoint-s3-csi-driver">Mountpoint CSI driver</a>).</li>
+<li><strong>Lane 1, what it crosses.</strong> The bytes cross the node's NIC to S3. S3 limits the requests for each prefix. A prefix is the start of an object's key, which is the object's name. The limits are in the decision table (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html">AWS S3</a>).</li>
+<li><strong>Lane 1, the variant S3 Express One Zone.</strong> It is an S3 storage class that keeps data in one zone that you pick. AWS designs it for single-digit millisecond access and 99.95 percent availability, and it does not store data across zones (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-one-zone.html">AWS S3 Express</a>). It keeps objects in directory buckets, a bucket type with directories. The other type, a general purpose bucket, has a flat storage structure (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/directory-buckets-overview.html">AWS S3 directory buckets</a>). AWS recommends a zone local to your EKS compute (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-one-zone.html">AWS S3 Express</a>).</li>
+<li><strong>Lane 2, FSx for Lustre: what it is.</strong> Amazon <mark class="kw">FSx for Lustre</mark> is AWS's managed file system for fast workloads. It is POSIX-compliant, which means it behaves like a normal Linux file system, and it supports file locking (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/what-is.html">AWS FSx</a>). AWS's EKS guide calls it a parallel file system. It <mark class="kw-act">spreads</mark> the data of one file over several storage volumes, which <a href="deep-dives/d16-data-and-model-loading-step-3.html#d-data-path-appendix-a-fsx-for-lustre-numbers">Appendix A</a> explains (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>).</li>
+<li><strong>Lane 2, how it reaches the pod.</strong> A <mark class="kw">StorageClass</mark> names the subnet and the type of file system. A claim asks for capacity, and the <mark class="kw">FSx</mark> CSI driver creates the file system (<a href="https://github.com/kubernetes-sigs/aws-fsx-csi-driver/blob/master/docs/README.md">FSx CSI driver</a>). The driver also supports static provisioning, where you create the file system first. The bytes cross the node's NIC to the file servers of the file system.</li>
+<li><strong>Lane 2, what it crosses.</strong> FSx for Lustre gives each client up to 100 Gbps, and up to 700 Gbps with <mark class="kw">EFA</mark> (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/performance.html">AWS FSx performance</a>). The sub-millisecond latency that AWS states holds for the SSD class and for cached data (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/using-fsx-lustre.html">AWS FSx</a>).</li>
+<li><strong>Lane 3, node-local NVMe.</strong> <mark class="kw">NVMe</mark> is a fast kind of local disk (this page's reading). A p5.48xlarge lists 8 x 3.84 TB of NVMe SSD (<a href="https://aws.amazon.com/ec2/instance-types/p5/">AWS P5</a>). A local PersistentVolume carries a <mark class="kw">node affinity</mark>, a rule that ties the volume to one node (<a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Kubernetes PV</a>). The bytes never leave the node.</li>
+<li><strong>Lane 3, what it risks.</strong> Data on an instance store persists if the instance is rebooted. It does not persist if the instance is stopped, hibernated or terminated (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html">AWS EC2</a>).</li>
+<li><strong>Lane 4, emptyDir.</strong> An emptyDir is scratch space in the pod spec. Kubernetes creates it when the pod is assigned to a node and deletes it when the pod leaves that node (<a href="https://kubernetes.io/docs/concepts/storage/volumes/">Kubernetes volumes</a>). It uses the disk that holds the <mark class="kw-tool">kubelet</mark>'s root directory. The kubelet is the primary node agent that runs on each node (<a href="https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/">Kubernetes kubelet</a>).</li>
+</ul>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>Choose by what the job does: a decision table.</strong> The table compares the first three lanes on the questions that decide the choice. Lane 4 is scratch space for one pod and is not in the table. None of the pages read compares the paths with one measurement, and AWS advises to benchmark storage with your own workload (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>).</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Object storage with Mountpoint</th>
+<th>FSx for Lustre</th>
+<th>Node-local NVMe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Does it behave like a normal file system, with rename, edits in place and file locks?</td>
+<td>No. It does not emulate <code>rename</code> on general purpose buckets, the flat bucket type (<a href="https://github.com/awslabs/mountpoint-s3/blob/main/doc/SEMANTICS.md">Mountpoint</a>). It does not support edits to existing files, and replacing a whole file needs the <code>--allow-overwrite</code> flag (<a href="https://github.com/awslabs/mountpoint-s3">Mountpoint README</a>, <a href="https://github.com/awslabs/mountpoint-s3/blob/main/doc/SEMANTICS.md">Mountpoint</a>)</td>
+<td>Yes. POSIX-compliant, with file locking (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/what-is.html">AWS FSx</a>)</td>
+<td>This page's reading: yes, it is a disk in the node</td>
+</tr>
+<tr>
+<td>Can many pods on many nodes read the same data?</td>
+<td>Yes. Built for high read throughput to large objects from many clients at once (<a href="https://github.com/awslabs/mountpoint-s3">Mountpoint</a>)</td>
+<td>Yes. Access to the same file or directory from thousands of compute instances (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/ssd-storage.html">AWS FSx</a>)</td>
+<td>No. A local volume is tied to its node by node affinity (<a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Kubernetes PV</a>)</td>
+</tr>
+<tr>
+<td>Can many pods write?</td>
+<td>Different files, yes. One writer for each file, and writes go in order from the start of the file (<a href="https://github.com/awslabs/mountpoint-s3/blob/main/doc/SEMANTICS.md">Mountpoint</a>)</td>
+<td>Yes. Same access as for reads (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/ssd-storage.html">AWS FSx</a>)</td>
+<td>This page's reading: only the pods on that node, because the volume is tied to the node</td>
+</tr>
+<tr>
+<td>Does the data survive losing the node?</td>
+<td>This page's reading: yes, the data is not on the node</td>
+<td>This page's reading: yes. A failed persistent file server is replaced within minutes. A scratch file system is not replicated (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/using-fsx-lustre.html">AWS FSx</a>)</td>
+<td>No. It does not persist if the instance is stopped, hibernated or terminated (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html">AWS EC2</a>)</td>
+</tr>
+<tr>
+<td>Where does it sit?</td>
+<td>S3 Express One Zone sits in one zone. AWS contrasts it with standard S3 buckets, which spread data across zones (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>)</td>
+<td>In the zone of its subnet (this page's reading). Other zones of the VPC can mount it (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/what-is.html">AWS FSx</a>)</td>
+<td>On the node</td>
+</tr>
+<tr>
+<td>Many small files?</td>
+<td>AWS says latency-sensitive applications get small objects in roughly 100 to 200 milliseconds (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html">AWS S3</a>). How Mountpoint behaves with millions of small files was not read</td>
+<td>On Persistent 2, fewer than 100K files in a directory, and throughput generally rises as the average I/O size rises (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/performance-tips.html">AWS FSx tips</a>). AWS says FSx for OpenZFS suits small files with small I/O (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>)</td>
+<td>Not read</td>
+</tr>
+<tr>
+<td>A limit to know</td>
+<td>At least 3,500 writes or 11,000 reads per second for each partitioned prefix. AWS says that spreading requests across many prefixes helps S3 partition more of them in parallel (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html">AWS S3</a>)</td>
+<td>One client talking to one object storage server is limited to 5 Gbps (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/performance.html">AWS FSx performance</a>)</td>
+<td>Gone when the instance stops or terminates</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Mount a bucket: choose the access mode.</strong> An access mode says how nodes may mount a volume. <code>ReadOnlyMany</code> means that many nodes can mount it read-only. <code>ReadWriteMany</code> means that many nodes can mount it read-write. The driver's example allows both. For training data, <code>ReadOnlyMany</code> states the intent, but Kubernetes does not enforce write protection once the storage is mounted (<a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Kubernetes PV</a>).</li>
+<li><strong>Mount a bucket: the static volume.</strong> The <mark class="kw">PersistentVolume</mark> names the bucket and carries the mount options. The claim <mark class="kw-act">binds</mark> to it by name. The capacity is ignored but required, and the <mark class="kw">StorageClass</mark> name must be an empty string for static provisioning (<a href="https://github.com/awslabs/mountpoint-s3-csi-driver/blob/main/examples/kubernetes/static_provisioning/static_provisioning.yaml">Mountpoint CSI example</a>). All names, the bucket, the Region and the prefix in the manifest are illustrative. The fields come from the driver's example.</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: PersistentVolume</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: training-data-pv</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">capacity</span>:</span><span class="ln">    <span class="tk">storage</span>: 1200Gi                  <span class="tc"># ignored, but required</span></span><span class="ln">  <span class="tk">accessModes</span>:</span><span class="ln">    - ReadOnlyMany</span><span class="ln kl">  <span class="tk">storageClassName</span>: &quot;&quot;               <span class="tc"># required for static provisioning</span></span><span class="ln">  <span class="tk">claimRef</span>:</span><span class="ln">    <span class="tk">namespace</span>: default</span><span class="ln">    <span class="tk">name</span>: training-data-pvc</span><span class="ln">  <span class="tk">mountOptions</span>:</span><span class="ln">    - region us-west-2               <span class="tc"># illustrative</span></span><span class="ln">    - prefix datasets/               <span class="tc"># illustrative</span></span><span class="ln">  <span class="tk">csi</span>:</span><span class="ln kl">    <span class="tk">driver</span>: s3.csi.aws.com</span><span class="ln">    <span class="tk">volumeHandle</span>: training-data-pv   <span class="tc"># must be unique</span></span><span class="ln">    <span class="tk">volumeAttributes</span>:</span><span class="ln kl">      <span class="tk">bucketName</span>: example-training-data   <span class="tc"># illustrative</span></span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: PersistentVolumeClaim</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: training-data-pvc</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">accessModes</span>:</span><span class="ln">    - ReadOnlyMany</span><span class="ln">  <span class="tk">storageClassName</span>: &quot;&quot;</span><span class="ln">  <span class="tk">resources</span>:</span><span class="ln">    <span class="tk">requests</span>:</span><span class="ln">      <span class="tk">storage</span>: 1200Gi                <span class="tc"># ignored, but required</span></span><span class="ln">  <span class="tk">volumeName</span>: training-data-pv</span></code></pre>
+<ul>
+<li><strong>Object storage: what Mountpoint does not do.</strong> Mountpoint does not implement all the features of a POSIX file system. Files can only be written in order and by one writer at a time. A file that is being written is not available for reading until the writer closes it (<a href="https://github.com/awslabs/mountpoint-s3/blob/main/doc/SEMANTICS.md">Mountpoint</a>).</li>
+<li><strong>Object storage: two mounts of one bucket.</strong> With several mounts of one bucket, there is no coordination between writes to the same object (<a href="https://github.com/awslabs/mountpoint-s3/blob/main/doc/SEMANTICS.md">Mountpoint</a>). This page's reading: a rank that writes its own new <mark class="kw-act">checkpoint</mark> file fits these rules. A job that edits a file in place does not.</li>
+<li><strong>Object storage: the local cache.</strong> The driver can keep a cache of read data on the node. The cache is an <code>emptyDir</code> or a generic ephemeral volume, which is a volume that Kubernetes creates and deletes with the pod (<a href="https://github.com/awslabs/mountpoint-s3-csi-driver/blob/main/docs/CACHING.md">Mountpoint CSI caching</a>).</li>
+<li><strong>Object storage: the cache size.</strong> The size limit is "optional but highly recommended", because the cache might otherwise use all of the node's storage. The medium <code>Memory</code> uses RAM instead of disk. The fragment shows the two fields. The size is illustrative.</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">csi</span>:</span><span class="ln">  <span class="tk">driver</span>: s3.csi.aws.com</span><span class="ln">  <span class="tk">volumeHandle</span>: training-data-pv</span><span class="ln">  <span class="tk">volumeAttributes</span>:</span><span class="ln">    <span class="tk">bucketName</span>: example-training-data    <span class="tc"># illustrative</span></span><span class="ln">    <span class="tk">cache</span>: emptyDir</span><span class="ln kl">    <span class="tk">cacheEmptyDirSizeLimit</span>: 50Gi         <span class="tc"># illustrative</span></span></code></pre>
+<ul>
+<li><strong>Object storage: pod sharing.</strong> Several pods share one Mountpoint instance only when they run on the same node and use the same volume, the same mount options, the same authentication source and the same FSGroup (<a href="https://github.com/awslabs/mountpoint-s3-csi-driver/blob/main/docs/MOUNTPOINT_POD_SHARING.md">Mountpoint CSI pod sharing</a>). The FSGroup is a field in the pod's security context.</li>
+<li><strong>Object storage: one Mountpoint for each pod.</strong> AWS's EKS guide describes the other case: each pod has its own Mountpoint instance and a local cache of 5 to 10 GB (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>). The two AWS pages differ in wording, so do not state "one Mountpoint for each pod" as a rule.</li>
+<li><strong>Object storage: speed settings.</strong> Mountpoint's defaults and S3's request advice do not change a manifest, so they are in <a href="deep-dives/d16-data-and-model-loading-step-3.html#d-data-path-appendix-g-mountpoint-and-s3-speed-settings">Appendix G</a>.</li>
+<li><strong>S3 Express One Zone: pin the volume to the zone.</strong> The driver's example for an Express bucket adds a <mark class="kw">node affinity</mark> on the zone label to the PersistentVolume. The bucket name carries the zone ID. Both values in the snippet are the example's (<a href="https://github.com/awslabs/mountpoint-s3-csi-driver/blob/main/examples/kubernetes/static_provisioning/s3_express_specify_az.yaml">Mountpoint CSI example</a>). <a href="deep-dives/d10-networking.html#d10-7">Zones</a> in Deep dive 10 explains the zone label and what a crossing costs.</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">csi</span>:</span><span class="ln">    <span class="tk">driver</span>: s3.csi.aws.com</span><span class="ln">    <span class="tk">volumeHandle</span>: s3-csi-driver-volume</span><span class="ln">    <span class="tk">volumeAttributes</span>:</span><span class="ln">      <span class="tk">bucketName</span>: s3-csi-driver--usw2-az1--x-s3   <span class="tc"># example from the driver</span></span><span class="ln">  <span class="tk">nodeAffinity</span>:</span><span class="ln">    <span class="tk">required</span>:</span><span class="ln">      <span class="tk">nodeSelectorTerms</span>:</span><span class="ln">        - <span class="tk">matchExpressions</span>:</span><span class="ln">          - <span class="tk">key</span>: topology.kubernetes.io/zone</span><span class="ln">            <span class="tk">operator</span>: In</span><span class="ln">            <span class="tk">values</span>:</span><span class="ln kl">            - us-west-2a                          <span class="tc"># example from the driver</span></span></code></pre>
+<ul>
+<li><strong>S3 Express One Zone: what it gives up.</strong> Directory buckets do not support S3 Replication, S3 Versioning or S3 Lifecycle transition actions (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-express-differences.html">AWS S3</a>). AWS's EKS guide says to use it for data that can be recreated or cached (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>).</li>
+<li><strong>S3 Express One Zone: speed and cost against S3 Standard.</strong> AWS's EKS guide states up to 10 times faster access and up to 80 percent lower request costs than S3 Standard. It also says that for smaller jobs, such as tens of nodes, S3 Standard may be enough (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>).</li>
+<li><strong>S3 Express One Zone: writes with Mountpoint.</strong> On Express, Mountpoint can append to files when <code>--incremental-upload</code> is set, and it can rename atomically. Neither works for directory buckets in Local Zones (<a href="https://github.com/awslabs/mountpoint-s3/blob/main/doc/SEMANTICS.md">Mountpoint</a>).</li>
+<li><strong>FSx for Lustre: pick the type.</strong> A persistent SSD or HDD file system replicates data inside one zone and replaces a failed file server within minutes. A persistent Intelligent-Tiering file system replicates data across zones. A scratch file system does not replicate data and loses it if a file server fails (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/using-fsx-lustre.html">AWS FSx</a>).</li>
+<li><strong>FSx for Lustre: which type for which job.</strong> AWS's EKS guide recommends scratch SSD for short-lived work of hours, and persistent SSD for long-running, critical work such as training (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>). Throughput for each type and size is in <a href="deep-dives/d16-data-and-model-loading-step-3.html#d-data-path-appendix-a-fsx-for-lustre-numbers">Appendix A</a>.</li>
+<li><strong>FSx for Lustre: the StorageClass.</strong> The StorageClass uses the provisioner <code>fsx.csi.aws.com</code>. It names one subnet, because the driver allows only one subnet in <code>subnetId</code>. The security groups must allow port 988 (<a href="https://github.com/kubernetes-sigs/aws-fsx-csi-driver/blob/master/docs/README.md">FSx CSI driver</a>).</li>
+<li><strong>FSx for Lustre: where the file system sits.</strong> The file system can be in the cluster's VPC or reached through VPC peering (<a href="https://github.com/kubernetes-sigs/aws-fsx-csi-driver/blob/master/docs/README.md">FSx CSI driver</a>).</li>
+<li><strong>FSx for Lustre: the claim.</strong> The claim asks for <code>ReadWriteMany</code> and a size. <mark class="kw">FSx for Lustre</mark> sizes are 1.2 TiB, 2.4 TiB, and steps of 2.4 TiB beyond that for the persistent and scratch 2 types. A new claim can show Pending for 5 to 10 minutes before it is Bound (<a href="https://docs.aws.amazon.com/eks/latest/userguide/fsx-csi-create.html">AWS EKS FSx</a>).</li>
+<li><strong>FSx for Lustre: the manifest.</strong> The IDs in the StorageClass are illustrative. The fields are the driver's example, and the example sets more parameters than the pages read explain. Its <code>deploymentType</code> is <code>PERSISTENT_1</code>, which cannot have <mark class="kw">EFA</mark>, because AWS supports EFA on Persistent 2 file systems (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/efa-file-systems.html">AWS FSx EFA</a>).</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">kind</span>: StorageClass</span><span class="ln"><span class="tk">apiVersion</span>: storage.k8s.io/v1</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: fsx-sc</span><span class="ln"><span class="tk">provisioner</span>: fsx.csi.aws.com</span><span class="ln"><span class="tk">parameters</span>:</span><span class="ln kl">  <span class="tk">subnetId</span>: subnet-0123456789abcdef0        <span class="tc"># illustrative, one subnet only</span></span><span class="ln">  <span class="tk">securityGroupIds</span>: sg-0123456789abcdef0    <span class="tc"># illustrative</span></span><span class="ln kl">  <span class="tk">deploymentType</span>: PERSISTENT_1</span><span class="ln">  <span class="tk">perUnitStorageThroughput</span>: &quot;200&quot;           <span class="tc"># MB/s per TiB</span></span><span class="ln">  <span class="tk">dataCompressionType</span>: &quot;NONE&quot;</span><span class="ln"><span class="tk">mountOptions</span>:</span><span class="ln">  - flock</span><span class="ln">---</span><span class="ln"><span class="tk">apiVersion</span>: v1</span><span class="ln"><span class="tk">kind</span>: PersistentVolumeClaim</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: fsx-claim</span><span class="ln"><span class="tk">spec</span>:</span><span class="ln">  <span class="tk">accessModes</span>:</span><span class="ln">    - ReadWriteMany</span><span class="ln">  <span class="tk">storageClassName</span>: fsx-sc</span><span class="ln">  <span class="tk">resources</span>:</span><span class="ln">    <span class="tk">requests</span>:</span><span class="ln">      <span class="tk">storage</span>: 1200Gi</span></code></pre>
+<ul>
+<li><strong>FSx for Lustre: the file system must be in the right place.</strong> AWS says to put the file system in the same zone as the GPU nodes. If GPU nodes sit in several zones, AWS recommends one file system in each zone (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>). AWS says FSx for Lustre is not supported in all zones, and tells you to check the console for your subnet's zone (<a href="https://docs.aws.amazon.com/eks/latest/userguide/fsx-csi-create.html">AWS EKS FSx</a>).</li>
+<li><strong>FSx for Lustre: with Spot GPU nodes.</strong> With <mark class="kw">Spot</mark> GPU nodes, AWS recommends an "administrative" pod that mounts the file system and loads the data before the GPU nodes start (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>).</li>
+<li><strong>FSx for Lustre: speed for each client.</strong> The table gives the most one client instance can read, by file system and NIC. The last row uses GDS, <mark class="kw">GPUDirect Storage</mark>, a direct data transfer between the file system and the GPU memory (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/efa-file-systems.html">AWS FSx EFA</a>, <a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/performance.html">AWS FSx performance</a>).</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>File system</th>
+<th>Client NIC</th>
+<th>Most one client can read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Without EFA</td>
+<td>any</td>
+<td>100 Gbps (one client to one storage server: 5 Gbps)</td>
+</tr>
+<tr>
+<td>With EFA</td>
+<td>ENA</td>
+<td>100 Gbps (one client to one storage server: 5 Gbps)</td>
+</tr>
+<tr>
+<td>With EFA</td>
+<td>ENA Express</td>
+<td>100 Gbps</td>
+</tr>
+<tr>
+<td>With EFA</td>
+<td>EFA</td>
+<td>700 Gbps</td>
+</tr>
+<tr>
+<td>With EFA</td>
+<td>EFA with GDS</td>
+<td>1,200 Gbps</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>FSx for Lustre: one client and one server.</strong> Traffic between one client and one object storage server is limited to 5 Gbps. Striping <mark class="kw-act">spreads</mark> one file over several object storage targets, which are the volumes that hold file data (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/performance.html">AWS FSx performance</a>). This page's reading: striping lets one client use more than one server.</li>
+<li><strong>FSx for Lustre: when to use EFA.</strong> For a file system with over 10 GBps of throughput capacity, AWS recommends EFA (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/performance.html">AWS FSx performance</a>). Large files need a high stripe count, because AWS says that creating large files with low stripe counts can cause I/O performance bottlenecks (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/performance.html">AWS FSx performance</a>). The default layout and the throughput for each size are in <a href="deep-dives/d16-data-and-model-loading-step-3.html#d-data-path-appendix-a-fsx-for-lustre-numbers">Appendix A</a>.</li>
+<li><strong>FSx for Lustre: decide on EFA when you create the file system.</strong> You can enable EFA only when you create a file system. You cannot turn it on or off after creation. The file system needs the same zone and the same /16 CIDR block as the EFA clients. A CIDR block is a range of IP addresses, and a /16 holds 65,536 of them (derived: 2^16) (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/efa-file-systems.html">AWS FSx EFA</a>).</li>
+<li><strong>FSx for Lustre: what EFA clients need.</strong> Clients need Nitro v4 or higher. They need Amazon Linux 2023 (AL2023), Red Hat Enterprise Linux (RHEL) 9.5 and newer, or Ubuntu 22 and newer with kernel 6.8 or newer (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/efa-file-systems.html">AWS FSx EFA</a>).</li>
+<li><strong>FSx for Lustre: EFA and the CSI driver.</strong> The pages read do not say whether the CSI driver can create an EFA-enabled file system. Static provisioning with a file system that you created works, and the AWS sample uses it (<a href="https://github.com/aws-samples/sample-eks-vllm-gds-fsx-lustre">AWS sample</a>).</li>
+<li><strong>FSx for Lustre linked to S3: the link.</strong> A file system can link to an S3 bucket through a data repository association, which is a link between a folder of the file system and an S3 prefix. You can have at most 8 of them for one file system (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/create-dra-linked-data-repo.html">AWS FSx</a>).</li>
+<li><strong>FSx for Lustre linked to S3: how data moves in.</strong> With the import-metadata option, the file system first imports the metadata of the objects, which is owner, permissions and timestamps. When your application first accesses a file, <mark class="kw">FSx</mark> copies its content from S3 (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/importing-files.html">AWS FSx</a>). Files imported from S3 use the <code>ImportedFileChunkSize</code> setting for their layout, and AWS's EKS guide recommends a higher value for large files (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>). The default is in <a href="deep-dives/d16-data-and-model-loading-step-3.html#d-data-path-appendix-a-fsx-for-lustre-numbers">Appendix A</a>.</li>
+<li><strong>FSx for Lustre linked to S3: the way back.</strong> Automatic export sends changes back to S3. The console turns it on by default. The CLI and the API do not. With it on, FSx exports changes asynchronously once the application finishes modifying the file (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/create-dra-linked-data-repo.html">AWS FSx</a>). An export data repository task is the other documented route. Automatic export and export tasks cannot be used at the same time on one file system (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/overview-dra-data-repo.html">AWS FSx</a>). The picture shows the five steps.</li>
+</ul>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/d16-fsx-s3.svg" data-title="FSx for Lustre linked to S3" aria-label="Open diagram full screen: FSx for Lustre linked to S3"><img src="diagrams/extra/d16-fsx-s3.svg" alt="Diagram: FSx for Lustre linked to S3" width="1180" height="753" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<ul>
+<li><strong>FSx for Lustre linked to S3: the limits.</strong> Automatic import needs the file system and the bucket in the same Region. Automatic export can cross Regions (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/overview-dra-data-repo.html">AWS FSx</a>). Intelligent-Tiering file systems cannot link to S3. File system backups are not supported on a linked file system (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/fsx-data-repositories.html">AWS FSx</a>). FSx does not prevent conflicting writes in two places, so your application must coordinate them (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/create-dra-linked-data-repo.html">AWS FSx</a>).</li>
+<li><strong>FSx for Lustre linked to S3: through the CSI driver.</strong> The driver's S3 example sets <code>s3ImportPath</code> and <code>s3ExportPath</code> in the StorageClass, and both must use the same bucket. Files created in the file system are not synced to S3 automatically (<a href="https://github.com/kubernetes-sigs/aws-fsx-csi-driver/blob/master/examples/kubernetes/dynamic_provisioning_s3/README.md">FSx CSI driver S3 example</a>).</li>
+<li><strong>FSx for Lustre linked to S3: syncing by hand.</strong> The example syncs new files by hand with <code>lfs hsm_archive</code>, which needs a privileged container, one whose processes are essentially equivalent to root on the host (<a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/">Kubernetes Pod API</a>). The example also gives the container the <code>CAP_SYS_ADMIN</code> Linux capability (<a href="https://github.com/kubernetes-sigs/aws-fsx-csi-driver/blob/master/examples/kubernetes/dynamic_provisioning_s3/README.md">FSx CSI driver S3 example</a>). A data repository association with automatic export, or an export task, is the other route, and the routes do not behave the same way.</li>
+<li><strong>FSx for Lustre: what storage costs.</strong> This is AWS's own example, read on 2026-11-22, for US East (N. Virginia) (<a href="https://aws.amazon.com/fsx/lustre/pricing/">AWS FSx pricing</a>). A persistent file system with 1,200 GB at 125 MB/s per TiB costs $0.145 per GB-month for storage and $0.050 per GB-month for backups. Extra metadata <mark class="kw">IOPS</mark> cost $0.055 per IOPS-month. AWS uses the term for the rate of metadata operations that the file system supports (<a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/performance.html">AWS FSx performance</a>). The price table for other Regions loads by script and was not read.</li>
+<li><strong>FSx for Lustre: crossing zones costs money.</strong> There is no transfer charge from the file system's preferred zone. From another zone of the same Region, AWS charges $0.01/GB in each direction (<a href="https://aws.amazon.com/fsx/lustre/pricing/">AWS FSx pricing</a>, read 2026-11-22). <a href="deep-dives/d12-optimization.html#d12-2">Networking</a> in Deep dive 12 covers the levers, and <a href="deep-dives/d12-optimization.html#d12-3">Storage</a> in Deep dive 12 covers storage cost.</li>
+<li><strong>Node-local NVMe: how much there is.</strong> A p5.48xlarge lists 8 x 3.84 TB, which is 30.72 TB in total (derived), and AWS says P5 supports up to 30 TB. P4d includes 8 TB with 16 GB/s read throughput. P6 instances support up to 30 TB, and P6e UltraServers up to 405 TB (<a href="https://aws.amazon.com/ec2/instance-types/p5/">AWS P5</a>, <a href="https://aws.amazon.com/ec2/instance-types/p4/">AWS P4</a>, <a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a>). The instance store costs nothing extra (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/InstanceStorage.html">AWS EC2</a>).</li>
+<li><strong>Node-local NVMe: the Kubernetes objects.</strong> The local volume static provisioner turns local disks into <mark class="kw">PersistentVolumes</mark>. It does not support dynamic provisioning, and it has been GA since Kubernetes 1.14 (<a href="https://github.com/kubernetes-sigs/sig-storage-local-static-provisioner">local provisioner</a>). Kubernetes says to create a StorageClass with the provisioner <code>kubernetes.io/no-provisioner</code> and <code>WaitForFirstConsumer</code>, so that binding waits until a pod is scheduled (<a href="https://kubernetes.io/docs/concepts/storage/storage-classes/">Kubernetes StorageClass</a>). You must set the node affinity yourself on local volumes (<a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">Kubernetes PV</a>).</li>
+</ul>
+<pre class="snippet"><code class="language-yaml"><span class="ln"><span class="tk">apiVersion</span>: storage.k8s.io/v1</span><span class="ln"><span class="tk">kind</span>: StorageClass</span><span class="ln"><span class="tk">metadata</span>:</span><span class="ln">  <span class="tk">name</span>: local-storage</span><span class="ln kl"><span class="tk">provisioner</span>: kubernetes.io/no-provisioner    <span class="tc"># no dynamic provisioning</span></span><span class="ln kl"><span class="tk">volumeBindingMode</span>: WaitForFirstConsumer      <span class="tc"># bind after the pod is scheduled</span></span></code></pre>
+<ul>
+<li><strong>Node-local NVMe: when the node is deleted.</strong> The data is likely lost, but the PersistentVolume object still exists. The system keeps trying to schedule the pod to the deleted node (<a href="https://github.com/kubernetes-sigs/sig-storage-local-static-provisioner">local provisioner</a>). The provisioner's README links a node cleanup controller for this case. This page's reading: keep a durable copy of any checkpoint that must survive the node.</li>
+<li><strong>emptyDir and generic ephemeral volumes.</strong> An emptyDir has no limit on the space it can use unless you set <code>sizeLimit</code>, and the default is undefined (<a href="https://kubernetes.io/docs/concepts/storage/volumes/">Kubernetes volumes</a>, <a href="https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/">Kubernetes Pod API</a>). Its disk is the one that holds the <mark class="kw-tool">kubelet</mark>'s root directory. A generic ephemeral volume can have a fixed size that pods cannot exceed. It can come from any driver that supports dynamic provisioning (<a href="https://kubernetes.io/docs/concepts/storage/ephemeral-volumes/">Kubernetes ephemeral volumes</a>).</li>
+<li><strong>Where a volume lands: zone and node rules.</strong> <a href="deep-dives/d10-networking.html#d10-7">Zones</a> in Deep dive 10 covers the binding mode <code>WaitForFirstConsumer</code>, the allowed zones of a StorageClass and storage capacity tracking. <a href="deep-dives/d08-stateful.html#d08-7">EBS is AZ-locked</a> in Deep dive 8 shows the same rule for Amazon Elastic Block Store (<mark class="kw">EBS</mark>), the AWS block disks. <a href="deep-dives/d14-storage-basics.html#d14-1">Storage classes, PV and PVC</a> in Deep dive 14 covers the basics. A storage system can also have an internal topology that Kubernetes cannot influence (<a href="https://kubernetes-csi.github.io/docs/topology.html">Kubernetes CSI</a>).</li>
+<li><strong>Checkpoints: what PyTorch does.</strong> PyTorch's Distributed Checkpoint saves and loads from many ranks in parallel, produces at least one file per rank, and can save in one cluster layout and load into another (<a href="https://docs.pytorch.org/docs/2.15/distributed.checkpoint.html">PyTorch</a>). PyTorch calls checkpointing often a bottleneck in the critical path and suggests saving in parallel and asynchronously (<a href="https://docs.pytorch.org/tutorials/recipes/distributed_async_checkpoint_recipe.html">PyTorch recipe</a>).</li>
+<li><strong>Checkpoints: what PyTorch does not say.</strong> The PyTorch page does not say where the files must live. This page's reading: many ranks writing new files fits lane 1 and lane 2. Lane 3 loses the files with the node, so copy them to a durable path.</li>
+<li><strong>Checkpoints: Design 3 holds the tiers.</strong> Training: data and checkpoints in Design 3 shows the same three tiers as a design: S3, FSx for Lustre and local <mark class="kw">NVMe</mark>. This page adds the Kubernetes objects, the sourced numbers and the limits. It does not copy the tiers.</li>
+<li><strong>Checkpoints: where to read more.</strong> Tiered checkpoint storage in Design 20 and Data and checkpoints across sites in Design 18 cover the design. <a href="deep-dives/d10-networking.html#d10-8">Regions, the WAN and failover</a> covers the copy to a second Region. <a href="deep-dives/d16-data-and-model-loading-step-3.html#d-data-path-appendix-e-training-storage-at-meta-for-llama-3">Appendix E</a> shows one company's numbers.</li>
+<li><strong>Another option: S3 Files, what it is.</strong> AWS's S3 Files is a shared file system that connects AWS compute to data in S3. It is built on Amazon <mark class="kw">EFS</mark>. You mount it on EKS with the Amazon EFS CSI driver, from version 3.0.0 (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-files.html">AWS S3 Files</a>, <a href="https://docs.aws.amazon.com/eks/latest/userguide/s3files-csi.html">AWS EKS</a>).</li>
+<li><strong>Another option: S3 Files, its rules.</strong> EKS <mark class="kw-tool">Fargate</mark>, the AWS technology that gives containers compute capacity without servers that you manage, does not support it (<a href="https://docs.aws.amazon.com/eks/latest/userguide/s3files-csi.html">AWS EKS</a>). It needs S3 Versioning on the bucket. In a conflict the bucket wins (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-files-synchronization.html">AWS S3 Files</a>). No S3 Files benchmark for training was found in the pages read. The numbers that AWS states are in <a href="deep-dives/d16-data-and-model-loading-step-3.html#d-data-path-appendix-f-s3-files-numbers">Appendix F</a>.</li>
+<li><strong>Other storage that exists: EBS, EFS and FSx for OpenZFS.</strong> An EBS volume and its instance must be in the same zone (<a href="https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes.html">AWS EBS</a>). AWS's EKS guide recommends EFS for shared model access with moderate performance needs, and it recommends elastic throughput mode for ML. It recommends FSx for OpenZFS for small files with small reads and writes (<a href="https://docs.aws.amazon.com/eks/latest/best-practices/aiml-storage.html">AWS EKS best practices</a>). No throughput number for EFS or EBS was read.</li>
+<li><strong>Not known from sources.</strong><ul>
+<li>No measured throughput of <mark class="kw-tool">Mountpoint for S3</mark> on a GPU node. The Mountpoint benchmark page links to charts for an <code>m5dn.24xlarge</code> instance and gives no numbers in text (<a href="https://github.com/awslabs/mountpoint-s3/blob/main/doc/BENCHMARKING.md">Mountpoint benchmarking</a>).</li>
+<li>How a training framework reads a dataset: file formats, shard layout and loader settings. No source was read.</li>
+<li>Where the files of a PyTorch Distributed Checkpoint must live.</li>
+<li>Which zones do not support FSx for Lustre.</li>
+<li>Whether the FSx CSI driver can create an EFA-enabled file system.</li>
+<li>Which CSI features, such as snapshots, cloning and expansion, each driver supports.</li>
+<li>A checkpoint size for a given model. Meta states 1 MB to 4 GB for each GPU for one training run, and that is not a rule (<a href="deep-dives/d16-data-and-model-loading-step-3.html#d-data-path-appendix-e-training-storage-at-meta-for-llama-3">Appendix E</a>).</li>
+<li>Whether S3 Files works well for training at scale.</li>
+<li>Prices for S3 requests and storage, and prices for other Regions and for other FSx types. The S3 price table loads by script and was not read.</li>
+</ul>
+</li>
+</ul>
+</div>
+    </div>
+    <aside class="companion" aria-label="Reading progress and key terms"></aside>
+  </div>
+  <nav class="pager" aria-label="Steps"><a class="prev" href="deep-dives/d16-data-and-model-loading-path.html">← The path</a><a class="next" href="deep-dives/d16-data-and-model-loading-step-2.html">Step 2: Serving and loading heavy model… →</a></nav>
+</article>
+    <footer>
+      <p>Facts about Kubernetes, Kueue and AWS reflect public documentation at the time of writing.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt">
+  <div class="vbar">
+    <span class="vt" id="vt"></span>
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zfit">Fit</button>
+    <button type="button" id="z100">100%</button>
+    <a id="vraw" href="#" target="_blank" rel="noopener">Open SVG</a>
+    <button type="button" id="vclose">Close (Esc)</button>
+  </div>
+  <div class="stage" id="stage"><img id="vimg" alt=""></div>
+  <div class="vhelp">Scroll or pinch to zoom · drag to pan · double-click to zoom in</div>
+</div>
+
+<script>
+// Accordions: expand / collapse all, and open the right item when a link points inside one.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".acc-tools button");
+  if (!b) return;
+  var open = b.getAttribute("data-acc") === "open";
+  b.closest(".acc-region").querySelectorAll("details.acc").forEach(function (d) { d.open = open; });
+});
+function openToHash() {
+  if (!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!el) return;
+  var d = el.closest("details.acc"), changed = false;
+  while (d) { if (!d.open) { d.open = true; changed = true; } d = d.parentElement && d.parentElement.closest("details.acc"); }
+  if (changed) setTimeout(function () { el.scrollIntoView({block: "start"}); }, 0);
+}
+window.addEventListener("hashchange", openToHash);
+window.addEventListener("load", openToHash);
+
+(function () {
+  var viewer = document.getElementById('viewer'), stage = document.getElementById('stage'),
+      img = document.getElementById('vimg'), vt = document.getElementById('vt'), raw = document.getElementById('vraw');
+  var s = 1, x = 0, y = 0, lastFocus = null, pts = new Map(), pinch = null;
+
+  function apply() {
+    var n = natural();
+    img.style.width = (n.w * s) + 'px'; img.style.height = (n.h * s) + 'px';
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+  }
+  var nat = null;
+  function natural() { return nat || { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 }; }
+  function fit() {
+    var n = natural(), r = stage.getBoundingClientRect();
+    s = Math.min(r.width / n.w, r.height / n.h) * 0.98;
+    x = (r.width - n.w * s) / 2; y = (r.height - n.h * s) / 2; apply();
+  }
+  function zoomAt(f, cx, cy) {
+    var ns = Math.min(12, Math.max(0.05, s * f));
+    x = cx - (cx - x) * (ns / s); y = cy - (cy - y) * (ns / s); s = ns; apply();
+  }
+  function center(f) { var r = stage.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); }
+
+  function open(src, title, btn) {
+    lastFocus = btn; vt.textContent = title; raw.href = src;
+    viewer.classList.add('on'); document.body.style.overflow = 'hidden';
+    nat = null; img.style.width = ''; img.style.height = '';
+    img.onload = function () {
+      nat = { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 };
+      fit();
+      if (s < 1) { var r = stage.getBoundingClientRect(); s = 1; x = 16; y = Math.max(16, (r.height - nat.h) / 2); apply(); }
+    };
+    img.src = src; if (img.complete && img.naturalWidth) img.onload();
+    document.getElementById('vclose').focus();
+  }
+  function close() {
+    viewer.classList.remove('on'); document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+
+  document.querySelectorAll('.diagram .open').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.dataset.src, b.dataset.title, b); });
+  });
+  document.getElementById('vclose').addEventListener('click', close);
+  document.getElementById('zin').addEventListener('click', function () { center(1.4); });
+  document.getElementById('zout').addEventListener('click', function () { center(1 / 1.4); });
+  document.getElementById('zfit').addEventListener('click', fit);
+  document.getElementById('z100').addEventListener('click', function () {
+    var r = stage.getBoundingClientRect(); zoomAt(1 / s, r.width / 2, r.height / 2);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('on')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') center(1.25);
+    else if (e.key === '-') center(0.8);
+    else if (e.key === '0') fit();
+  });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault(); var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect(); zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+  });
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('drag');
+    if (pts.size === 2) { var a = Array.from(pts.values()); pinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts.has(e.pointerId)) return;
+    var p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), r = stage.getBoundingClientRect();
+      zoomAt(d / pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); pinch = d;
+    } else if (pts.size === 1) { x += dx; y += dy; apply(); }
+  });
+  function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  window.addEventListener('resize', function () { if (viewer.classList.contains('on')) fit(); });
+
+
+  // Inline diagrams: real size (readable 12px text) unless the diagram is narrower than the column.
+  function sizeInline(im) {
+    var w = im.naturalWidth, box = im.parentElement.clientWidth - 28;
+    if (!w) return;
+    im.style.width = (w > box ? w : Math.min(w * 1.25, box)) + 'px';
+    var note = im.parentElement.parentElement.querySelector('.scrollnote');
+    if (w > box && !note) {
+      note = document.createElement('span'); note.className = 'scrollnote';
+      note.textContent = 'Wide diagram: scroll sideways, or open full screen to zoom.';
+      im.parentElement.parentElement.appendChild(note);
+    }
+  }
+  document.querySelectorAll('.diagram img').forEach(function (im) {
+    if (im.complete) sizeInline(im); else im.addEventListener('load', function () { sizeInline(im); });
+  });
+  // Pictures change the page height as they load; land on the linked section again once they're in.
+  window.addEventListener('load', function () {
+    if (!location.hash) return;
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+
+  // Keep the current page visible in the index rail.
+  var cur = document.querySelector('.rail a.current');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block: 'center'});
+})();
+</script>
+<script>
+// Reading companion: builds itself from the page. Sections light up as you reach them, and every key term
+// you read past flies from the text into the "Picked up" list.
+(function () {
+  var aside = document.querySelector('.companion'), prose = document.querySelector('.read-main .prose');
+  if (!aside || !prose) return;
+  var wide = window.matchMedia('(min-width: 1360px)'), still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var heads = [].slice.call(prose.querySelectorAll('h3[id], h4[id]'));
+  var marks = [].slice.call(prose.querySelectorAll('mark.kw, mark.kw-act, mark.kw-tool'));
+  if (heads.length < 3 && marks.length < 6) { aside.remove(); return; }
+  var page = location.href.split('#')[0];
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function go(target, e) {
+    if (e) e.preventDefault();
+    var d = target.closest('details.acc');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details.acc'); }
+    target.scrollIntoView({ block: target.matches('mark') ? 'center' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (target.id) history.replaceState(null, '', page + '#' + target.id);
+    return target;
+  }
+
+  // sections: every h3 with the h4s under it
+  var secs = [];
+  heads.forEach(function (h) {
+    if (h.tagName === 'H3' || !secs.length) secs.push({ h: h, subs: [] });
+    else secs[secs.length - 1].subs.push(h);
+  });
+
+  // key terms: one per word family, in reading order (same grouping as the build's highlighter)
+  function norm(w) { w = w.toLowerCase().trim(); return w.length > 4 ? w.replace(/(?:ations?|ions?|ings?|e[sd]|s|e)$/, '') : w; }
+  var terms = [], byKey = {};
+  marks.forEach(function (m) {
+    var k = norm(m.textContent);
+    if (!byKey[k]) {
+      byKey[k] = { text: m.textContent.trim(), marks: [], got: false,
+                   kind: m.classList.contains('kw-act') ? 'act' : m.classList.contains('kw-tool') ? 'tool' : 'idea' };
+      terms.push(byKey[k]);
+    }
+    byKey[k].marks.push(m);
+  });
+
+  // panel
+  var box = el('div', 'cmp');
+  var head = el('div', 'cmp-card cmp-reveal'); head.style.setProperty('--k', 0);
+  head.appendChild(el('p', 'cmp-label', 'Your progress'));
+  var meter = el('div', 'cmp-meter'), fill = el('span'); meter.appendChild(fill); head.appendChild(meter);
+  var stats = el('p', 'cmp-stats'), pctEl = el('b', null, '0%'), leftEl = el('span');
+  stats.appendChild(pctEl); stats.appendChild(document.createTextNode(' read · ')); stats.appendChild(leftEl);
+  head.appendChild(stats); box.appendChild(head);
+
+  if (secs.length > 1) {
+    var map = el('nav', 'cmp-card cmp-map cmp-reveal'); map.style.setProperty('--k', 1);
+    map.setAttribute('aria-label', 'Sections');
+    map.appendChild(el('p', 'cmp-label', 'Sections'));
+    var ol = el('ol');
+    secs.forEach(function (s) {
+      s.li = el('li', 'cmp-sec');
+      var a = el('a', null, s.h.textContent); a.href = page + '#' + s.h.id;
+      a.addEventListener('click', function (e) { go(s.h, e); });
+      s.li.appendChild(a);
+      if (s.subs.length) {
+        var wrap = el('div', 'cmp-subwrap'), sub = el('ol', 'cmp-sub');
+        s.subEl = sub; s.links = [];
+        s.subs.forEach(function (h, k) {
+          var li = el('li'), b = el('a', null, h.textContent); li.style.setProperty('--k', k);
+          b.href = page + '#' + h.id; b.addEventListener('click', function (e) { go(h, e); });
+          li.appendChild(b); sub.appendChild(li); s.links.push(b);
+        });
+        wrap.appendChild(sub); s.li.appendChild(wrap);
+      }
+      ol.appendChild(s.li);
+    });
+    map.appendChild(ol); box.appendChild(map);
+  }
+
+  var chips = null, countEl = null, empty = null, got = 0;
+  if (terms.length) {
+    var tb = el('section', 'cmp-card cmp-terms cmp-reveal'); tb.style.setProperty('--k', 2);
+    tb.setAttribute('aria-label', 'Key terms picked up');
+    var lab = el('p', 'cmp-label', 'Picked up'); countEl = el('span', 'cmp-count'); lab.appendChild(countEl); tb.appendChild(lab);
+    empty = el('p', 'cmp-empty', 'Key terms collect here as you read past them. Click one to jump back to it.');
+    tb.appendChild(empty);
+    chips = el('ul', 'cmp-chips'); chips.setAttribute('aria-live', 'polite'); tb.appendChild(chips);
+    var leg = el('p', 'cmp-legend');
+    [['act', 'actions'], ['', 'ideas'], ['tool', 'tools']].forEach(function (x) {
+      var s = el('span'); s.appendChild(el('i', x[0])); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    });
+    tb.appendChild(leg); box.appendChild(tb);
+    countEl.textContent = '0 of ' + terms.length;
+  }
+  aside.appendChild(box);
+
+  var words = (prose.textContent.match(/\S+/g) || []).length;
+
+  function shown(n) { return n.getClientRects().length > 0; }
+  function collect(line, vh) {
+    if (!chips) return;
+    var batch = [];
+    terms.forEach(function (t) {
+      if (t.got) return;
+      for (var i = 0; i < t.marks.length; i++) {
+        var m = t.marks[i];
+        if (!shown(m)) continue;
+        var r = m.getBoundingClientRect();
+        if (r.top < line) { t.got = true; t.from = m; t.rect = r; batch.push(t); return; }
+      }
+    });
+    if (!batch.length) return;
+    got += batch.length;
+    countEl.textContent = got + ' of ' + terms.length;
+    if (empty) { empty.remove(); empty = null; }
+    var flights = 0;
+    batch.forEach(function (t, k) {
+      var li = el('li'), c = el('button', 'cmp-chip ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      c.type = 'button'; c.title = 'Jump to "' + t.text + '"';
+      c.addEventListener('click', function () {
+        var m = go(t.from); m.classList.remove('cmp-flash'); void m.offsetWidth; m.classList.add('cmp-flash');
+      });
+      li.appendChild(c); chips.appendChild(li);
+      var visible = t.rect.bottom > 0 && t.rect.top < vh;
+      if (still.matches || !visible || flights >= 6 || !wide.matches) { li.classList.add('pop'); return; }
+      flights++; li.classList.add('wait'); t.li = li; t.delay = flights * 90;
+    });
+    chips.scrollTop = chips.scrollHeight;
+    batch.forEach(function (t) {
+      if (!t.li) return;
+      var li = t.li, m = t.from, to = li.firstChild.getBoundingClientRect(), from = m.getBoundingClientRect();
+      var g = el('span', 'cmp-ghost ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      g.style.left = to.left + 'px'; g.style.top = to.top + 'px';
+      document.body.appendChild(g);
+      var dx = from.left - to.left, dy = from.top - to.top, mx = dx * 0.45, my = dy * 0.45 - 60;
+      m.classList.remove('cmp-absorb'); void m.offsetWidth; m.classList.add('cmp-absorb');
+      var anim = g.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + dx + 'px,' + (dy - 6) + 'px) scale(1.08)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1.15)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1 }
+      ], { duration: 900, delay: t.delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' });
+      function land() { g.remove(); li.classList.remove('wait'); li.classList.add('pop'); }
+      anim.onfinish = land; anim.oncancel = land;
+      delete t.li;
+    });
+  }
+
+  var lastCur = null;
+  function showCurrent(cur) {
+    if (!map || cur === lastCur) return;
+    lastCur = cur;
+    function fit() {
+      var li = secs[Math.max(cur, 0)].li, top = li.offsetTop, h = map.clientHeight;
+      if (map.scrollHeight <= h) return;
+      var a = li.firstChild, end = top + a.offsetHeight + 24;
+      if (top < map.scrollTop + 28 || end > map.scrollTop + h)
+        map.scrollTo({ top: Math.max(0, top - h / 4), behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    fit(); setTimeout(fit, 550);  // again once the opening sub-list has settled
+  }
+  var queued = false, awake = false;
+  var ready = false;  // terms start flying once the panel has faded in
+  function wake() {
+    if (awake) return;
+    awake = true; aside.classList.add('awake');
+    setTimeout(function () { ready = true; soon(); }, still.matches ? 0 : 650);
+  }
+  function update() {
+    queued = false;
+    if (!wide.matches) return;
+    var vh = window.innerHeight, line = vh * 0.32;
+    var pr = prose.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (line - pr.top) / Math.max(1, pr.height)));
+    if (window.scrollY + vh >= document.documentElement.scrollHeight - 4) p = 1;
+    fill.style.transform = 'scaleX(' + p + ')';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    var mins = Math.ceil(words * (1 - p) / 230);
+    leftEl.textContent = p >= 1 ? 'finished' : (mins <= 1 ? 'about a minute left' : 'about ' + mins + ' min left');
+
+    if (secs.length > 1) {
+      var tops = secs.map(function (s) { return s.h.getBoundingClientRect().top; });
+      var cur = -1;
+      tops.forEach(function (t, i) { if (t < line) cur = i; });
+      showCurrent(cur);
+      secs.forEach(function (s, i) {
+        var end = i + 1 < secs.length ? tops[i + 1] : pr.bottom;
+        var sp = i < cur ? 1 : i > cur ? 0 : Math.min(1, Math.max(0, (line - tops[i]) / Math.max(1, end - tops[i])));
+        s.li.style.setProperty('--p', sp.toFixed(3));
+        s.li.classList.toggle('done', i < cur);
+        s.li.classList.toggle('current', i === cur);
+        s.li.classList.toggle('seen', i <= cur + 1);
+        if (!s.links) return;
+        var here = -1;
+        s.subs.forEach(function (h, k) { if (shown(h) && h.getBoundingClientRect().top < line) here = k; });
+        s.links.forEach(function (a, k) { a.classList.toggle('done', k < here); a.classList.toggle('here', k === here); });
+        if (i === cur && here >= 0 && s.here !== here) {
+          s.here = here;
+          var a = s.links[here], sub = s.subEl;
+          if (a.offsetTop < sub.scrollTop || a.offsetTop + a.offsetHeight > sub.scrollTop + sub.clientHeight)
+            sub.scrollTo({ top: a.offsetTop - sub.clientHeight / 3, behavior: still.matches ? 'auto' : 'smooth' });
+        }
+      });
+    }
+    if (ready) collect(vh * 0.62, vh);
+  }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', function () { wake(); soon(); }, { passive: true });
+  window.addEventListener('resize', soon);
+  document.addEventListener('toggle', soon, true);
+  if (wide.addEventListener) wide.addEventListener('change', soon);
+  // the panel arrives on the first scroll; if the reader lands mid-page or just waits, it arrives anyway
+  if (window.scrollY > 40 || location.hash) setTimeout(function () { wake(); soon(); }, 300);
+  setTimeout(function () { wake(); soon(); }, 2500);
+  soon();
+})();
+</script>
+
+</body>
+</html>

@@ -517,6 +517,11 @@ GUIDES = {
         "What must the pod and the node provide so NCCL uses EFA, InfiniBand or RoCE?",
         ("Where are the hardware numbers, the arithmetic and the full lists?", 6, "Appendices: numbers and details"),
     ],
+    "d-data-path": [
+        "Which storage can feed many training pods, and how does it reach them?",
+        "Why is a new pod that serves a heavy model slow to become ready?",
+        ("Where are the storage numbers, the measured loads and the arithmetic?", 7, "Appendices: numbers and details"),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
