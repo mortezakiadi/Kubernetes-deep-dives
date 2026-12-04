@@ -1,0 +1,392 @@
+<!-- The roadmap page for deep dive 18: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Data tools come in two kinds on Kubernetes. Some run as pods that you size, place and patch. Others are services that a cloud or a vendor runs, and your pod only reaches them with an identity and a network path. Many tools come in both kinds. This page sorts the names a data team hands over, shows what each one asks of the cluster, and ends with how training data reaches the GPUs. AWS is the worked cloud example, and Google Cloud is the second.</p>
+</section>
+<section class="ill-sec" id="ill-classes">
+  <h2 class="ill-h">On your cluster, or a service you reach</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 740" role="img" aria-labelledby="s1t">
+      <title id="s1t">A data team hands over 13 names. On your cluster, as pods that you size, place and patch: Spark, Flink, Beam on a runner, Airflow, Dagster, Kafka with Strimzi, Ray with KubeRay, next to your training pods. Managed, where you connect with an identity and a network path and do not size the machines: BigQuery, Snowflake and Pub/Sub have nothing to install; managed versions of cluster tools are EMR on EKS, Managed Service for Apache Flink, Dataflow, MSK, MWAA, Google Managed Airflow, Dagster+ Hybrid and Anyscale. Parquet, Iceberg and Delta Lake are files in a bucket: you connect to the bucket, and the readers, writers and clean-up jobs run in pods, so they are both. Below, what the engines create in your cluster. Spark: a driver pod asks the API for executor pods; at the end the executors are deleted and the driver stays Completed and uses no CPU or memory. Flink: a JobManager coordinates and TaskManagers do the work; Flink adds and releases them through the Kubernetes API, and its checkpoints leave the pod. Beam: a programming model with no engine of its own; it runs on the Flink runner or the Spark runner, and on Dataflow it leaves the cluster. Illustrative: 200 executors fill the node pool, and the serving pods go Pending.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">13 names: which are pods, and which do you only reach?</text>
+        <rect x="20" y="92" width="470" height="280" rx="10" class="f-blue"/>
+        <text x="36" y="124" class="t">On your cluster</text>
+        <text x="36" y="152" class="s">pods you size, place and patch</text>
+        <rect x="36" y="168" width="211" height="40" rx="6" class="f-paper"/>
+        <text x="48" y="195" class="s">Spark</text>
+        <rect x="263" y="168" width="211" height="40" rx="6" class="f-paper"/>
+        <text x="275" y="195" class="s">Flink</text>
+        <rect x="36" y="216" width="211" height="40" rx="6" class="f-paper"/>
+        <text x="48" y="243" class="s">Beam, on a runner</text>
+        <rect x="263" y="216" width="211" height="40" rx="6" class="f-paper"/>
+        <text x="275" y="243" class="s">Airflow</text>
+        <rect x="36" y="264" width="211" height="40" rx="6" class="f-paper"/>
+        <text x="48" y="291" class="s">Dagster</text>
+        <rect x="263" y="264" width="211" height="40" rx="6" class="f-paper"/>
+        <text x="275" y="291" class="s">Kafka, with Strimzi</text>
+        <rect x="36" y="312" width="211" height="40" rx="6" class="f-paper"/>
+        <text x="48" y="339" class="s">Ray, with KubeRay</text>
+        <rect x="263" y="312" width="211" height="40" rx="6" class="f-paper"/>
+        <text x="275" y="339" class="s">your training pods</text>
+        <rect x="510" y="92" width="470" height="280" rx="10" class="f-orange"/>
+        <text x="526" y="124" class="t">Managed: you connect</text>
+        <text x="526" y="152" class="s">an identity and a network path</text>
+        <rect x="526" y="168" width="438" height="62" rx="6" class="f-paper"/>
+        <text x="538" y="192" class="s">nothing to install:</text>
+        <text x="538" y="218" class="s">BigQuery, Snowflake, Pub/Sub</text>
+        <rect x="526" y="238" width="438" height="118" rx="6" class="f-paper"/>
+        <text x="538" y="262" class="s">managed versions of cluster tools:</text>
+        <text x="538" y="288" class="s">EMR on EKS, Managed Flink, Dataflow,</text>
+        <text x="538" y="314" class="s">MSK, MWAA, Google Managed Airflow,</text>
+        <text x="538" y="340" class="s">Dagster+ Hybrid, Anyscale</text>
+        <rect x="20" y="388" width="960" height="72" rx="10" class="f-green"/>
+        <text x="500" y="416" class="t c">Parquet, Iceberg, Delta Lake: files in a bucket</text>
+        <text x="500" y="446" class="s c">you connect to the bucket; the readers, writers and clean-up jobs run in pods, so both</text>
+        <text x="500" y="500" class="t c">What the engines create in your cluster</text>
+        <rect x="20" y="516" width="306" height="176" rx="10" class="f-blue"/>
+        <text x="36" y="546" class="t">Spark</text>
+        <text x="36" y="574" class="s">a driver pod asks the API</text>
+        <text x="36" y="598" class="s">for executor pods;</text>
+        <text x="36" y="626" class="s">at the end, executors go,</text>
+        <text x="36" y="650" class="s">the driver stays Completed</text>
+        <text x="36" y="674" class="s">and uses no CPU or memory</text>
+        <rect x="347" y="516" width="306" height="176" rx="10" class="f-green"/>
+        <text x="363" y="546" class="t">Flink</text>
+        <text x="363" y="574" class="s">a JobManager coordinates,</text>
+        <text x="363" y="598" class="s">TaskManagers do the work;</text>
+        <text x="363" y="626" class="s">Flink adds and releases</text>
+        <text x="363" y="650" class="s">them through the API;</text>
+        <text x="363" y="674" class="s">its checkpoints leave the pod</text>
+        <rect x="674" y="516" width="306" height="176" rx="10" class="f-yellow"/>
+        <text x="690" y="546" class="t">Beam</text>
+        <text x="690" y="574" class="s">a programming model with</text>
+        <text x="690" y="598" class="s">no engine of its own;</text>
+        <text x="690" y="626" class="s">it runs on the Flink runner</text>
+        <text x="690" y="650" class="s">or the Spark runner; on</text>
+        <text x="690" y="674" class="s">Dataflow it leaves the cluster</text>
+        <text x="500" y="724" class="s c red">illustrative: 200 executors fill the node pool, and the serving pods go Pending</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A data team hands over 13 names and says "put them on Kubernetes". Some, such as Spark, Flink, Airflow, Dagster, Kafka with Strimzi and Ray with KubeRay, run as pods that you size, place and patch. BigQuery, Snowflake and Pub/Sub have nothing to install, so you only reach them from a pod. Most cluster tools also have a managed version, such as EMR on EKS for Spark or MSK for Kafka. Parquet, Iceberg and Delta Lake are files in a bucket, but the jobs that read, write and clean them up run in your pods.</p>
+  <p>The engines create pods of their own. A Spark driver asks the Kubernetes API for executors, and when the job ends, the executors are deleted and the driver stays behind as <code>Completed</code>. Flink has a JobManager and TaskManagers, and its checkpoints go to storage that every pod can reach. Beam has no engine, so it runs on the Flink runner or the Spark runner. A Spark job that asks for many executors can fill a node pool that serving pods also need.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-start">
+  <h2 class="ill-h">What starts the work, and the events that feed it</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 670" role="img" aria-labelledby="s2t">
+      <title id="s2t">Left, Airflow and Dagster. An always-on namespace holds Airflow's scheduler, DAG processor, API server and metadata database, and Dagster's daemon, web server and PostgreSQL from its Helm chart, with a code pod that serves your code over gRPC. It starts a work namespace: with the Kubernetes executor, Airflow runs one pod for each task, and Dagster starts one Kubernetes Job for each run. Two traps, from an illustrative scenario: a service account with no right to create pods means no pods, and with no volume or remote logging the logs are lost when the pods end. Right, Kafka and Pub/Sub. A topic with 6 partitions and 20 consumer pods: 6 are busy and 14 idle (illustrative); a consumer group uses at most one consumer per partition, and KEDA stops there by default. Brokers in three zones: each broker carries broker.rack and each consumer carries client.rack, so a consumer reads the replica in its own zone; or connect to MSK, with IAM access control. Pub/Sub has no partition cap: scale the pods on the backlog, and an export subscription needs no pod.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="56" rx="10" class="f-yellow"/>
+        <text x="255" y="56" class="t c">Airflow and Dagster</text>
+        <rect x="20" y="92" width="470" height="200" rx="10" class="f-paper"/>
+        <text x="36" y="122" class="t">Always-on namespace</text>
+        <text x="36" y="152" class="s">Airflow: a scheduler, a DAG processor,</text>
+        <text x="36" y="178" class="s">an API server, a metadata database</text>
+        <text x="36" y="208" class="s">Dagster: a daemon, a web server,</text>
+        <text x="36" y="234" class="s">PostgreSQL, and a code pod that</text>
+        <text x="36" y="260" class="s">serves your code over gRPC</text>
+        <path d="M255 298 L255 324 M247 316 L255 325 L263 316" class="arrow"/>
+        <rect x="20" y="330" width="470" height="180" rx="10" class="f-blue"/>
+        <text x="36" y="360" class="t">Work namespace</text>
+        <text x="36" y="392" class="s">Airflow, with the Kubernetes executor:</text>
+        <text x="36" y="418" class="s">one pod for each task</text>
+        <text x="36" y="452" class="s">Dagster: one Kubernetes Job</text>
+        <text x="36" y="478" class="s">for each run</text>
+        <rect x="20" y="526" width="470" height="124" rx="10" class="f-pink"/>
+        <text x="36" y="554" class="s red">Two traps (illustrative)</text>
+        <text x="36" y="580" class="s">no right to create pods: no pods</text>
+        <text x="36" y="606" class="s">no volume or remote logging:</text>
+        <text x="36" y="632" class="s">the logs are lost when the pods end</text>
+        <rect x="510" y="20" width="470" height="56" rx="10" class="f-yellow"/>
+        <text x="745" y="56" class="t c">Kafka and Pub/Sub</text>
+        <rect x="510" y="92" width="470" height="222" rx="10" class="f-paper"/>
+        <text x="526" y="122" class="t">A topic with 6 partitions</text>
+        <rect x="530" y="136" width="60" height="34" rx="5" class="f-green"/>
+        <text x="560" y="160" class="s c">P1</text>
+        <rect x="600" y="136" width="60" height="34" rx="5" class="f-green"/>
+        <text x="630" y="160" class="s c">P2</text>
+        <rect x="670" y="136" width="60" height="34" rx="5" class="f-green"/>
+        <text x="700" y="160" class="s c">P3</text>
+        <rect x="740" y="136" width="60" height="34" rx="5" class="f-green"/>
+        <text x="770" y="160" class="s c">P4</text>
+        <rect x="810" y="136" width="60" height="34" rx="5" class="f-green"/>
+        <text x="840" y="160" class="s c">P5</text>
+        <rect x="880" y="136" width="60" height="34" rx="5" class="f-green"/>
+        <text x="910" y="160" class="s c">P6</text>
+        <rect x="530" y="184" width="18" height="28" rx="3" class="f-blue"/>
+        <rect x="552" y="184" width="18" height="28" rx="3" class="f-blue"/>
+        <rect x="574" y="184" width="18" height="28" rx="3" class="f-blue"/>
+        <rect x="596" y="184" width="18" height="28" rx="3" class="f-blue"/>
+        <rect x="618" y="184" width="18" height="28" rx="3" class="f-blue"/>
+        <rect x="640" y="184" width="18" height="28" rx="3" class="f-blue"/>
+        <rect x="662" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="684" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="706" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="728" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="750" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="772" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="794" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="816" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="838" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="860" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="882" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="904" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="926" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <rect x="948" y="184" width="18" height="28" rx="3" class="f-paper"/>
+        <text x="526" y="242" class="s">20 pods: 6 busy, <tspan class="red">14 idle</tspan> (illustrative)</text>
+        <text x="526" y="270" class="s">a group uses at most one consumer</text>
+        <text x="526" y="296" class="s">per partition; KEDA stops there by default</text>
+        <rect x="510" y="330" width="470" height="180" rx="10" class="f-green"/>
+        <text x="526" y="360" class="t">Brokers in three zones</text>
+        <text x="526" y="392" class="s">each broker carries broker.rack,</text>
+        <text x="526" y="418" class="s">each consumer carries client.rack,</text>
+        <text x="526" y="444" class="s">so a consumer reads the replica</text>
+        <text x="526" y="470" class="s">in its own zone</text>
+        <text x="526" y="496" class="s">or connect to MSK, with IAM access</text>
+        <rect x="510" y="526" width="470" height="124" rx="10" class="f-orange"/>
+        <text x="526" y="556" class="t">Pub/Sub: no partition cap</text>
+        <text x="526" y="588" class="s">scale the pods on the backlog;</text>
+        <text x="526" y="614" class="s">an export subscription needs no pod</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Airflow and Dagster keep a few small parts running all the time, such as a scheduler, a web server and a database. The work runs in other pods. With the Kubernetes executor, Airflow starts one pod for each task, and Dagster starts one Kubernetes Job for each run. The scheduler's service account must be allowed to create those pods. The logs also need a volume or remote logging, or they are gone when the task pods end.</p>
+  <p>Events reach the lake through Kafka or Pub/Sub. In a Kafka consumer group, each partition has at most one consumer, so with 6 partitions only 6 of 20 consumer pods have work, and 14 sit idle. KEDA stops at the partition count by default. Brokers and consumers carry their zone, so a consumer can read from the replica in its own zone. Pub/Sub has no partition cap, so you scale its pods on the backlog.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-tables">
+  <h2 class="ill-h">What is on the disk, and how a pod reads a warehouse</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 690" role="img" aria-labelledby="s3t">
+      <title id="s3t">Left, a table in three layers. Pods, the engines: Spark, Flink, PyArrow, PyIceberg and delta-rs. The table format, Iceberg or Delta Lake, is the list of files at one moment. The files are Parquet, stored column by column, in a bucket. Keeping it healthy: clean-up is a job; Iceberg expires snapshots, and Delta's vacuum has a 7-day default retention; this page's reading is never to make the window shorter than the longest run; with a Flink writer, keep its last snapshot; alert on the commit age, not only the pod. Right, warehouses: BigQuery and Snowflake are managed only, so you reach them with an identity and a network path. Four ways in: 1, the BigQuery Storage Read API, several streams in parallel in Arrow, and this page's reading is one reader pod per stream; 2, the Snowflake Python connector, batches as pandas data frames or Arrow tables; 3, export or unload to files, BigQuery to Cloud Storage and Snowflake to a location, and the pods read the files; 4, Iceberg tables in your bucket, after a metadata export or a sync to Snowflake Open Catalog, with read-only access. This page's reading, not measured: stream small, selective reads, and export a big table once.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="56" rx="10" class="f-yellow"/>
+        <text x="255" y="56" class="t c">A table in three layers</text>
+        <rect x="20" y="92" width="470" height="110" rx="10" class="f-blue"/>
+        <text x="36" y="122" class="t">Pods: the engines</text>
+        <text x="36" y="154" class="s">Spark, Flink, PyArrow,</text>
+        <text x="36" y="180" class="s">PyIceberg, delta-rs</text>
+        <path d="M255 205 L255 219 M249 213 L255 220 L261 213" class="arrow"/>
+        <rect x="20" y="222" width="470" height="110" rx="10" class="f-orange"/>
+        <text x="36" y="252" class="t">Table format</text>
+        <text x="36" y="284" class="s">Iceberg or Delta Lake: the list</text>
+        <text x="36" y="310" class="s">of files at one moment</text>
+        <path d="M255 335 L255 349 M249 343 L255 350 L261 343" class="arrow"/>
+        <rect x="20" y="352" width="470" height="90" rx="10" class="f-green"/>
+        <text x="36" y="382" class="t">Files</text>
+        <text x="36" y="414" class="s">Parquet, column by column, in a bucket</text>
+        <rect x="20" y="462" width="470" height="178" rx="10" class="f-pink"/>
+        <text x="36" y="492" class="t">Keep it healthy</text>
+        <text x="36" y="522" class="s">clean-up is a job: Iceberg expires</text>
+        <text x="36" y="548" class="s">snapshots; Delta vacuum: 7 days default</text>
+        <text x="36" y="574" class="s">window ≥ your longest run (reading)</text>
+        <text x="36" y="600" class="s">a Flink writer: keep its last snapshot</text>
+        <text x="36" y="626" class="s">alert on commit age, not only the pod</text>
+        <rect x="510" y="20" width="470" height="56" rx="10" class="f-yellow"/>
+        <text x="745" y="56" class="t c">Warehouses: four ways in</text>
+        <rect x="510" y="92" width="470" height="70" rx="10" class="f-paper"/>
+        <text x="526" y="120" class="s">BigQuery and Snowflake are managed only:</text>
+        <text x="526" y="146" class="s">reach them with an identity and a path</text>
+        <rect x="510" y="178" width="470" height="104" rx="10" class="f-blue"/>
+        <text x="526" y="208" class="t">1 · Storage Read API</text>
+        <text x="526" y="238" class="s">several streams in parallel, in Arrow;</text>
+        <text x="526" y="264" class="s">this page's reading: a pod per stream</text>
+        <rect x="510" y="292" width="470" height="104" rx="10" class="f-green"/>
+        <text x="526" y="322" class="t">2 · Snowflake connector</text>
+        <text x="526" y="352" class="s">Python batches, as pandas data</text>
+        <text x="526" y="378" class="s">frames or as Arrow tables</text>
+        <rect x="510" y="406" width="470" height="104" rx="10" class="f-orange"/>
+        <text x="526" y="436" class="t">3 · Export or unload to files</text>
+        <text x="526" y="466" class="s">BigQuery to Cloud Storage, Snowflake</text>
+        <text x="526" y="492" class="s">to a location; pods read the files</text>
+        <rect x="510" y="520" width="470" height="120" rx="10" class="f-pink"/>
+        <text x="526" y="550" class="t">4 · Iceberg in your bucket</text>
+        <text x="526" y="580" class="s">after a metadata export or a sync to</text>
+        <text x="526" y="606" class="s">Snowflake Open Catalog; pods read</text>
+        <text x="526" y="630" class="s">the files with read-only access</text>
+        <text x="500" y="674" class="s c red">stream small, selective reads; export a big table once (this page's reading, not measured)</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A table in the lake has three layers. At the bottom are Parquet files in a bucket. Above them, Iceberg or Delta Lake keeps the list of files that make up the table at one moment. At the top are the engines and libraries in your pods, which need no server for the files. Old files stay behind, so a clean-up job must run: Iceberg expires snapshots, and Delta's <code>vacuum</code> keeps 7 days by default. That window should never be shorter than your longest training run, or the run may lose files it still reads.</p>
+  <p>BigQuery and Snowflake are warehouses that you only connect to. A pod can read BigQuery through several streams of the Storage Read API, or read Snowflake in batches through its Python connector. Both can also export a table to files, or keep Iceberg tables in your own bucket. No source gives a throughput for either path. This page's reading is to stream small, selective reads and to export a big table once to files.</p>
+  {{step3}}
+</section>
+<section class="ill-sec" id="ill-roads">
+  <h2 class="ill-h">Who the pod is, and how the data reaches the GPUs</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 790" role="img" aria-labelledby="s4t">
+      <title id="s4t">Top, one row for each service a pod reads, with its identity, its path and its cost. S3: EKS Pod Identity; a gateway endpoint or a NAT gateway; the endpoint has no additional charge, and NAT costs $0.045 per hour and $0.045 per GB in AWS's US East (Ohio) example. MSK: IAM access control; one subnet per zone, and PrivateLink from other VPCs; $0.01 per GB in each direction across zones, as this page's reading. Pub/Sub: IAM, and Workload Identity Federation on GKE; the pull API; 10 GiB a month free, then $40 per TiB, and no zone fees. BigQuery: the role bigquery.readSessionUser; Private Google Access on Google Cloud; a read in the same location is free, and $0.01 per GiB between locations on one continent. Snowflake: a token that your cluster signs; Snowflake PrivateLink, Business Critical edition or higher; the price of a credit was not read. Three questions before a pod reads outside the cluster: which identity does the cloud see, does the traffic leave through NAT, an endpoint, a private link or the internet, and does any hop bill per GB. Bottom, from producers to the GPUs. Producers: Spark jobs that Airflow or Dagster start, Flink, Kafka, Pub/Sub and warehouse exports. They write into the lake: Parquet plus an Iceberg or Delta table, read at one snapshot. Four routes: A read lake files, B ask a warehouse, C stream from a hub, D a staged copy near the GPUs, from Deep dive 16. Training pods: 4 processes times 4 loader workers is 16 workers, and with 8 files half of them are idle. This page's reading: the shards must be at least as many as the loader workers. The counts are illustrative.</title>
+      <g class="ink">
+        <text x="105" y="44" class="t c">Service</text>
+        <text x="325" y="44" class="t c">Identity</text>
+        <text x="590" y="44" class="t c">Path</text>
+        <text x="855" y="44" class="t c">Cost</text>
+        <rect x="20" y="60" width="170" height="62" rx="8" class="f-blue"/>
+        <text x="36" y="98" class="t">S3</text>
+        <rect x="200" y="60" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="214" y="98" class="s">EKS Pod Identity</text>
+        <rect x="460" y="60" width="260" height="62" rx="8" class="f-paper"/>
+        <text x="474" y="86" class="s">a gateway endpoint,</text>
+        <text x="474" y="110" class="s">or a NAT gateway</text>
+        <rect x="730" y="60" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="744" y="86" class="s">endpoint: no extra charge</text>
+        <text x="744" y="110" class="s red">NAT: $0.045/h + $0.045/GB</text>
+        <rect x="20" y="130" width="170" height="62" rx="8" class="f-green"/>
+        <text x="36" y="168" class="t">MSK</text>
+        <rect x="200" y="130" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="214" y="168" class="s">IAM access control</text>
+        <rect x="460" y="130" width="260" height="62" rx="8" class="f-paper"/>
+        <text x="474" y="156" class="s">a subnet in each zone;</text>
+        <text x="474" y="180" class="s">PrivateLink from other VPCs</text>
+        <rect x="730" y="130" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="744" y="156" class="s">$0.01/GB each way</text>
+        <text x="744" y="180" class="s">across zones (reading)</text>
+        <rect x="20" y="200" width="170" height="62" rx="8" class="f-orange"/>
+        <text x="36" y="238" class="t">Pub/Sub</text>
+        <rect x="200" y="200" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="214" y="226" class="s">IAM, and Workload</text>
+        <text x="214" y="250" class="s">Identity Federation (GKE)</text>
+        <rect x="460" y="200" width="260" height="62" rx="8" class="f-paper"/>
+        <text x="474" y="238" class="s">the pull API</text>
+        <rect x="730" y="200" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="744" y="226" class="s">10 GiB a month free,</text>
+        <text x="744" y="250" class="s">then $40/TiB; no zone fees</text>
+        <rect x="20" y="270" width="170" height="62" rx="8" class="f-pink"/>
+        <text x="36" y="308" class="t">BigQuery</text>
+        <rect x="200" y="270" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="214" y="296" class="s">the role</text>
+        <text x="214" y="320" class="s">bigquery.readSessionUser</text>
+        <rect x="460" y="270" width="260" height="62" rx="8" class="f-paper"/>
+        <text x="474" y="296" class="s">Private Google Access,</text>
+        <text x="474" y="320" class="s">on Google Cloud</text>
+        <rect x="730" y="270" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="744" y="296" class="s">same location: free;</text>
+        <text x="744" y="320" class="s">$0.01/GiB on one continent</text>
+        <rect x="20" y="340" width="170" height="62" rx="8" class="f-yellow"/>
+        <text x="36" y="378" class="t">Snowflake</text>
+        <rect x="200" y="340" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="214" y="366" class="s">a token that your</text>
+        <text x="214" y="390" class="s">cluster signs</text>
+        <rect x="460" y="340" width="260" height="62" rx="8" class="f-paper"/>
+        <text x="474" y="366" class="s">Snowflake PrivateLink,</text>
+        <text x="474" y="390" class="s">Business Critical or higher</text>
+        <rect x="730" y="340" width="250" height="62" rx="8" class="f-paper"/>
+        <text x="744" y="366" class="s">the price of a credit</text>
+        <text x="744" y="390" class="s">was not read</text>
+        <rect x="20" y="418" width="960" height="76" rx="10" class="f-yellow"/>
+        <text x="500" y="446" class="s c">before a pod reads outside the cluster: which identity does the cloud see?</text>
+        <text x="500" y="474" class="s c">NAT, an endpoint, a private link or the internet? does any hop bill per GB?</text>
+        <text x="500" y="534" class="t c">From producers to the GPUs</text>
+        <rect x="20" y="552" width="220" height="190" rx="10" class="f-orange"/>
+        <text x="36" y="582" class="t">Producers</text>
+        <text x="36" y="612" class="s">Spark jobs that</text>
+        <text x="36" y="636" class="s">Airflow or Dagster</text>
+        <text x="36" y="660" class="s">start, Flink, Kafka,</text>
+        <text x="36" y="684" class="s">Pub/Sub, warehouse</text>
+        <text x="36" y="708" class="s">exports</text>
+        <path d="M244 647 L266 647 M258 639 L267 647 L258 655" class="arrow"/>
+        <rect x="270" y="552" width="200" height="190" rx="10" class="f-green"/>
+        <text x="286" y="582" class="t">The lake</text>
+        <text x="286" y="612" class="s">Parquet, and an</text>
+        <text x="286" y="636" class="s">Iceberg or Delta</text>
+        <text x="286" y="660" class="s">table, read at</text>
+        <text x="286" y="684" class="s">one snapshot</text>
+        <path d="M474 647 L496 647 M488 639 L497 647 L488 655" class="arrow"/>
+        <rect x="500" y="552" width="250" height="190" rx="10" class="f-paper"/>
+        <text x="516" y="582" class="t">Four routes</text>
+        <text x="516" y="612" class="s">A · read lake files</text>
+        <text x="516" y="636" class="s">B · ask a warehouse</text>
+        <text x="516" y="660" class="s">C · stream from a hub</text>
+        <text x="516" y="684" class="s">D · a staged copy near</text>
+        <text x="516" y="708" class="s">the GPUs (Deep dive 16)</text>
+        <path d="M754 647 L776 647 M768 639 L777 647 L768 655" class="arrow"/>
+        <rect x="780" y="552" width="200" height="190" rx="10" class="f-blue"/>
+        <text x="796" y="582" class="t">Training pods</text>
+        <text x="796" y="612" class="s">4 processes × 4</text>
+        <text x="796" y="636" class="s">loader workers</text>
+        <text x="796" y="660" class="s">= 16 workers</text>
+        <text x="796" y="684" class="s red">8 files: half</text>
+        <text x="796" y="708" class="s red">the workers idle</text>
+        <text x="500" y="774" class="s c red">shards must be at least as many as the loader workers (this page's reading; counts illustrative)</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A training pod may read S3, a Kafka topic, BigQuery and Snowflake in one run. For each one, three questions matter: which identity the service sees, which path the traffic takes, and which hop bills per GB. On EKS, Pod Identity gives the pod an IAM role, and a gateway endpoint takes it to S3 at no extra charge. The same reads through a NAT gateway cost $0.045 per GB in AWS's Ohio example, on top of $0.045 per hour. Snowflake accepts a token that your cluster signs, so no password goes into the image.</p>
+  <p>Training data starts with the producers, such as Spark jobs, Flink, Kafka and warehouse exports, and most of it lands in the lake. From there the pods read lake files, ask a warehouse, stream from a hub, or read a staged copy near the GPUs. The loader workers inside the training pods each need a shard to read. In the page's example, 4 processes with 4 workers each make 16 workers, and a table of 8 files leaves half of them idle.</p>
+  {{step4}}
+</section>
+<section class="ill-sec" id="ill-appendix">
+  <h2 class="ill-h">The answers, layouts and prices in the back</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 720" role="img" aria-labelledby="s5t">
+      <title id="s5t">The back of the page. Appendix A asks five questions of every tool: what do I request, where do the pods land, what do I configure, how do I check it, and what does it cost and what has to move; "not known" marks a gap in the sources. Appendices B and C, files and tables: a Parquet file has PAR1, the row groups, then the metadata last; the size advice, row groups of 512 MB to 1 GB, was written for HDFS; Iceberg swaps its metadata atomically; Delta keeps a _delta_log folder and vacuum keeps 7 days by default. Appendix E, prices with the date read, on 2026-11-22, and the EC2 rows on 2026-11-20, not re-checked: EC2 across zones $0.01 per GB in each direction; NAT gateway in US East (Ohio) $0.045 per hour and $0.045 per GB; a gateway endpoint for S3 no additional charge; Pub/Sub $40 per TiB after the first 10 GiB a month; Pub/Sub BigQuery and Cloud Storage subscriptions $50 per TiB; BigQuery streaming reads $1.10 per TiB with the first 300 TiB a month free; BigQuery batch export free up to 50 TiB a day; Snowflake X-Small 1 credit an hour; not read: the price of a Snowflake credit, Snowflake's egress price and the MSK prices. Also in the back: D lake, warehouse and lakehouse; F managed counterparts; G words; H calls for reading data.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">The back of the page: answers, layouts and prices</text>
+        <rect x="20" y="92" width="470" height="250" rx="10" class="f-paper"/>
+        <text x="36" y="124" class="t">A · Five questions per tool</text>
+        <text x="36" y="160" class="s">What do I request? Where do the</text>
+        <text x="36" y="186" class="s">pods land? What do I configure?</text>
+        <text x="36" y="212" class="s">How do I check it? What does it</text>
+        <text x="36" y="238" class="s">cost, and what has to move?</text>
+        <text x="36" y="286" class="s">each tool also gets its class: on</text>
+        <text x="36" y="312" class="s">the cluster, managed, or both</text>
+        <rect x="510" y="92" width="470" height="250" rx="10" class="f-green"/>
+        <text x="526" y="124" class="t">B and C · Files and tables</text>
+        <text x="526" y="160" class="s">Parquet: PAR1, the row groups,</text>
+        <text x="526" y="186" class="s">then the metadata, written last;</text>
+        <text x="526" y="212" class="s">row groups of 512 MB to 1 GB:</text>
+        <text x="526" y="238" class="s">advice written for HDFS</text>
+        <text x="526" y="286" class="s">Iceberg: an atomic metadata swap</text>
+        <text x="526" y="312" class="s">Delta: a _delta_log, vacuum 7 days</text>
+        <rect x="20" y="362" width="960" height="262" rx="10" class="f-orange"/>
+        <text x="500" y="394" class="t c">E · Prices, with the date each was read</text>
+        <text x="500" y="422" class="s c">2026-11-22; the EC2 rows on 2026-11-20, not re-checked</text>
+        <text x="40" y="460" class="s">EC2 across zones: $0.01/GB each way</text>
+        <text x="40" y="490" class="s">NAT (Ohio): $0.045/h and $0.045/GB</text>
+        <text x="40" y="520" class="s">S3 gateway endpoint: no extra charge</text>
+        <text x="40" y="550" class="s">Pub/Sub: $40/TiB after 10 GiB a month</text>
+        <text x="40" y="580" class="s">Pub/Sub export subscriptions: $50/TiB</text>
+        <text x="520" y="460" class="s">BigQuery stream reads: $1.10/TiB,</text>
+        <text x="520" y="490" class="s">the first 300 TiB a month free</text>
+        <text x="520" y="520" class="s">BigQuery export: free to 50 TiB a day</text>
+        <text x="520" y="550" class="s">Snowflake X-Small: 1 credit an hour</text>
+        <text x="520" y="580" class="s red">not read: credit price, egress, MSK</text>
+        <rect x="20" y="640" width="960" height="60" rx="10" class="f-paper"/>
+        <text x="500" y="677" class="s c">also: D lake, warehouse, lakehouse · F managed counterparts · G words · H read calls</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The appendices hold what doesn't change a Kubernetes object. Appendix A asks the same five questions of every tool, and marks with "not known" each gap in the sources. Appendices B and C show how Parquet files and the two table formats are laid out on disk. Parquet's size advice, row groups of 512 MB to 1 GB, was written for HDFS, and no source gives a size for object storage.</p>
+  <p>Appendix E lists every price with the date it was read, because prices change. Crossing zones on EC2 costs $0.01 per GB in each direction. Pub/Sub costs $40 per TiB after the first 10 GiB a month, and BigQuery streaming reads cost $1.10 per TiB after 300 free TiB a month. The price of a Snowflake credit and the MSK prices were not read. The last appendices cover the managed counterparts, words that mean different things in different tools, and the calls that read data.</p>
+  {{step5}}
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Managed service</dt><dd>A service that a cloud or a vendor runs for you. You reach it with an identity and a network path.</dd>
+    <dt>Operator</dt><dd>Software that watches Kubernetes objects of its own kind, called custom resources, and acts on them.</dd>
+    <dt>Driver and executor</dt><dd>In Spark, the driver pod runs the program and asks for executor pods, which do the work.</dd>
+    <dt>Orchestrator</dt><dd>A program, such as Airflow or Dagster, that decides when each step of a pipeline runs.</dd>
+    <dt>Partition and consumer group</dt><dd>A Kafka topic is split into partitions. A consumer group is a set of consumers that share one topic.</dd>
+    <dt>Table format</dt><dd>Iceberg or Delta Lake. It keeps a list of which files make up a table, so that the table can change safely.</dd>
+    <dt>Snapshot</dt><dd>The state of a table at one moment.</dd>
+    <dt>Gateway endpoint</dt><dd>A route from your VPC to S3 or DynamoDB that stays inside AWS.</dd>
+    <dt>Loader worker and shard</dt><dd>A loader worker is a helper process that reads data for one training process. A shard is the slice of data that one worker reads.</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Ask of every tool whether it runs as your pods, is a service you reach, or both.</li>
+    <li>Engines and orchestrators create many pods, so give them rights, quotas and a place for logs and state.</li>
+    <li>A Kafka consumer group can use only one consumer per partition. Pub/Sub has no such cap.</li>
+    <li>Lake tables need clean-up jobs, and warehouses need an identity and a network path.</li>
+    <li>Before a pod reads outside the cluster, check its identity, its path and which hop bills per GB.</li>
+  </ul>
+</section>

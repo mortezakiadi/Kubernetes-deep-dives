@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Step 5: Appendices: tools, prices and details · Kubernetes deep dives</title>
+<meta name="description" content="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
+   scenario entries on the right; every diagram sits on a white "sheet". */
+:root {
+  --paper: #f3f5f7;
+  --sheet: #ffffff;
+  --ink: #141a22;
+  --muted: #56606d;
+  --line: #d5dbe2;
+  --accent: #1d4ed8;
+  --accent-soft: #e3eafc;
+  --mark: #b45309;
+  --mark-soft: #fdf0dc;
+  --tool: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+    --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+  --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px;
+  border-right: 1px solid var(--line); }
+.rail .brand { font: 600 18px/1.25 var(--font-display); margin: 0 0 18px; }
+.rail h3 { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 22px 0 8px; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+  font-size: 14px; line-height: 1.35; }
+.rail a b { font: 500 12px var(--font-mono); color: var(--accent); margin-right: 6px; }
+.rail a:hover, .rail a.current { background: var(--accent-soft); }
+
+main { padding: 48px clamp(16px, 4vw, 56px) 80px; max-width: 1560px; min-width: 0; }
+.hero h1 { font: 700 clamp(32px, 4.4vw, 52px)/1.05 var(--font-display); margin: 0 0 14px; text-wrap: balance; }
+.hero .sub { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
+.hero .prose { max-width: 70ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.stats li { font: 500 13px var(--font-mono); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums; }
+
+.part { margin: 64px 0 8px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.part h2 { font: 700 30px/1.15 var(--font-display); margin: 0 0 6px; }
+.part p { color: var(--muted); margin: 0; max-width: 70ch; }
+
+.entry { margin: 40px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+.entry-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.tag { font: 500 13px var(--font-mono); color: var(--accent); }
+.deep .tag { color: var(--mark); }
+.entry h2 { font: 600 clamp(24px, 2.6vw, 32px)/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12px var(--font-mono); background: var(--accent-soft); color: var(--accent);
+  padding: 3px 8px; border-radius: 4px; }
+
+.diagram { margin: 0 0 22px; position: relative; }
+.diagram .open { position: relative; display: block; width: 100%; padding: 14px; border: 1px solid var(--line);
+  background: var(--sheet); border-radius: 10px; cursor: zoom-in; }
+.diagram .open { overflow-x: auto; overflow-y: hidden; }
+.diagram img { display: block; height: auto; max-width: none; }
+.diagram .scrollnote { display: block; margin-top: 6px; font: 500 12px var(--font-mono); color: var(--muted); }
+.diagram .hint { position: absolute; right: 12px; bottom: 12px; font: 500 12px var(--font-mono);
+  background: #141a22; color: #fff; padding: 5px 9px; border-radius: 5px; opacity: .85; }
+
+.prose { max-width: 72ch; }
+.prose h3x { font: 600 19px/1.3 var(--font-display); margin: 26px 0 6px; letter-spacing: .01em; }
+.prose p, .prose li { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 22px; margin: 0 0 12px; }
+.prose code { font: 14px var(--font-mono); background: var(--mark-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.related { font-size: 14px; color: var(--muted); }
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+
+.byline { font: 500 14px var(--font-mono); color: var(--muted); margin: -8px 0 18px; }
+.railnote { margin-top: 22px; font-size: 13px; }
+.rail li.notes a b { color: var(--mark); }
+.toc { margin: 0 0 22px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-soft, transparent); max-width: 72ch; }
+.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 28px; font-size: 14px; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+.prose h3 { font: 600 22px/1.25 var(--font-display); margin: 44px 0 8px; padding-top: 14px; border-top: 1px dashed var(--line); text-wrap: balance; }
+.prose h3:first-child { margin-top: 8px; }
+.prose figure.diagram { margin: 16px 0 16px; max-width: none; }
+.prose { max-width: 980px; }
+.prose > p, .prose > ul, .prose > ol, .prose > blockquote { max-width: 72ch; }
+.prose blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--mark); background: var(--mark-soft); border-radius: 0 6px 6px 0; }
+.prose blockquote p { margin: 0; }
+.prose pre { max-width: 88ch; margin: 8px 0 14px 22px; padding: 12px 14px; background: #0f1720; color: #e6edf3; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--font-mono); }
+.prose pre code { background: none; padding: 0; font: inherit; color: inherit; }
+.prose mark.kw-tool { background: none; color: var(--tool); font-weight: 600; }
+.prose pre.snippet .ln { display: block; min-height: 1.55em; white-space: pre; }
+.prose pre.snippet .tk { color: #7dd3fc; }
+.prose pre.snippet .tc { color: #8b949e; font-style: italic; }
+.prose pre.snippet .kl { background: rgba(250, 204, 21, .16); box-shadow: inset 3px 0 #facc15; margin: 0 -14px; padding: 0 14px; color: #fff3c4; }
+.prose pre.snippet .kl .tk { color: #fde68a; font-weight: 600; }
+.prose pre.snippet .kl .tc { color: #e5c76b; }
+.prose pre.snippet.numbered { counter-reset: kl; }
+.prose pre.snippet.numbered .ln { padding-left: 26px; }
+.prose pre.snippet.numbered .kl { position: relative; padding-left: 40px; }
+.prose pre.snippet.numbered .kl::before { counter-increment: kl; content: counter(kl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #facc15; color: #1e293b; font: 700 10px/16px var(--font-mono); text-align: center; }
+.legend mark { margin-right: 2px; }
+.prose table code { white-space: nowrap; }
+.prose table { border-collapse: collapse; margin: 10px 0 14px; font-size: 14.5px; max-width: 100%; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose thead th { background: var(--accent-soft); font-weight: 600; }
+/* colour-coded plugin tables: a row has the colour of the pod-spec field that triggers it */
+.prose table.plugmap td:first-child { padding-left: 16px; }
+.prose table.plugmap tr.g1 td { background: hsla(2, 80%, 55%, 0.18); }
+.prose table.plugmap tr.g1 td:first-child { box-shadow: inset 6px 0 0 hsl(2, 70%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g2 td { background: hsla(28, 90%, 55%, 0.2); }
+.prose table.plugmap tr.g2 td:first-child { box-shadow: inset 6px 0 0 hsl(28, 80%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g3 td { background: hsla(52, 95%, 50%, 0.24); }
+.prose table.plugmap tr.g3 td:first-child { box-shadow: inset 6px 0 0 hsl(52, 85%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g4 td { background: hsla(85, 70%, 50%, 0.22); }
+.prose table.plugmap tr.g4 td:first-child { box-shadow: inset 6px 0 0 hsl(85, 60%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g5 td { background: hsla(140, 60%, 45%, 0.2); }
+.prose table.plugmap tr.g5 td:first-child { box-shadow: inset 6px 0 0 hsl(140, 50%, 33%); padding-left: 16px; }
+.prose table.plugmap tr.g6 td { background: hsla(172, 70%, 42%, 0.2); }
+.prose table.plugmap tr.g6 td:first-child { box-shadow: inset 6px 0 0 hsl(172, 60%, 30%); padding-left: 16px; }
+.prose table.plugmap tr.g7 td { background: hsla(195, 85%, 50%, 0.2); }
+.prose table.plugmap tr.g7 td:first-child { box-shadow: inset 6px 0 0 hsl(195, 75%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g8 td { background: hsla(220, 80%, 58%, 0.2); }
+.prose table.plugmap tr.g8 td:first-child { box-shadow: inset 6px 0 0 hsl(220, 70%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g9 td { background: hsla(258, 65%, 62%, 0.2); }
+.prose table.plugmap tr.g9 td:first-child { box-shadow: inset 6px 0 0 hsl(258, 55%, 50%); padding-left: 16px; }
+.prose table.plugmap tr.g10 td { background: hsla(295, 65%, 58%, 0.2); }
+.prose table.plugmap tr.g10 td:first-child { box-shadow: inset 6px 0 0 hsl(295, 55%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g11 td { background: hsla(328, 85%, 58%, 0.2); }
+.prose table.plugmap tr.g11 td:first-child { box-shadow: inset 6px 0 0 hsl(328, 75%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g12 td { background: hsla(210, 12%, 50%, 0.24); }
+.prose table.plugmap tr.g12 td:first-child { box-shadow: inset 6px 0 0 hsl(210, 10%, 38%); padding-left: 16px; }
+.prose table.mini td:not(:first-child), .prose table.mini th:not(:first-child) { text-align: center; }
+.prose table.mini tr.sum td { font-weight: 600; background: rgba(127,127,127,.06); }
+.prose table.mini td.no { color: #b91c1c; font-weight: 600; }
+.prose table.mini td.yes { color: #15803d; font-weight: 600; }
+.prose div.anchor { scroll-margin-top: 80px; }
+.prose .acc-region { margin: 6px 0 14px; }
+.prose .acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+.prose .acc-tools button { font: 500 12.5px var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); cursor: pointer; }
+.prose .acc-tools button:hover { background: var(--accent-soft); }
+.prose details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: rgba(127,127,127,.03); }
+.prose details.acc[open] { background: transparent; box-shadow: 0 1px 0 var(--line); }
+.prose details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; }
+.prose details.acc > summary::-webkit-details-marker { display: none; }
+.prose details.acc > summary::after { content: "▸"; margin-left: auto; color: var(--accent); transition: transform .15s; }
+.prose details.acc[open] > summary::after { transform: rotate(90deg); }
+.prose details.acc > summary:hover { color: var(--accent); }
+.prose .acc-num { flex: none; min-width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.prose details.acc.gd { margin-top: 18px; border-style: dashed; }
+.prose details.acc.gd > summary .acc-title { text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; color: var(--accent); }
+.prose .acc-count { font-weight: 400; font-size: 13px; color: var(--muted); }
+.prose details.acc.gd .acc-body { padding-left: 16px; }
+.prose .acc-body { padding: 0 16px 10px 48px; }
+.prose details.acc.step .acc-body { padding-left: 16px; }
+.prose details.acc.step > summary .acc-title { font-weight: 600; }
+.prose .acc-body > p:first-child { margin-top: 0; }
+.prose mark.kw { background: none; color: var(--accent); font-weight: 600; }
+.prose mark.kw-act { background: var(--mark-soft); color: var(--mark); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+.prose > p > strong:first-child, .prose blockquote > p > strong:first-child { font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-right: 4px; }
+.prose strong { color: var(--ink); }
+.key-legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+.post .tag { color: var(--mark); }
+.design .tag { color: var(--tool); }
+.rail li.design a b { color: var(--tool); }
+@media (max-width: 700px) { .toc ol { columns: 1; } }
+
+/* Full-screen viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; background: rgba(12,15,20,.94); }
+.viewer.on { display: flex; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; flex-wrap: wrap; }
+.vbar .vt { flex: 1; min-width: 0; font: 600 16px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar button, .vbar a { font: 500 13px var(--font-mono); color: #fff; background: #2a3340; border: 1px solid #3c4756;
+  border-radius: 6px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+.vbar button:hover, .vbar a:hover { background: #3a4656; }
+.stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: #fff; margin: 0 14px 14px; border-radius: 8px; }
+.stage.drag { cursor: grabbing; }
+.stage img { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-drag: none; max-width: none; max-height: none; }
+.vhelp { color: #c9d1db; font: 12px var(--font-mono); padding: 0 14px 10px; }
+
+/* one page per entry */
+.entry-head .home { font: 500 13px var(--font-mono); text-decoration: none; }
+.entry-head h1 { font: 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+.entry { margin-top: 0; padding-top: 0; border-top: 0; }
+.toc .toc-h { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+.toc ol { columns: 1; }
+.toc ol.sub { columns: 1; list-style: none; padding: 0; margin: 3px 0 8px; display: flex; flex-wrap: wrap; gap: 3px 0; font-size: 13.5px; }
+.toc ol.sub li { margin: 0; }
+.toc ol.sub li:not(:last-child)::after { content: "·"; color: var(--muted); margin: 0 8px; }
+.toc > ol > li { margin-top: 6px; font-weight: 600; }
+.toc ol.sub li { font-weight: 400; }
+.prose h4 { font: 600 18px/1.3 var(--font-display); margin: 30px 0 6px; text-wrap: balance; }
+.prose h4 + pre, .prose h4 + figure { margin-top: 8px; }
+.open-layout .prose pre { margin-left: 0; }
+.open-layout .prose blockquote { max-width: 72ch; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin: 56px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-weight: 600; }
+.rail .rail-toc { list-style: none; margin: 2px 0 8px 10px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-soft); }
+.rail .rail-toc a { font-size: 13px; padding: 3px 6px; color: var(--muted); }
+.rail .rail-toc a:hover { color: var(--ink); }
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; background: rgba(127,127,127,.03); }
+.card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.card .cnum { font: 500 12px var(--font-mono); color: var(--accent); }
+.card .ct { font: 600 18px/1.25 var(--font-display); }
+.card .cd { font-size: 14px; color: var(--muted); }
+.card .cm { font: 500 12px var(--font-mono); color: var(--muted); }
+#designs .card .cnum { color: var(--tool); }
+
+/* Reading companion: the empty right margin of an entry page. It fills in as you read:
+   a section map that lights up, and the key terms you scroll past "fly" over into it. */
+.companion { display: none; }
+@media (min-width: 1360px) {
+  .read-grid { display: grid; grid-template-columns: minmax(0, 980px) 280px; gap: 0 44px; align-items: start; }
+  .read-main { min-width: 0; }
+  .companion { display: block; position: sticky; top: 20px; }
+}
+.cmp { --tool-soft: color-mix(in srgb, var(--tool) 14%, transparent); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 40px); font-size: 13px; line-height: 1.4; }
+.cmp-reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+  transition-delay: calc(var(--k, 0) * 140ms); }
+.companion.awake .cmp-reveal { opacity: 1; transform: none; }
+.cmp-card { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--accent-soft) 22%, transparent); }
+.cmp-label { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cmp-count { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cmp-meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--tool)); transition: transform .35s ease-out; }
+.cmp-stats { margin: 8px 0 0; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-stats b { color: var(--ink); }
+.cmp-map { flex: 0 1 auto; min-height: 96px; overflow-y: auto; position: relative; scrollbar-width: thin; overscroll-behavior: contain; }
+.cmp-map ol { list-style: none; margin: 0; padding: 0; }
+.cmp-sec { position: relative; padding: 0 0 10px 24px; }
+.cmp-sec::before, .cmp-sec::after { content: ""; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 2px; border-radius: 2px; }
+.cmp-sec::before { background: var(--line); }
+.cmp-sec::after { background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); transition: transform .3s ease-out; }
+.cmp-sec:last-child::before, .cmp-sec:last-child::after { display: none; }
+.cmp-sec > a { display: block; color: var(--muted); text-decoration: none; font-weight: 500; opacity: .55; transition: opacity .5s, color .5s; }
+.cmp-sec > a::before { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--paper); transition: background .4s, border-color .4s, box-shadow .4s; }
+.cmp-sec.seen > a { opacity: 1; }
+.cmp-sec.done > a::before { background: var(--accent); border-color: var(--accent); }
+.cmp-sec.current > a { color: var(--ink); opacity: 1; font-weight: 600; }
+.cmp-sec.current > a::before { border-color: var(--accent); background: var(--sheet); animation: cmpPulse 2.2s ease-out infinite; }
+.cmp-sec > a:hover { color: var(--accent); opacity: 1; }
+.cmp-subwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.2,.8,.2,1); }
+.cmp-sec.current .cmp-subwrap { grid-template-rows: 1fr; }
+.cmp-sub { position: relative; min-height: 0; overflow: hidden auto; max-height: 30vh; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
+.cmp-sec.current .cmp-sub { padding-top: 6px; }
+.cmp-sub li { opacity: 0; }
+.cmp-sec.current .cmp-sub li { animation: cmpIn .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--k, 0) * 40ms); }
+.cmp-sub a { display: flex; gap: 6px; padding: 2px 4px; border-radius: 5px; color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.cmp-sub a::before { content: "○"; flex: none; width: 1em; color: var(--line); transition: color .3s; }
+.cmp-sub a.done::before { content: "✓"; color: var(--tool); }
+.cmp-sub a.here { color: var(--ink); background: var(--accent-soft); }
+.cmp-sub a.here::before { content: "●"; color: var(--accent); }
+.cmp-sub a:hover { color: var(--accent); }
+.cmp-terms { display: flex; flex-direction: column; flex: 1 1 200px; min-height: 200px; }
+.cmp-empty { margin: 0; color: var(--muted); font-style: italic; }
+.cmp-chips { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; min-height: 0;
+  scrollbar-width: thin; }
+.cmp-chip, .cmp-ghost { font: 500 12px/1.2 var(--font-body); padding: 3px 8px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.cmp-chip { cursor: pointer; background: var(--accent-soft); color: var(--accent); }
+.cmp-chip.act, .cmp-ghost.act { background: var(--mark-soft); color: var(--mark); }
+.cmp-chip.tool, .cmp-ghost.tool { background: var(--tool-soft, rgba(15,118,110,.14)); color: var(--tool); }
+.cmp-ghost { background: var(--accent-soft); color: var(--accent); }
+.cmp-chip:hover { border-color: currentColor; }
+.cmp-chips li.wait { visibility: hidden; }
+.cmp-chips li.pop .cmp-chip { animation: cmpPop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.cmp-legend { display: flex; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 11.5px; }
+.cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: var(--accent); }
+.cmp-legend i.act { background: var(--mark); }
+.cmp-legend i.tool { background: var(--tool); }
+.cmp-ghost { position: fixed; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 6px 18px rgba(20,26,34,.18); will-change: transform; }
+.prose mark.cmp-absorb { animation: cmpGlow 1s ease-out; border-radius: 3px; }
+.prose mark.cmp-flash { animation: cmpGlow 1.6s ease-out 2; border-radius: 3px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cmpPop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes cmpGlow { 0% { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-reveal, .cmp-sec::after, .cmp-meter span, .cmp-subwrap { transition: none; }
+  .cmp-sec.current .cmp-sub li, .cmp-chips li.pop .cmp-chip, .cmp-sec.current > a::before { animation: none; }
+  .cmp-sub li { opacity: 1; }
+}
+@media print { .companion { display: none !important; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+  .rail nav { max-height: 40vh; overflow-y: auto; }
+  main { padding-top: 28px; }
+}
+
+/* ---------- Guided path: a long deep dive as stepping stones ---------- */
+.guide-banner { display: grid; gap: 2px; max-width: 72ch; margin: 0 0 16px; padding: 12px 16px; border-radius: 8px;
+  background: var(--mark-soft); border-left: 4px solid var(--mark); }
+.guide-banner a { font-weight: 600; color: var(--ink); }
+.guide-banner span { font-size: 14px; color: var(--muted); }
+.guide-hub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; max-width: 1200px; }
+.guide-intro { max-width: 60ch; }
+.stairs { width: 100%; height: auto; overflow: visible; }
+.stairs .stone rect { stroke: #141a22; stroke-width: 2.5; transition: transform .15s ease; }
+.stairs .stone:hover rect, .stairs .stone:focus-visible rect { stroke: #b45309; stroke-width: 3.5; }
+.stairs .stone:focus-visible { outline: none; }
+.stairs .sn { font: 700 26px var(--font-display); fill: #b45309; }
+.stairs .st { font: 600 17px var(--font-display); fill: #141a22; }
+.stairs .ss { font: 400 13px var(--font-body); fill: #3a4350; }
+.stone-cards { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; max-width: 1200px; }
+.stone-card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border-radius: 10px; text-decoration: none; color: #141a22;
+  background: var(--stone); border: 2px solid #141a22; box-shadow: 4px 4px 0 #141a22; transition: transform .15s ease, box-shadow .15s ease; }
+.stone-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #141a22; }
+.sc-num { font: 500 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: #8a3f06; }
+.sc-title { font: 700 20px/1.2 var(--font-display); }
+.sc-q { font-size: 15px; line-height: 1.45; }
+.sc-meta { margin-top: auto; font: 500 13px var(--font-mono); color: #3a4350; }
+.guide-alt { margin: 28px 0 0; color: var(--muted); }
+.step-q { margin: 0; font-size: 18px; color: var(--muted); max-width: 60ch; }
+.path-bar { margin: 4px 0 24px; }
+.path-bar ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.path-bar li { position: relative; }
+.path-bar li:not(:last-child)::after { content: ""; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 2px dashed var(--line); }
+.path-bar a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px;
+  color: var(--ink); text-decoration: none; font-size: 14px; background: var(--sheet-soft, transparent); }
+.path-bar a:hover { border-color: var(--accent); }
+.path-bar .pb-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 600 12px var(--font-mono);
+  border: 1.5px solid currentColor; }
+.path-bar li.done .pb-n { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.path-bar li.done .pb-n::before { content: "\2713"; }
+.path-bar li.done .pb-n { font-size: 0; }
+.path-bar li.done .pb-n::before { font-size: 12px; }
+.path-bar li.here a { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.path-bar .pb-here { font: 500 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: var(--mark); color: #fff; }
+.step-topics { max-width: 72ch; margin: 0 0 22px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.step-topics summary { cursor: pointer; font-weight: 600; }
+.step-topics ol { margin: 10px 0 4px; padding-left: 22px; font-size: 14px; }
+/* ---------- Roadmap page: the whole story in pictures, hand-drawn like the illustrated courses ---------- */
+.ill { max-width: 1100px; margin: 36px 0 0; }
+.ill-h { font: 700 clamp(26px, 3vw, 34px)/1.15 "Kalam", var(--font-display); margin: 0 0 14px; }
+.ill-sec { margin: 0 0 48px; }
+.ill-sec > p { max-width: 70ch; }
+.ill-fig { margin: 0 0 16px; padding: clamp(10px, 2vw, 22px); background: #fff; border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .08), 0 18px 28px -20px rgba(20, 26, 34, .5); position: relative; }
+.ill-fig::before { content: ""; position: absolute; top: -10px; left: 50%; width: 110px; height: 22px; transform: translateX(-50%) rotate(-2deg);
+  background: rgba(255, 222, 140, .8); }
+.ill-fig svg { display: block; width: 100%; height: auto; }
+.ill-fig text { font-family: "Kalam", var(--font-body); fill: #141a22; }
+.ill-fig .t { font-size: 22px; font-weight: 700; }
+.ill-fig .s { font-size: 17px; }
+.ill-fig .c { text-anchor: middle; }
+.ill-fig .r { text-anchor: end; }
+.ill-fig .red { fill: #c42e2e; font-weight: 700; }
+.ill-fig .ink rect, .ill-fig .nodes rect { stroke: #141a22; stroke-width: 2.4; }
+.ill-fig .nodes rect { fill: #fff; }
+.ill-fig .cross path { stroke: #c42e2e; stroke-width: 3.2; stroke-linecap: round; fill: none; }
+.ill-fig .arrow { stroke: #141a22; stroke-width: 3; fill: none; marker-end: none; }
+.ill-fig .rule { stroke: #141a22; stroke-width: 1.5; stroke-dasharray: 5 5; fill: none; }
+.ill-fig .f-yellow { fill: #ffe873; } .ill-fig .f-blue { fill: #a6dcf7; } .ill-fig .f-green { fill: #bdeba3; }
+.ill-fig .f-orange { fill: #ffc777; } .ill-fig .f-pink { fill: #ffb3cf; } .ill-fig .f-paper { fill: #f5f7f9; }
+.ill-more { margin: 10px 0 0; font: 700 18px "Kalam", var(--font-body); }
+.ill-more a { color: var(--ink); text-decoration: underline wavy; text-underline-offset: 5px; }
+.ill-note { max-width: 70ch; margin: 0 0 40px; padding: 18px 22px 16px; color: #141a22; font-family: "Kalam", var(--font-body); font-size: 18px; line-height: 1.45;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .1), 0 16px 20px -14px rgba(20, 26, 34, .55); transform: rotate(-.6deg); }
+.ill-yellow { background: #ffe873; } .ill-blue { background: #a6dcf7; transform: rotate(.5deg); } .ill-green { background: #bdeba3; }
+.ill-note-title { margin: 0 0 6px; font-weight: 700; font-size: 24px; }
+.ill-note p { margin: 0; }
+.ill-note dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.ill-note dt { font-weight: 700; }
+.ill-note dd { margin: 0; }
+.ill-note ul { margin: 0; padding-left: 20px; }
+.guide-steps-h { margin-top: 12px; }
+@media (max-width: 700px) { .ill-note dl { grid-template-columns: 1fr; } .ill-note dd { margin-bottom: 6px; } }
+@media (max-width: 900px) { .guide-hub { grid-template-columns: 1fr; } .stairs { max-width: 560px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="rail">
+    <p class="brand"><a href="index.html" style="color:inherit;text-decoration:none">Kubernetes deep dives</a></p>
+    <nav aria-label="Contents">
+      <h3>Deep dives</h3><ul><li class=""><a href="deep-dives/d01-scheduler.html"><b>01</b> Kubernetes Scheduler</a></li><li class=""><a href="deep-dives/d02-gpu.html"><b>02</b> Kubernetes and GPU</a></li><li class=""><a href="deep-dives/d03-multischeduler.html"><b>03</b> Kubernetes Multi-Scheduler</a></li><li class=""><a href="deep-dives/d04-batch-realtime.html"><b>04</b> Batch and real-time: sharing a cluster</a></li><li class=""><a href="deep-dives/d05-cgroups.html"><b>05</b> cgroups</a></li><li class=""><a href="deep-dives/d06-challenges-1.html"><b>06</b> Challenges 1</a></li><li class=""><a href="deep-dives/d07-multitenancy.html"><b>07</b> Kubernetes Multi-tenancy</a></li><li class=""><a href="deep-dives/d08-stateful.html"><b>08</b> Kubernetes Stateful workloads</a></li><li class=""><a href="deep-dives/d09-pod-networking.html"><b>09</b> EKS Pod Networking</a></li><li class=""><a href="deep-dives/d10-networking.html"><b>10</b> Kubernetes Networking</a></li><li class=""><a href="deep-dives/d11-challenges-2.html"><b>11</b> Challenges 2</a></li><li class=""><a href="deep-dives/d12-optimization.html"><b>12</b> EKS Optimization</a></li><li class=""><a href="deep-dives/d13-security.html"><b>13</b> Kubernetes Security</a></li><li class=""><a href="deep-dives/d14-storage-basics.html"><b>14</b> StorageClass, PV and PVC</a></li><li class=""><a href="deep-dives/d15-ai-hardware-network.html"><b>15</b> AI hardware and network path</a></li><li class=""><a href="deep-dives/d16-data-and-model-loading.html"><b>16</b> Training data and model loading</a></li><li class=""><a href="deep-dives/d17-finetune-examples.html"><b>17</b> Fine-tuning and worked examples</a></li><li class=""><a href="deep-dives/d18-data-pipeline-platforms.html" class="current" aria-current="page"><b>18</b> Data and pipeline platforms</a><ol class="rail-toc"><li><a href="deep-dives/d18-data-pipeline-platforms-step-1.html">1. What runs on your cluster, and …</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-2.html">2. Airflow and Dagster: what start…</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-3.html">3. Lakes, warehouses and table for…</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-4.html">4. Reaching managed services from …</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-5.html">5. Appendices: tools, prices and d…</a></li></ol></li></ul>
+<h3>Designs</h3><ul><li class="design"><a href="designs/ds01-sandboxing.html"><b>01</b> Sandboxing and secure execution</a></li><li class="design"><a href="designs/ds02-multicluster-compute.html"><b>02</b> Multi-cluster CPU and GPU platform</a></li><li class="design"><a href="designs/ds05-networking.html"><b>05</b> Networking across clouds and clusters</a></li><li class="design"><a href="designs/ds07-scaling-rl.html"><b>07</b> Scaling RL</a></li><li class="design"><a href="designs/ds08-long-horizon.html"><b>08</b> Long-horizon reasoning</a></li><li class="design"><a href="designs/ds40-inference-engine-comparison.html"><b>40</b> Comparing inference engines</a></li></ul>
+<h3>Further research</h3><ul><li class="notes"><a href="notes/p01-serving-llms.html">Serving LLMs on Kubernetes</a></li><li class="notes"><a href="notes/p02-model-data.html">Getting model weights into pods</a></li><li class="notes"><a href="notes/p03-running-in-production.html">Running LLMs in production</a></li><li class="notes"><a href="notes/p04-observing-llms.html">Observing LLMs</a></li><li class="notes"><a href="notes/p05-customizing-models.html">Customizing models</a></li><li class="notes"><a href="notes/p06-ai-applications.html">RAG and agents on Kubernetes</a></li><li class="notes"><a href="notes/p07-agents-in-production.html">Running agents in production</a></li></ul>
+    </nav>
+  </aside>
+  <main>
+    
+<article class="entry tab guided" aria-labelledby="d-data-platforms-step-5">
+  <header class="entry-head">
+    <a class="home" href="deep-dives/d18-data-pipeline-platforms-path.html">← Data and pipeline platforms on Kubernetes: the path</a>
+    <span class="tag">Deep dive 18 · Step 5 of 5 · about 27 min</span>
+    <h1 id="d-data-platforms-step-5">Appendices: tools, prices and details</h1>
+    <p class="step-q">Where are the tool-by-tool answers, the prices and the details?</p>
+  </header>
+  <nav class="path-bar" aria-label="Steps in this deep dive"><ol><li class="done"><a href="deep-dives/d18-data-pipeline-platforms-step-1.html"><span class="pb-n">1</span>What runs on your cluster, and …</a></li><li class="done"><a href="deep-dives/d18-data-pipeline-platforms-step-2.html"><span class="pb-n">2</span>Airflow and Dagster: what start…</a></li><li class="done"><a href="deep-dives/d18-data-pipeline-platforms-step-3.html"><span class="pb-n">3</span>Lakes, warehouses and table for…</a></li><li class="done"><a href="deep-dives/d18-data-pipeline-platforms-step-4.html"><span class="pb-n">4</span>Reaching managed services from …</a></li><li class="here"><a href="deep-dives/d18-data-pipeline-platforms-step-5.html" aria-current="page"><span class="pb-n">5</span>Appendices: tools, prices and d…<span class="pb-here">You are here</span></a></li></ol></nav>
+  <div class="read-grid">
+    <div class="read-main">
+      <details class="step-topics"><summary>8 topics in this step</summary><ol><li><a href="deep-dives/d18-data-pipeline-platforms-step-5.html#d-data-platforms-appendix-a-tool-by-tool-what-each-asks-of-kubernetes">Appendix A. Tool by tool: what each asks of Kubernetes</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-5.html#d-data-platforms-appendix-b-parquet-in-detail">Appendix B. Parquet in detail</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-5.html#d-data-platforms-appendix-c-iceberg-and-delta-lake-in-detail">Appendix C. Iceberg and Delta Lake in detail</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-5.html#d-data-platforms-appendix-d-lake-warehouse-and-lakehouse">Appendix D. Lake, warehouse and lakehouse</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-5.html#d-data-platforms-appendix-e-prices-and-limits-with-the-date-each-was-read">Appendix E. Prices and limits, with the date each was read</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-5.html#d-data-platforms-appendix-f-managed-counterparts-in-one-list">Appendix F. Managed counterparts in one list</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-5.html#d-data-platforms-appendix-g-words">Appendix G. Words</a></li><li><a href="deep-dives/d18-data-pipeline-platforms-step-5.html#d-data-platforms-appendix-h-calls-and-options-for-reading-data">Appendix H. Calls and options for reading data</a></li></ol></details>
+      <div class="prose"><h3 id="d-data-platforms-appendix-a-tool-by-tool-what-each-asks-of-kubernetes">Appendix A. Tool by tool: what each asks of Kubernetes</h3>
+<p><strong>This appendix answers the five questions for every tool.</strong> The five questions are what you request, where pods land, what you configure, how you check, and what it costs and what must move. Each point is one answer for one tool. A point that is titled "not known", or that starts with "Not known", marks a gap in the sources read. <a href="deep-dives/d18-data-pipeline-platforms-step-1.html#d18-1">What runs on your cluster, and what you connect to</a> gives the classes.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>Spark: class.</strong> Both. Pods on your cluster, or Amazon EMR on EKS (<a href="https://docs.aws.amazon.com/emr/latest/EMR-on-EKS-DevelopmentGuide/how-it-works.html">EMR on EKS</a>).</li>
+<li><strong>Spark: what you request.</strong> Executor CPU through <code>spark.kubernetes.executor.request.cores</code>, memory, and a GPU resource for GPU jobs (<a href="https://spark.apache.org/docs/latest/running-on-kubernetes.html">Spark on Kubernetes</a>).</li>
+<li><strong>Spark: where pods land.</strong> A node selector, or a custom scheduler. In a <code>SparkApplication</code>, also <mark class="kw">tolerations</mark> and <mark class="kw">affinity</mark> (<a href="https://spark.kubeflow.org/en/latest/user-guide/writing-sparkapplication.html">Writing a SparkApplication</a>).</li>
+<li><strong>Spark: what you configure.</strong> A service account that can create pods, services and config maps (<a href="https://spark.apache.org/docs/latest/running-on-kubernetes.html">Spark on Kubernetes</a>).</li>
+<li><strong>Spark: how you check.</strong> <code>kubectl describe pod</code> on the driver (<a href="https://spark.apache.org/docs/latest/running-on-kubernetes.html">Spark on Kubernetes</a>).</li>
+<li><strong>Spark: cost and what must move.</strong> The executor pods while the job runs, plus the input, output and shuffle data (<a href="https://spark.apache.org/docs/latest/running-on-kubernetes.html">Spark on Kubernetes</a>).</li>
+<li><strong>Spark: in-place resize.</strong> In-place resize of executor memory needs Kubernetes 1.33 or later (<a href="https://spark.apache.org/docs/latest/running-on-kubernetes.html">Spark on Kubernetes</a>).</li>
+<li><strong>Spark: growing volumes.</strong> Growing executor volumes needs <code>allowVolumeExpansion: true</code> on the <mark class="kw">StorageClass</mark> (<a href="https://spark.apache.org/docs/latest/running-on-kubernetes.html">Spark on Kubernetes</a>). A StorageClass tells Kubernetes how to create volumes.</li>
+<li><strong>Spark: recovering shuffle data.</strong> The plugin <code>KubernetesLocalDiskShuffleDataIO</code> lets a replacement executor recover shuffle data from a surviving volume (<a href="https://spark.apache.org/docs/latest/running-on-kubernetes.html">Spark on Kubernetes</a>).</li>
+<li><strong>Flink: class.</strong> Both. Pods on your cluster, or Amazon Managed Service for Apache Flink (<a href="https://docs.aws.amazon.com/managed-flink/latest/java/what-is.html">AWS</a>).</li>
+<li><strong>Flink: what you request.</strong> JobManager and TaskManager CPU and memory (<a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/deployment/resource-providers/native_kubernetes/">Flink native Kubernetes</a>, <a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/deployment/ha/kubernetes_ha/">Flink Kubernetes HA</a>).</li>
+<li><strong>Flink: where pods land.</strong> Node selectors and tolerations in a pod template (<a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/deployment/resource-providers/native_kubernetes/">Flink native Kubernetes</a>).</li>
+<li><strong>Flink: what you configure.</strong> A service account that can create pods and ConfigMaps, and a <mark class="kw-act">checkpoint</mark> folder that every pod can reach (<a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/deployment/resource-providers/native_kubernetes/">Flink native Kubernetes</a>, <a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/deployment/ha/kubernetes_ha/">Flink Kubernetes HA</a>).</li>
+<li><strong>Flink: how you check.</strong> Pod logs, and the Iceberg commit-age metric when the job writes to Iceberg (<a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/deployment/resource-providers/native_kubernetes/">Flink native Kubernetes</a>, <a href="https://iceberg.apache.org/docs/latest/flink-writes/">Iceberg Flink writes</a>).</li>
+<li><strong>Flink: cost and what must move.</strong> Always-on pods, and saved state that must survive an upgrade (<a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/deployment/resource-providers/native_kubernetes/">Flink native Kubernetes</a>, <a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/deployment/ha/kubernetes_ha/">Flink Kubernetes HA</a>).</li>
+<li><strong>Flink: the operator's objects.</strong> The Flink operator adds the <code>FlinkDeployment</code> object, which runs either one application or a session cluster. A session cluster is a Flink cluster that has no job of its own, and jobs are submitted to it after it starts. It also adds <code>FlinkSessionJob</code>, which runs one job on an existing session cluster (<a href="https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-stable/docs/concepts/overview/">Flink operator overview</a>, <a href="https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-stable/docs/custom-resource/overview/">custom resources</a>).</li>
+<li><strong>Flink: the operator's features.</strong> The operator also provides an <mark class="kw-act">admission</mark> webhook, stateful upgrades, rollbacks and an autoscaler. No detail of the autoscaler was found (<a href="https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-stable/docs/concepts/overview/">Flink operator overview</a>).</li>
+<li><strong>Beam: class.</strong> Both. A Beam program runs on your cluster through a runner, or on Dataflow.</li>
+<li><strong>Beam: what it asks.</strong> It asks whatever its runner asks, plus a place for user code to run (<a href="https://beam.apache.org/documentation/runtime/sdk-harness-config/">Beam SDK harness config</a>).</li>
+<li><strong>Beam: which runners.</strong> The runners with a Kubernetes page read for this page are Flink and Spark. What you request, where the pods land and how you check are those of the runner's engine, so read the Spark entry or the Flink entry.</li>
+<li><strong>Beam: the other environment types.</strong> <code>PROCESS</code> uses processes that the runner starts on each worker node. <code>EXTERNAL</code> sends the code to an outside service, for example a worker pool, which is a service that runs the Python workers. <code>LOOPBACK</code> runs the code in the submitting process, for testing only (<a href="https://beam.apache.org/documentation/runtime/sdk-harness-config/">Beam SDK harness config</a>).</li>
+<li><strong>Airflow: class.</strong> Both. Pods on your cluster, or Amazon MWAA and Google Managed Airflow (<a href="https://docs.aws.amazon.com/mwaa/latest/userguide/what-is-mwaa.html">MWAA</a>, <a href="https://cloud.google.com/composer/docs/composer-3/composer-overview">Google Managed Airflow</a>).</li>
+<li><strong>Airflow: what you request.</strong> A small always-on control plane, then one pod for each task with the Kubernetes executor (<a href="https://airflow.apache.org/docs/apache-airflow-providers-cncf-kubernetes/stable/kubernetes_executor.html">Airflow Kubernetes executor</a>).</li>
+<li><strong>Airflow: where pods land.</strong> The pod template and the pod operator's affinity and tolerations (<a href="https://airflow.apache.org/docs/apache-airflow-providers-cncf-kubernetes/stable/operators.html">Airflow KubernetesPodOperator</a>).</li>
+<li><strong>Airflow: what you configure.</strong> <mark class="kw">RBAC</mark>, which is the Kubernetes system of rights, to create pods, a place for DAG files, and persistent or remote logs (<a href="https://airflow.apache.org/docs/apache-airflow-providers-cncf-kubernetes/stable/kubernetes_executor.html">Airflow Kubernetes executor</a>).</li>
+<li><strong>Airflow: how you check.</strong> The pod events that the pod operator writes to the task log (<a href="https://airflow.apache.org/docs/apache-airflow-providers-cncf-kubernetes/stable/operators.html">Airflow KubernetesPodOperator</a>).</li>
+<li><strong>Airflow: cost and what must move.</strong> The task pods carry the cost (<a href="https://airflow.apache.org/docs/apache-airflow-providers-cncf-kubernetes/stable/kubernetes_executor.html">Airflow Kubernetes executor</a>).</li>
+<li><strong>Airflow: not known.</strong> Any limit on pods for each namespace, and how Airflow handles GPU tasks.</li>
+<li><strong>Airflow: optional parts.</strong> A worker and a triggerer are optional. A triggerer executes deferred tasks, and a basic installation that does not use them needs no triggerer (<a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/overview.html">Airflow architecture</a>).</li>
+<li><strong>Airflow with several teams.</strong> In a multi-team setup, each team's executor reads its own <code>[kubernetes_executor]</code> settings and namespace. The command <code>airflow kubernetes cleanup-pods --team &lt;team&gt;</code> refuses a namespace that another team's executor also uses, unless you pass <code>--allow-shared-namespace</code> (<a href="https://airflow.apache.org/docs/apache-airflow-providers-cncf-kubernetes/stable/kubernetes_executor.html">Airflow Kubernetes executor</a>).</li>
+<li><strong>Dagster: class.</strong> Both. Pods on your cluster, or Dagster+ Hybrid (<a href="https://docs.dagster.io/deployment/dagster-plus/hybrid">Dagster+ Hybrid</a>).</li>
+<li><strong>Dagster: what you request.</strong> The Helm chart's always-on parts, then one Job for each run. Dagster+ Hybrid suggests starting points: 0.25 vCPU and 1 GB RAM for the agent, 0.25 vCPU and 1 GB for the code server, and 4 vCPU with 8 to 16 GB for runs (<a href="https://docs.dagster.io/deployment/dagster-plus/hybrid">Dagster+ Hybrid</a>).</li>
+<li><strong>Dagster: where pods land and what you configure.</strong> <code>runK8sConfig</code> and the <code>dagster-k8s/config</code> tag (<a href="https://docs.dagster.io/deployment/oss/deployment-options/kubernetes/customizing-your-deployment">Dagster Kubernetes configuration</a>).</li>
+<li><strong>Dagster: how you check.</strong> <code>kubectl get jobs</code> shows the run Jobs (<a href="https://docs.dagster.io/deployment/oss/deployment-options/kubernetes/deploying-to-kubernetes">Dagster on Kubernetes</a>).</li>
+<li><strong>Dagster: cost and what must move.</strong> The run Jobs while they run (this page's reading), and the database.</li>
+<li><strong>Dagster: the database.</strong> Dagster's page says that in a real deployment users will likely want an external PostgreSQL database instead of the chart's own container (<a href="https://docs.dagster.io/deployment/oss/deployment-options/kubernetes/customizing-your-deployment">Dagster Kubernetes configuration</a>).</li>
+<li><strong>Kafka on the cluster: class.</strong> Both. Pods on your cluster with Strimzi (<a href="https://strimzi.io/docs/operators/latest/overview.html">Strimzi overview</a>).</li>
+<li><strong>Kafka on the cluster: what you request.</strong> Broker and controller pods with block-storage claims (<a href="https://strimzi.io/docs/operators/latest/deploying.html">Strimzi deploying</a>).</li>
+<li><strong>Kafka on the cluster: where pods land.</strong> A zone label for rack awareness (<a href="https://strimzi.io/docs/operators/latest/configuring.html">Strimzi configuring</a>).</li>
+<li><strong>Kafka on the cluster: what you configure.</strong> <code>broker.rack</code>, the replica selector, and the <mark class="kw-act">Drain</mark> Cleaner (<a href="https://strimzi.io/docs/operators/latest/configuring.html">Strimzi configuring</a>).</li>
+<li><strong>Kafka on the cluster: how you check.</strong> Whether replicas stay <mark class="kw-act">spread</mark> over racks, with Cruise Control (<a href="https://strimzi.io/docs/operators/latest/configuring.html">Strimzi configuring</a>).</li>
+<li><strong>Kafka on the cluster: cost and what must move.</strong> Block storage, and cross-zone traffic (<a href="https://strimzi.io/docs/operators/latest/configuring.html">Strimzi configuring</a>).</li>
+<li><strong>Kafka on the cluster: what Strimzi can add.</strong> Strimzi can also deploy Kafka Connect, which moves data between Kafka and other systems. It can deploy MirrorMaker 2, which copies topics between Kafka clusters. It can deploy Cruise Control, which rebalances partitions over brokers (<a href="https://strimzi.io/docs/operators/latest/overview.html">Strimzi overview</a>).</li>
+<li><strong>Kafka: fetch from the nearest replica.</strong> The feature comes from KIP-392, a Kafka Improvement Proposal. Its state on the page read is "Accepted" (<a href="https://cwiki.apache.org/confluence/spaces/KAFKA/pages/95653762/KIP-392+Allow+consumers+to+fetch+from+closest+replica">KIP-392</a>).</li>
+<li><strong>Kafka Connect Iceberg sink: commits.</strong> The sink can write to many tables. It commits every 5 minutes by default. It coordinates through a control topic, which is a Kafka topic that its tasks use to agree on commits (<a href="https://iceberg.apache.org/docs/latest/kafka-connect/">Iceberg Kafka Connect</a>).</li>
+<li><strong>Kafka Connect Iceberg sink: delivery.</strong> The sink gives exactly-once delivery, which means each message is written one time, through KIP-447. That needs Kafka 2.5 or later (<a href="https://iceberg.apache.org/docs/latest/kafka-connect/">Iceberg Kafka Connect</a>).</li>
+<li><strong>Pub/Sub: exactly-once delivery.</strong> Exactly-once delivery means that each message is delivered one time. Only pull subscriptions support it, and only within one cloud region (<a href="https://cloud.google.com/pubsub/docs/exactly-once-delivery">Pub/Sub exactly-once</a>).</li>
+<li><strong>Pub/Sub: at-least-once delivery.</strong> The BigQuery subscription supports at-least-once delivery (<a href="https://cloud.google.com/pubsub/docs/bigquery">Pub/Sub BigQuery subscription</a>). At-least-once means that a message can arrive twice, so a pod that reads it must cope with duplicates.</li>
+<li><strong>Kafka as a managed service: class.</strong> A managed service. You need an identity and a network path.</li>
+<li><strong>Kafka as a managed service: MSK.</strong> MSK uses IAM access control and multi-VPC private connectivity (<a href="https://docs.aws.amazon.com/msk/latest/developerguide/iam-access-control.html">MSK IAM access control</a>, <a href="https://docs.aws.amazon.com/msk/latest/developerguide/aws-access-mult-vpc.html">MSK multi-VPC</a>).</li>
+<li><strong>Kafka as a managed service: Google Cloud.</strong> Google Cloud's service uses Private Service Connect with SASL or mutual TLS (<a href="https://cloud.google.com/managed-service-for-apache-kafka/docs/overview">Google Cloud Managed Service for Apache Kafka</a>).</li>
+<li><strong>Kafka as a managed service: not known.</strong> MSK and Google's Kafka prices were not read.</li>
+<li><strong>Pub/Sub: class.</strong> A managed service (<a href="https://cloud.google.com/pubsub/docs/overview">Pub/Sub overview</a>).</li>
+<li><strong>Pub/Sub: what you request.</strong> Nothing for the service itself. A pull subscription needs subscriber pods, and an export subscription needs none (<a href="https://cloud.google.com/pubsub/docs/subscriber">Pub/Sub subscriber overview</a>).</li>
+<li><strong>Pub/Sub: where pods land.</strong> This page's reading: the same region as the data, because traffic between regions is billed at VPC network rates (<a href="https://cloud.google.com/pubsub/pricing">Pub/Sub pricing</a>).</li>
+<li><strong>Pub/Sub: what you configure.</strong> An IAM identity, and from GKE, Workload Identity Federation for GKE (<a href="https://cloud.google.com/pubsub/docs/overview">Pub/Sub overview</a>).</li>
+<li><strong>Pub/Sub: how you check.</strong> The backlog metric <code>pubsub.googleapis.com|subscription|num_undelivered_messages</code>, which the GKE tutorial scales on (<a href="https://cloud.google.com/kubernetes-engine/docs/tutorials/autoscaling-metrics">GKE tutorial</a>).</li>
+<li><strong>Pub/Sub: cost and what must move.</strong> $40 per TiB of throughput after the first 10 GiB a month (<a href="https://cloud.google.com/pubsub/pricing">Pub/Sub pricing</a>).</li>
+<li><strong>BigQuery: class.</strong> A managed service (<a href="https://cloud.google.com/bigquery/docs/introduction">BigQuery introduction</a>).</li>
+<li><strong>BigQuery: what you request.</strong> Reader pods for the Storage Read API, and this page's reading is one pod for each stream (<a href="https://cloud.google.com/bigquery/docs/reference/storage">BigQuery Storage Read API</a>).</li>
+<li><strong>BigQuery: where pods land.</strong> The same location as the dataset, because a read inside one location is free and a read between locations is billed (<a href="https://cloud.google.com/bigquery/pricing">BigQuery pricing</a>).</li>
+<li><strong>BigQuery: what you configure.</strong> An identity with the role <code>bigquery.readSessionUser</code> (<a href="https://cloud.google.com/bigquery/docs/reference/storage">BigQuery Storage Read API</a>).</li>
+<li><strong>BigQuery: how you check.</strong> This page's reading: to compare the location of the dataset with the location of the cluster.</li>
+<li><strong>BigQuery: cost and what must move.</strong> Streaming reads cost $1.10 per TiB, and an export to Cloud Storage lets pods read files instead (<a href="https://cloud.google.com/bigquery/pricing">BigQuery pricing</a>).</li>
+<li><strong>Snowflake: class.</strong> A managed service (<a href="https://docs.snowflake.com/en/user-guide/intro-key-concepts">Snowflake key concepts</a>).</li>
+<li><strong>Snowflake: what you request.</strong> Reader pods that run the Python connector. The warehouse is Snowflake's own.</li>
+<li><strong>Snowflake: where pods land.</strong> Not known, because no page read says where reader pods should run.</li>
+<li><strong>Snowflake: what you configure.</strong> A Snowflake user of type <code>SERVICE</code> with <code>WORKLOAD_IDENTITY</code>, and a projected token in the pod (<a href="https://docs.snowflake.com/en/user-guide/workload-identity-federation">Snowflake workload identity federation</a>).</li>
+<li><strong>Snowflake: how you check.</strong> This page's reading: that the token file exists at <code>token_file_path</code> and that the <code>SUBJECT</code> of the Snowflake user names the pod's namespace and service account.</li>
+<li><strong>Snowflake: cost and what must move.</strong> An X-Small warehouse uses 1 credit per hour, and the price of a credit was not read (<a href="https://docs.snowflake.com/en/user-guide/warehouses-overview">Snowflake warehouses</a>).</li>
+<li><strong>Snowflake: a way out.</strong> An unload to files lets pods read files instead.</li>
+<li><strong>Ray: class.</strong> Both. <mark class="kw-tool">KubeRay</mark> runs each Ray node as a pod, with a head pod and worker pods (<a href="https://docs.ray.io/en/latest/cluster/kubernetes/index.html">Ray on Kubernetes</a>).</li>
+<li><strong>Ray: the custom resources.</strong> KubeRay adds the custom resources <code>RayCluster</code>, <code>RayJob</code> and <code>RayService</code> (<a href="https://docs.ray.io/en/latest/cluster/kubernetes/index.html">Ray on Kubernetes</a>).</li>
+<li><strong>Ray: the managed version.</strong> Anyscale is the managed Ray platform.</li>
+<li><strong>Ray: KubeRay in this blog.</strong> <a href="deep-dives/d03-multischeduler.html#d02-1">How a Pod finds its scheduler</a> in Deep dive 3 explains KubeRay.</li>
+<li><strong>Data lake: class.</strong> Both. A lake is files in a bucket and engines in your pods.</li>
+<li><strong>Data lake: what you request.</strong> Pods for the engines.</li>
+<li><strong>Data lake: where pods land.</strong> This page's reading: the same region as the bucket, because reads from another region cost transfer fees.</li>
+<li><strong>Data lake: what you configure.</strong> This page's reading: read-only access for training pods and one write path for each table.</li>
+<li><strong>Data lake: how you check.</strong> The route table and the access rules of the pods' subnet and role (this page's reading).</li>
+<li><strong>Data lake: cost.</strong> Reads from the bucket.</li>
+<li><strong>Data warehouse: class.</strong> A managed service. A data warehouse such as BigQuery or Snowflake is managed only, and the BigQuery and Snowflake entries cover it.</li>
+<li><strong>Parquet: class.</strong> This page's reading: both. Files in object storage that you connect to, plus reader pods or loader workers.</li>
+<li><strong>Parquet: what you request.</strong> Reader pods or loader workers. The number of files and row groups limits how many can work without overlap (this page's reading).</li>
+<li><strong>Parquet: where pods land.</strong> The same region as the bucket (this page's reading).</li>
+<li><strong>Parquet: what you configure.</strong> Read permission on the data folder.</li>
+<li><strong>Parquet: how you check.</strong> Count the files and the row groups of the table (this page's reading).</li>
+<li><strong>Parquet: cost.</strong> Reads from the bucket.</li>
+<li><strong>Parquet: no server.</strong> Parquet itself runs no server of its own (<a href="https://raw.githubusercontent.com/apache/parquet-format/master/README.md">Parquet format</a>).</li>
+<li><strong>Iceberg: class.</strong> This page's reading: both. Files in object storage that you connect to, plus pods for clean-up jobs and a catalog to reach.</li>
+<li><strong>Iceberg: what you request.</strong> Pods for clean-up jobs, which are compaction and snapshot expiry. Compaction rewrites many small files as fewer large files.</li>
+<li><strong>Iceberg: where pods land.</strong> The same region as the bucket (this page's reading).</li>
+<li><strong>Iceberg: what you configure.</strong> A catalog setting and an IAM permission (this page's reading), read permission for training pods, write permission for the clean-up jobs.</li>
+<li><strong>Iceberg: how you check.</strong> For a Flink writer, the commit-age metric.</li>
+<li><strong>Iceberg: cost.</strong> Old files stay in the bucket until snapshots are expired (<a href="https://iceberg.apache.org/docs/latest/maintenance/">Iceberg maintenance</a>).</li>
+<li><strong>Iceberg with a Flink writer.</strong> If a Flink job writes the table, keep the last snapshot that the Flink job created, and delete only orphan files that are old enough, or the job's state can be corrupted (<a href="https://iceberg.apache.org/docs/latest/flink-writes/">Iceberg Flink writes</a>).</li>
+<li><strong>Delta Lake: class.</strong> This page's reading: both. Files in object storage that you connect to, plus pods for the clean-up job.</li>
+<li><strong>Delta Lake: what you request.</strong> Pods for <code>vacuum</code>, the clean-up job.</li>
+<li><strong>Delta Lake: where pods land.</strong> The same region as the bucket (this page's reading).</li>
+<li><strong>Delta Lake: what you configure.</strong> Read permission on the table folder, and write permission for the clean-up job.</li>
+<li><strong>Delta Lake: how you check.</strong> Not known, because no metric for Delta was read.</li>
+<li><strong>Delta Lake: cost.</strong> Old files stay in the bucket until <code>vacuum</code> removes them after the retention period, 7 days by default (<a href="https://raw.githubusercontent.com/delta-io/delta/master/PROTOCOL.md">Delta protocol</a>).</li>
+</ul>
+<h3 id="d-data-platforms-appendix-b-parquet-in-detail">Appendix B. Parquet in detail</h3>
+<p><strong>This appendix holds the Parquet file layout.</strong> None of it changes what you request or configure, so none of it is in the main body. <a href="deep-dives/d18-data-pipeline-platforms-step-3.html#d18-5">Lakes, warehouses and table formats</a> has the one sentence that matters on Kubernetes.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>The layout.</strong> A file starts with the 4-byte magic number <code>PAR1</code>. Then come the column chunks of the first row group, then those of the next row group, and so on. After the data come the file metadata, a 4-byte length of the metadata, and <code>PAR1</code> again (<a href="https://raw.githubusercontent.com/apache/parquet-format/master/README.md">Parquet format</a>).</li>
+</ul>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/d18-parquet-layout.svg" data-title="Parquet file layout" aria-label="Open diagram full screen: Parquet file layout"><img src="diagrams/extra/d18-parquet-layout.svg" alt="Diagram: Parquet file layout" width="1180" height="584" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<ul>
+<li><strong>Why the metadata is last.</strong> The format page says the file metadata is written after the data to allow single-pass writing. Readers first read the metadata to find the column chunks they want, and then read those chunks one after the other (<a href="https://raw.githubusercontent.com/apache/parquet-format/master/README.md">Parquet format</a>).</li>
+<li><strong>Row group, column chunk and page.</strong> A row group is a horizontal slice of the rows, and the format guarantees no physical structure for it. It holds one column chunk for each column. A column chunk is contiguous in the file, and it is divided into pages (<a href="https://raw.githubusercontent.com/apache/parquet-format/master/README.md">Parquet format</a>).</li>
+<li><strong>Units of parallelization.</strong> The format page lists the file or row group for MapReduce, an older way to process data in parallel, the column chunk for I/O, and the page for encoding and compression (<a href="https://raw.githubusercontent.com/apache/parquet-format/master/README.md">Parquet format</a>).</li>
+<li><strong>The size advice is written for HDFS.</strong> The page recommends large row groups of 512 MB to 1 GB. Its optimized read setup is 1 GB row groups, a 1 GB HDFS block size and one HDFS block for each file. It recommends 8 KB for page sizes. HDFS is the Hadoop distributed file system. This advice was written for HDFS, and no source read gives a size for object storage (<a href="https://raw.githubusercontent.com/apache/parquet-format/master/README.md">Parquet format</a>).</li>
+<li><strong>Skipping.</strong> Readers can skip pages they do not need, and files can carry an optional column index that helps skip pages (<a href="https://raw.githubusercontent.com/apache/parquet-format/master/README.md">Parquet format</a>).</li>
+</ul>
+<h3 id="d-data-platforms-appendix-c-iceberg-and-delta-lake-in-detail">Appendix C. Iceberg and Delta Lake in detail</h3>
+<p><strong>This appendix holds the metadata structure of the two table formats.</strong> The main body keeps only what changes a Kubernetes job: snapshots, the catalog, and clean-up.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>Iceberg: the layers.</strong> Table state lives in metadata files. Every change creates a new metadata file and replaces the old one with an atomic swap. A snapshot is the state of the table at one moment. In versions 1 to 3, the manifests of a snapshot are listed in a manifest list. Version 4 replaces the manifest list with a root manifest. Each manifest has a row for each data file (<a href="https://iceberg.apache.org/spec/">Iceberg spec</a>).</li>
+<li><strong>Iceberg: concurrency.</strong> A writer creates the new metadata file on the assumption that the table has not changed. It commits by swapping the pointer, and if the table moved, it retries on the new version. Each successful commit gets a sequence number, which is a counter that grows with each commit and tells how old data and delete files are (<a href="https://iceberg.apache.org/spec/">Iceberg spec</a>).</li>
+<li><strong>Iceberg: row-level deletes.</strong> The current way to record deleted rows is a deletion vector, from version 3 on. It is a compact list of the deleted row positions in one file (<a href="https://iceberg.apache.org/spec/">Iceberg spec</a>).</li>
+<li><strong>Iceberg: what the file system must do.</strong> The Iceberg specification asks only that a file system support in-place writes, seekable reads and deletes. It says these are compatible with object stores such as S3 (<a href="https://iceberg.apache.org/spec/">Iceberg spec</a>).</li>
+<li><strong>Iceberg: relative locations.</strong> Version 4 adds relative locations in metadata, so a table can move without rewriting its metadata files (<a href="https://iceberg.apache.org/spec/">Iceberg spec</a>).</li>
+<li><strong>Delta Lake: the log.</strong> The <code>_delta_log</code> folder holds one JSON file for each commit, named with a zero-padded version number, such as <code>00000000000000000042.json</code>. <mark class="kw-act">Checkpoint</mark> files such as <code>00000000000000000042.checkpoint.parquet</code> sit in the same folder, and a <code>_last_checkpoint</code> file points to the latest one (<a href="https://raw.githubusercontent.com/delta-io/delta/master/PROTOCOL.md">Delta protocol</a>).</li>
+<li><strong>Delta Lake: ACID.</strong> The Delta protocol describes how to bring ACID properties to files in a file system or object store (<a href="https://raw.githubusercontent.com/delta-io/delta/master/PROTOCOL.md">Delta protocol</a>). ACID means a change is applied completely or not at all, and readers never see half of it.</li>
+<li><strong>Delta Lake: concurrency.</strong> Delta uses multi-version concurrency control, which means that a writer adds a new version and does not change the files that readers use. Old files stay until <code>vacuum</code> removes them. A table has a single serial history of atomic versions, numbered with whole numbers (<a href="https://raw.githubusercontent.com/delta-io/delta/master/PROTOCOL.md">Delta protocol</a>).</li>
+<li><strong>Delta Lake: readers and time travel.</strong> Delta adds snapshot isolation for reads, which means that a reader sees one consistent version while writers commit (<a href="https://raw.githubusercontent.com/delta-io/delta/master/PROTOCOL.md">Delta protocol</a>). Time travel means reading a table as it was at an earlier version. Delta's introduction lists it for reproducible machine learning experiments (<a href="https://docs.delta.io/latest/delta-intro.html">Delta intro</a>). No Delta syntax for reading a past version was read for this page.</li>
+<li><strong>Delta Lake: catalog-managed commits.</strong> The protocol describes catalog-managed tables, in which a catalog ratifies a commit. It says a catalog can use PUT-if-absent, a write that succeeds only if no object with that name exists yet, to do so (<a href="https://raw.githubusercontent.com/delta-io/delta/master/PROTOCOL.md">Delta protocol</a>). No Delta page read covers Delta's multi-writer needs on S3.</li>
+<li><strong>Side by side.</strong> The table sums up the two formats as the sources describe them.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Iceberg</th>
+<th>Delta Lake</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Where the table state lives</td>
+<td>metadata files, swapped atomically</td>
+<td>the <code>_delta_log</code> folder</td>
+</tr>
+<tr>
+<td>Unit of a change</td>
+<td>a snapshot</td>
+<td>a version (one JSON file)</td>
+</tr>
+<tr>
+<td>Readers</td>
+<td>use the snapshot current at load time, no locks</td>
+<td>read a consistent snapshot</td>
+</tr>
+<tr>
+<td>Clean-up of old files</td>
+<td>expire snapshots, remove orphan files</td>
+<td><code>vacuum</code> after a retention period (default 7 days)</td>
+</tr>
+<tr>
+<td>Catalog</td>
+<td>Iceberg's catalogs load tables by name. The pointer to the current metadata file lives in a metastore or a database, or in a file system with atomic rename (a deprecated scheme)</td>
+<td>not needed to read, because the table is self-describing</td>
+</tr>
+</tbody>
+</table>
+<h3 id="d-data-platforms-appendix-d-lake-warehouse-and-lakehouse">Appendix D. Lake, warehouse and lakehouse</h3>
+<p><strong>This appendix holds the definitions and one team's argument.</strong> The words matter for conversations with data teams. They do not change a Kubernetes object.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>Data lake.</strong> AWS describes it as a centralized repository for structured and unstructured data at any scale. You can store data as it is, without first giving it a structure. The schema is not defined when the data is captured (<a href="https://aws.amazon.com/what-is/data-lake/">AWS data lake</a>).</li>
+<li><strong>Data warehouse.</strong> AWS describes it as a central repository of information to analyze. Data flows in from transactional systems and other sources. The structure and schema are defined in advance, to make SQL queries fast (<a href="https://aws.amazon.com/what-is/data-warehouse/">AWS data warehouse</a>, <a href="https://aws.amazon.com/what-is/data-lake/">AWS data lake</a>).</li>
+<li><strong>Lakehouse.</strong> A 2021 paper by Armbrust, Ghodsi, Xin and Zaharia, all from Databricks, argues for this pattern (<a href="https://www.cidrdb.org/cidr2021/papers/cidr2021_paper17.pdf">lakehouse paper</a>). It says that open formats such as Parquet plus a metadata layer can serve both warehouse and machine learning uses. It also says that none of the leading machine learning systems, such as TensorFlow, PyTorch and XGBoost, work well on top of warehouses, and that reading data through ODBC or JDBC is inefficient. It is a Databricks-authored argument, not a neutral survey.</li>
+<li><strong>The paper's four problems.</strong> It names these problems of a two-tier architecture, where a data lake feeds a separate warehouse: reliability, data staleness, limited support for advanced analytics, and total cost of ownership (<a href="https://www.cidrdb.org/cidr2021/papers/cidr2021_paper17.pdf">lakehouse paper</a>).</li>
+</ul>
+<h3 id="d-data-platforms-appendix-e-prices-and-limits-with-the-date-each-was-read">Appendix E. Prices and limits, with the date each was read</h3>
+<p><strong>This appendix lists every price and limit on this page.</strong> Prices change, so each row names its source and the date it was read. A price marked "not read" was not found in the pages read. The three EC2 rows come from a copy of the AWS EC2 pricing page that was saved on 2026-11-20. A fetch on 2026-11-22 returned that page without the price rows, so those rows were not re-checked. Every other row was read on 2026-11-22.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>Prices in one table.</strong> The table has the value and the source for each row.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+<th>Date read</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EC2 data between zones in one Region</td>
+<td>$0.01 per GB in each direction</td>
+<td>2026-11-20, not re-checked</td>
+<td><a href="https://aws.amazon.com/ec2/pricing/on-demand/">AWS EC2 pricing</a></td>
+</tr>
+<tr>
+<td>EC2 data within one zone</td>
+<td>free</td>
+<td>2026-11-20, not re-checked</td>
+<td><a href="https://aws.amazon.com/ec2/pricing/on-demand/">AWS EC2 pricing</a></td>
+</tr>
+<tr>
+<td>S3 and other listed services to EC2 in one Region</td>
+<td>free, but PrivateLink, NAT Gateway and Transit Gateway in the path are charged</td>
+<td>2026-11-20, not re-checked</td>
+<td><a href="https://aws.amazon.com/ec2/pricing/on-demand/">AWS EC2 pricing</a></td>
+</tr>
+<tr>
+<td>NAT gateway, US East (Ohio) example</td>
+<td>$0.045 per hour and $0.045 per GB processed</td>
+<td>2026-11-22</td>
+<td><a href="https://aws.amazon.com/vpc/pricing/">AWS VPC pricing</a></td>
+</tr>
+<tr>
+<td>Gateway endpoint for S3 or DynamoDB</td>
+<td>no additional charge</td>
+<td>2026-11-22</td>
+<td><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html">AWS gateway endpoints</a></td>
+</tr>
+<tr>
+<td>Pub/Sub throughput</td>
+<td>first 10 GiB a month free, then $40 per TiB</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/pubsub/pricing">Pub/Sub pricing</a></td>
+</tr>
+<tr>
+<td>Pub/Sub BigQuery and Cloud Storage subscriptions</td>
+<td>$50 per TiB</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/pubsub/pricing">Pub/Sub pricing</a></td>
+</tr>
+<tr>
+<td>Pub/Sub zone data transfer</td>
+<td>no fees</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/pubsub/pricing">Pub/Sub pricing</a></td>
+</tr>
+<tr>
+<td>BigQuery Storage Read API reads</td>
+<td>$1.10 per TiB; the first 300 TiB a month free</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/pricing">BigQuery pricing</a></td>
+</tr>
+<tr>
+<td>BigQuery read inside one location</td>
+<td>free</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/pricing">BigQuery pricing</a></td>
+</tr>
+<tr>
+<td>BigQuery read between locations on one continent</td>
+<td>$0.01 per GiB, unless a free case applies</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/pricing">BigQuery pricing</a></td>
+</tr>
+<tr>
+<td>BigQuery read between continents</td>
+<td>$0.08 per GiB; $0.15 per GiB when Australia is one end</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/pricing">BigQuery pricing</a></td>
+</tr>
+<tr>
+<td>BigQuery batch export</td>
+<td>free in the shared slot pool, up to 50 TiB a day</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/pricing">BigQuery pricing</a></td>
+</tr>
+<tr>
+<td>BigQuery on-demand queries</td>
+<td>the first 1 TiB a month free; then $6.25 per TiB a month for each account</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/pricing">BigQuery pricing</a></td>
+</tr>
+<tr>
+<td>Snowflake X-Small warehouse (first generation)</td>
+<td>1 credit per hour; per-second billing, 60-second minimum each start</td>
+<td>2026-11-22</td>
+<td><a href="https://docs.snowflake.com/en/user-guide/warehouses-overview">Snowflake warehouses</a></td>
+</tr>
+<tr>
+<td>BigQuery Storage Read API general network usage, row "Data Transfer to Worldwide destinations (excluding Asia and Australia)"</td>
+<td>$0.12 per GiB for the first TiB a month for each account. The saved text does not say which reader locations the row covers, so this page does not interpret it</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/pricing">BigQuery pricing</a></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Limits and gaps.</strong> The table lists limits that were read, and prices that were not read.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+<th>Date read</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EKS Pod Identity associations</td>
+<td>up to 5,000 for each cluster</td>
+<td>2026-11-22</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">EKS Pod Identity</a></td>
+</tr>
+<tr>
+<td>BigQuery read session</td>
+<td>lasts at least 6 hours</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/docs/reference/storage">BigQuery Storage Read API</a></td>
+</tr>
+<tr>
+<td>BigQuery read stream</td>
+<td>closed when it gets no read request for more than 1 hour</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/docs/reference/storage">BigQuery Storage Read API</a></td>
+</tr>
+<tr>
+<td>BigQuery export file</td>
+<td>at most 1 GB of logical table data in one file</td>
+<td>2026-11-22</td>
+<td><a href="https://cloud.google.com/bigquery/docs/exporting-data">BigQuery export</a></td>
+</tr>
+<tr>
+<td>Snowflake price of a credit; Snowflake data-egress price</td>
+<td>not read</td>
+<td>not applicable</td>
+<td>not known</td>
+</tr>
+<tr>
+<td>MSK and Google managed Kafka prices</td>
+<td>not read</td>
+<td>not applicable</td>
+<td>not known</td>
+</tr>
+<tr>
+<td>AWS price for a pod on EKS to read from BigQuery or Snowflake</td>
+<td>not read</td>
+<td>not applicable</td>
+<td>not known</td>
+</tr>
+</tbody>
+</table>
+<h3 id="d-data-platforms-appendix-f-managed-counterparts-in-one-list">Appendix F. Managed counterparts in one list</h3>
+<p><strong>This appendix lists the managed version of each tool, and what stays in your cluster.</strong> One point for each.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>Amazon EMR on EKS.</strong> Managed Spark that runs on your EKS cluster. A virtual cluster is one namespace of your cluster. This page's reading: your nodes and pods stay in your cluster (<a href="https://docs.aws.amazon.com/emr/latest/EMR-on-EKS-DevelopmentGuide/how-it-works.html">EMR on EKS</a>).</li>
+<li><strong>Amazon Managed Service for Apache Flink.</strong> Runs Flink applications for you. This page's reading: none of its Flink pods are in your cluster (<a href="https://docs.aws.amazon.com/managed-flink/latest/java/what-is.html">AWS</a>).</li>
+<li><strong>Dataflow.</strong> Google's managed runner for Beam. It allocates worker VMs and deletes them when the job ends (<a href="https://cloud.google.com/dataflow/docs/overview">Dataflow</a>).</li>
+<li><strong>Amazon MWAA and Google Managed Airflow.</strong> Managed Airflow on AWS and on Google Cloud. Google's page says Cloud Composer is being renamed (<a href="https://docs.aws.amazon.com/mwaa/latest/userguide/what-is-mwaa.html">MWAA</a>, <a href="https://cloud.google.com/composer/docs/composer-3/composer-overview">Google Managed Airflow</a>).</li>
+<li><strong>Dagster+ Hybrid.</strong> Dagster+ runs the control plane. An agent that you run starts your code in your containers (<a href="https://docs.dagster.io/deployment/dagster-plus/hybrid">Dagster+ Hybrid</a>).</li>
+<li><strong>Amazon MSK and Google Cloud Managed Service for Apache Kafka.</strong> Managed Kafka. Your clients stay in your cluster (<a href="https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html">Amazon MSK</a>, <a href="https://cloud.google.com/managed-service-for-apache-kafka/docs/overview">Google Cloud Managed Service for Apache Kafka</a>).</li>
+<li><strong>Google Cloud Managed Service for Apache Kafka: tiered storage.</strong> The service uses tiered storage. It combines a limited amount of fast local disk on the brokers with remote storage that costs less and needs no pre-provisioning (<a href="https://cloud.google.com/managed-service-for-apache-kafka/docs/overview">Google Cloud Managed Service for Apache Kafka</a>).</li>
+<li><strong>Confluent for Kubernetes and Confluent Cloud.</strong> The operator manages self-managed Confluent Platform in your cluster. It does not manage Confluent Cloud (<a href="https://docs.confluent.io/operator/current/overview.html">Confluent for Kubernetes</a>).</li>
+<li><strong>Snowpark Container Services.</strong> Runs your containers on Snowflake's nodes, in compute pools (<a href="https://docs.snowflake.com/en/developer-guide/snowpark-container-services/overview">Snowpark Container Services</a>).</li>
+<li><strong>Anyscale.</strong> The managed Ray platform. Its page says it can deploy Ray clusters on your existing Kubernetes infrastructure (<a href="https://docs.ray.io/en/latest/cluster/kubernetes/index.html">Ray on Kubernetes</a>).</li>
+</ul>
+<h3 id="d-data-platforms-appendix-g-words">Appendix G. Words</h3>
+<p><strong>This appendix explains words that mean different things in different places.</strong> Each point is one word.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>Snapshot.</strong> An Iceberg snapshot is the state of a table at one moment (<a href="https://iceberg.apache.org/spec/">Iceberg spec</a>). A BigQuery table snapshot is a read-only, point-in-time copy of a table (<a href="https://cloud.google.com/bigquery/docs/storage_overview">BigQuery storage overview</a>). A volume snapshot is a copy of a storage volume. They are three different things.</li>
+<li><strong>Partition.</strong> A Kafka partition is a slice of a topic. A table partition is a way to divide a table by column values. A folder partition is a folder named after a column value, and PyArrow understands such folders (<a href="https://arrow.apache.org/docs/python/dataset.html">PyArrow datasets</a>). These are three different things.</li>
+<li><strong>Checkpoint.</strong> A Flink <mark class="kw-act">checkpoint</mark> is a saved copy of a job's state (<a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/fault-tolerance/checkpointing/">Flink checkpointing</a>). A training checkpoint is a saved copy of a model's weights. A Delta checkpoint file is a summary of the log (<a href="https://raw.githubusercontent.com/delta-io/delta/master/PROTOCOL.md">Delta protocol</a>). An Iceberg commit is a new metadata pointer. These are different things.</li>
+<li><strong>Operator, custom resource and control loop.</strong> An operator works through custom resources. A custom resource is an object type that you add to the Kubernetes API, for example a <code>SparkApplication</code>. Operators follow the control loop, which is the Kubernetes habit of comparing the wanted state with the real state and fixing the difference (<a href="https://kubernetes.io/docs/concepts/extend-kubernetes/operator/">Kubernetes operator pattern</a>).</li>
+<li><strong>Celery.</strong> Celery is a Python system that hands tasks to long-running worker processes. Airflow's Celery executor uses it (<a href="https://airflow.apache.org/docs/apache-airflow-providers-cncf-kubernetes/stable/kubernetes_executor.html">Airflow Kubernetes executor</a>).</li>
+<li><strong>Redis.</strong> Redis is an in-memory data store. The Airflow page names it as an additional component that the Celery executor needs and the Kubernetes executor does not (<a href="https://airflow.apache.org/docs/apache-airflow-providers-cncf-kubernetes/stable/kubernetes_executor.html">Airflow Kubernetes executor</a>).</li>
+<li><strong>Catalog.</strong> In Iceberg, a catalog lets SQL commands manage tables and load them by name (<a href="https://iceberg.apache.org/docs/latest/spark-getting-started/">Iceberg Spark getting started</a>). The Iceberg spec describes where the pointer to the current metadata file lives: in a file system with atomic rename, or in a metastore or a database (<a href="https://iceberg.apache.org/spec/">Iceberg spec</a>).</li>
+<li><strong>Shard.</strong> One slice of a dataset that one reader handles.</li>
+<li><strong>Consumer group and offset.</strong> A consumer group is a set of consumers that share a topic. An offset is a message's position in a partition. <mark class="kw-tool">KEDA</mark> scales on the lag, which is the number of messages that a group has not read yet (<a href="https://keda.sh/docs/latest/scalers/apache-kafka/">KEDA Kafka scaler</a>).</li>
+<li><strong>Row group.</strong> A horizontal slice of a Parquet file (<a href="https://raw.githubusercontent.com/apache/parquet-format/master/README.md">Parquet format</a>).</li>
+<li><strong>Words and units.</strong> A GiB is 1,024 x 1,024 x 1,024 bytes, and a TiB is 1,024 GiB. BigQuery and AWS price in GiB and TiB in some places and in GB in others, so read the unit before you compare two prices.</li>
+</ul>
+<h3 id="d-data-platforms-appendix-h-calls-and-options-for-reading-data">Appendix H. Calls and options for reading data</h3>
+<p><strong>This appendix holds the calls and options for reading data.</strong> None of them changes what you request or configure on Kubernetes, so none is in the main body. Each point is one call or one option.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>BigQuery: export formats.</strong> Export writes CSV, JSON, Avro or Parquet. A single file holds at most 1 GB of logical table data, so you must use a wildcard to get many files (<a href="https://cloud.google.com/bigquery/docs/exporting-data">BigQuery export</a>).</li>
+<li><strong>Snowflake: Python connector batches.</strong> <code>fetch_pandas_batches</code> returns batches as pandas data frames, and <code>fetch_arrow_batches</code> returns them as PyArrow tables (<a href="https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-api">Snowflake connector API</a>).</li>
+<li><strong>Snowflake: the PyArrow version.</strong> The pandas methods of the Python connector need PyArrow 14.0.1 or later (<a href="https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-pandas">Snowflake pandas</a>).</li>
+<li><strong>Snowflake: the Spark connector.</strong> The Spark connector moves data both ways, and the Spark cluster can be self-hosted (<a href="https://docs.snowflake.com/en/user-guide/spark-connector-overview">Snowflake Spark connector</a>).</li>
+<li><strong>Snowflake: unload to files.</strong> <code>COPY INTO &lt;location&gt;</code> unloads a table or a query to files, with the options <code>PARTITION BY</code> and <code>MAX_FILE_SIZE</code> (<a href="https://docs.snowflake.com/en/user-guide/data-unload-overview">Snowflake unload</a>).</li>
+<li><strong>PyArrow datasets.</strong> They read Parquet with column selection and row <mark class="kw-act">filters</mark>. They also understand folders that are partitions of the data (<a href="https://arrow.apache.org/docs/python/dataset.html">PyArrow datasets</a>).</li>
+<li><strong>PyIceberg.</strong> It scans a table with <code>row_filter</code> and <code>selected_fields</code> and returns Arrow data (<a href="https://py.iceberg.apache.org/api/">PyIceberg</a>).</li>
+<li><strong>delta-rs.</strong> The <code>deltalake</code> package reads Delta tables (<a href="https://raw.githubusercontent.com/delta-io/delta-rs/main/README.md">delta-rs</a>).</li>
+<li><strong>Ray Data.</strong> It reads Parquet and Iceberg tables. It reads BigQuery with <code>read_bigquery</code>, and it reads Snowflake with <code>read_sql</code> and the Snowflake Python connector (<a href="https://docs.ray.io/en/latest/data/loading-data.html">Ray loading data</a>). The Ray loading page read does not say whether Ray Data reads Delta tables.</li>
+<li><strong>Hugging Face: streaming and shards.</strong> With <code>streaming=True</code>, Hugging Face reads a dataset while you iterate over it. <code>to_iterable_dataset(num_shards=64)</code> splits a dataset into shards, and a PyTorch <code>DataLoader</code> with 4 workers then gets 16 shards for each worker. For a Parquet dataset with few files, <code>reshard()</code> splits by row group instead of by file (<a href="https://huggingface.co/docs/datasets/stream">Hugging Face streaming</a>).</li>
+<li><strong>Kubeflow Trainer: the data cache.</strong> The distributed data cache is built on Apache Arrow and Apache DataFusion. It streams tensors to GPU nodes and moves preprocessing to CPU workloads. A tensor is a block of numbers that a model takes in. Apache Arrow is a format for tables in memory. Apache DataFusion is a query engine (<a href="https://www.kubeflow.org/docs/components/trainer/overview/">Kubeflow Trainer</a>).</li>
+<li><strong>PyTorch DataLoader: pinned memory.</strong> <code>pin_memory=True</code> puts batches in pinned memory for a faster copy to the GPU. Pinned memory is a kind of CPU memory that makes that copy faster (<a href="https://docs.pytorch.org/docs/2.15/data.html">PyTorch data</a>).</li>
+</ul></div>
+    </div>
+    <aside class="companion" aria-label="Reading progress and key terms"></aside>
+  </div>
+  <nav class="pager" aria-label="Steps"><a class="prev" href="deep-dives/d18-data-pipeline-platforms-step-4.html">← Step 4: Reaching managed services from …</a><a class="next" href="deep-dives/d18-data-pipeline-platforms-path.html">Done. Back to the path →</a></nav>
+</article>
+    <footer>
+      <p>Facts about Kubernetes, Kueue and AWS reflect public documentation at the time of writing.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt">
+  <div class="vbar">
+    <span class="vt" id="vt"></span>
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zfit">Fit</button>
+    <button type="button" id="z100">100%</button>
+    <a id="vraw" href="#" target="_blank" rel="noopener">Open SVG</a>
+    <button type="button" id="vclose">Close (Esc)</button>
+  </div>
+  <div class="stage" id="stage"><img id="vimg" alt=""></div>
+  <div class="vhelp">Scroll or pinch to zoom · drag to pan · double-click to zoom in</div>
+</div>
+
+<script>
+// Accordions: expand / collapse all, and open the right item when a link points inside one.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".acc-tools button");
+  if (!b) return;
+  var open = b.getAttribute("data-acc") === "open";
+  b.closest(".acc-region").querySelectorAll("details.acc").forEach(function (d) { d.open = open; });
+});
+function openToHash() {
+  if (!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!el) return;
+  var d = el.closest("details.acc"), changed = false;
+  while (d) { if (!d.open) { d.open = true; changed = true; } d = d.parentElement && d.parentElement.closest("details.acc"); }
+  if (changed) setTimeout(function () { el.scrollIntoView({block: "start"}); }, 0);
+}
+window.addEventListener("hashchange", openToHash);
+window.addEventListener("load", openToHash);
+
+(function () {
+  var viewer = document.getElementById('viewer'), stage = document.getElementById('stage'),
+      img = document.getElementById('vimg'), vt = document.getElementById('vt'), raw = document.getElementById('vraw');
+  var s = 1, x = 0, y = 0, lastFocus = null, pts = new Map(), pinch = null;
+
+  function apply() {
+    var n = natural();
+    img.style.width = (n.w * s) + 'px'; img.style.height = (n.h * s) + 'px';
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+  }
+  var nat = null;
+  function natural() { return nat || { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 }; }
+  function fit() {
+    var n = natural(), r = stage.getBoundingClientRect();
+    s = Math.min(r.width / n.w, r.height / n.h) * 0.98;
+    x = (r.width - n.w * s) / 2; y = (r.height - n.h * s) / 2; apply();
+  }
+  function zoomAt(f, cx, cy) {
+    var ns = Math.min(12, Math.max(0.05, s * f));
+    x = cx - (cx - x) * (ns / s); y = cy - (cy - y) * (ns / s); s = ns; apply();
+  }
+  function center(f) { var r = stage.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); }
+
+  function open(src, title, btn) {
+    lastFocus = btn; vt.textContent = title; raw.href = src;
+    viewer.classList.add('on'); document.body.style.overflow = 'hidden';
+    nat = null; img.style.width = ''; img.style.height = '';
+    img.onload = function () {
+      nat = { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 };
+      fit();
+      if (s < 1) { var r = stage.getBoundingClientRect(); s = 1; x = 16; y = Math.max(16, (r.height - nat.h) / 2); apply(); }
+    };
+    img.src = src; if (img.complete && img.naturalWidth) img.onload();
+    document.getElementById('vclose').focus();
+  }
+  function close() {
+    viewer.classList.remove('on'); document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+
+  document.querySelectorAll('.diagram .open').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.dataset.src, b.dataset.title, b); });
+  });
+  document.getElementById('vclose').addEventListener('click', close);
+  document.getElementById('zin').addEventListener('click', function () { center(1.4); });
+  document.getElementById('zout').addEventListener('click', function () { center(1 / 1.4); });
+  document.getElementById('zfit').addEventListener('click', fit);
+  document.getElementById('z100').addEventListener('click', function () {
+    var r = stage.getBoundingClientRect(); zoomAt(1 / s, r.width / 2, r.height / 2);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('on')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') center(1.25);
+    else if (e.key === '-') center(0.8);
+    else if (e.key === '0') fit();
+  });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault(); var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect(); zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+  });
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('drag');
+    if (pts.size === 2) { var a = Array.from(pts.values()); pinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts.has(e.pointerId)) return;
+    var p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), r = stage.getBoundingClientRect();
+      zoomAt(d / pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); pinch = d;
+    } else if (pts.size === 1) { x += dx; y += dy; apply(); }
+  });
+  function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  window.addEventListener('resize', function () { if (viewer.classList.contains('on')) fit(); });
+
+
+  // Inline diagrams: real size (readable 12px text) unless the diagram is narrower than the column.
+  function sizeInline(im) {
+    var w = im.naturalWidth, box = im.parentElement.clientWidth - 28;
+    if (!w) return;
+    im.style.width = (w > box ? w : Math.min(w * 1.25, box)) + 'px';
+    var note = im.parentElement.parentElement.querySelector('.scrollnote');
+    if (w > box && !note) {
+      note = document.createElement('span'); note.className = 'scrollnote';
+      note.textContent = 'Wide diagram: scroll sideways, or open full screen to zoom.';
+      im.parentElement.parentElement.appendChild(note);
+    }
+  }
+  document.querySelectorAll('.diagram img').forEach(function (im) {
+    if (im.complete) sizeInline(im); else im.addEventListener('load', function () { sizeInline(im); });
+  });
+  // Pictures change the page height as they load; land on the linked section again once they're in.
+  window.addEventListener('load', function () {
+    if (!location.hash) return;
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+
+  // Keep the current page visible in the index rail.
+  var cur = document.querySelector('.rail a.current');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block: 'center'});
+})();
+</script>
+<script>
+// Reading companion: builds itself from the page. Sections light up as you reach them, and every key term
+// you read past flies from the text into the "Picked up" list.
+(function () {
+  var aside = document.querySelector('.companion'), prose = document.querySelector('.read-main .prose');
+  if (!aside || !prose) return;
+  var wide = window.matchMedia('(min-width: 1360px)'), still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var heads = [].slice.call(prose.querySelectorAll('h3[id], h4[id]'));
+  var marks = [].slice.call(prose.querySelectorAll('mark.kw, mark.kw-act, mark.kw-tool'));
+  if (heads.length < 3 && marks.length < 6) { aside.remove(); return; }
+  var page = location.href.split('#')[0];
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function go(target, e) {
+    if (e) e.preventDefault();
+    var d = target.closest('details.acc');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details.acc'); }
+    target.scrollIntoView({ block: target.matches('mark') ? 'center' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (target.id) history.replaceState(null, '', page + '#' + target.id);
+    return target;
+  }
+
+  // sections: every h3 with the h4s under it
+  var secs = [];
+  heads.forEach(function (h) {
+    if (h.tagName === 'H3' || !secs.length) secs.push({ h: h, subs: [] });
+    else secs[secs.length - 1].subs.push(h);
+  });
+
+  // key terms: one per word family, in reading order (same grouping as the build's highlighter)
+  function norm(w) { w = w.toLowerCase().trim(); return w.length > 4 ? w.replace(/(?:ations?|ions?|ings?|e[sd]|s|e)$/, '') : w; }
+  var terms = [], byKey = {};
+  marks.forEach(function (m) {
+    var k = norm(m.textContent);
+    if (!byKey[k]) {
+      byKey[k] = { text: m.textContent.trim(), marks: [], got: false,
+                   kind: m.classList.contains('kw-act') ? 'act' : m.classList.contains('kw-tool') ? 'tool' : 'idea' };
+      terms.push(byKey[k]);
+    }
+    byKey[k].marks.push(m);
+  });
+
+  // panel
+  var box = el('div', 'cmp');
+  var head = el('div', 'cmp-card cmp-reveal'); head.style.setProperty('--k', 0);
+  head.appendChild(el('p', 'cmp-label', 'Your progress'));
+  var meter = el('div', 'cmp-meter'), fill = el('span'); meter.appendChild(fill); head.appendChild(meter);
+  var stats = el('p', 'cmp-stats'), pctEl = el('b', null, '0%'), leftEl = el('span');
+  stats.appendChild(pctEl); stats.appendChild(document.createTextNode(' read · ')); stats.appendChild(leftEl);
+  head.appendChild(stats); box.appendChild(head);
+
+  if (secs.length > 1) {
+    var map = el('nav', 'cmp-card cmp-map cmp-reveal'); map.style.setProperty('--k', 1);
+    map.setAttribute('aria-label', 'Sections');
+    map.appendChild(el('p', 'cmp-label', 'Sections'));
+    var ol = el('ol');
+    secs.forEach(function (s) {
+      s.li = el('li', 'cmp-sec');
+      var a = el('a', null, s.h.textContent); a.href = page + '#' + s.h.id;
+      a.addEventListener('click', function (e) { go(s.h, e); });
+      s.li.appendChild(a);
+      if (s.subs.length) {
+        var wrap = el('div', 'cmp-subwrap'), sub = el('ol', 'cmp-sub');
+        s.subEl = sub; s.links = [];
+        s.subs.forEach(function (h, k) {
+          var li = el('li'), b = el('a', null, h.textContent); li.style.setProperty('--k', k);
+          b.href = page + '#' + h.id; b.addEventListener('click', function (e) { go(h, e); });
+          li.appendChild(b); sub.appendChild(li); s.links.push(b);
+        });
+        wrap.appendChild(sub); s.li.appendChild(wrap);
+      }
+      ol.appendChild(s.li);
+    });
+    map.appendChild(ol); box.appendChild(map);
+  }
+
+  var chips = null, countEl = null, empty = null, got = 0;
+  if (terms.length) {
+    var tb = el('section', 'cmp-card cmp-terms cmp-reveal'); tb.style.setProperty('--k', 2);
+    tb.setAttribute('aria-label', 'Key terms picked up');
+    var lab = el('p', 'cmp-label', 'Picked up'); countEl = el('span', 'cmp-count'); lab.appendChild(countEl); tb.appendChild(lab);
+    empty = el('p', 'cmp-empty', 'Key terms collect here as you read past them. Click one to jump back to it.');
+    tb.appendChild(empty);
+    chips = el('ul', 'cmp-chips'); chips.setAttribute('aria-live', 'polite'); tb.appendChild(chips);
+    var leg = el('p', 'cmp-legend');
+    [['act', 'actions'], ['', 'ideas'], ['tool', 'tools']].forEach(function (x) {
+      var s = el('span'); s.appendChild(el('i', x[0])); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    });
+    tb.appendChild(leg); box.appendChild(tb);
+    countEl.textContent = '0 of ' + terms.length;
+  }
+  aside.appendChild(box);
+
+  var words = (prose.textContent.match(/\S+/g) || []).length;
+
+  function shown(n) { return n.getClientRects().length > 0; }
+  function collect(line, vh) {
+    if (!chips) return;
+    var batch = [];
+    terms.forEach(function (t) {
+      if (t.got) return;
+      for (var i = 0; i < t.marks.length; i++) {
+        var m = t.marks[i];
+        if (!shown(m)) continue;
+        var r = m.getBoundingClientRect();
+        if (r.top < line) { t.got = true; t.from = m; t.rect = r; batch.push(t); return; }
+      }
+    });
+    if (!batch.length) return;
+    got += batch.length;
+    countEl.textContent = got + ' of ' + terms.length;
+    if (empty) { empty.remove(); empty = null; }
+    var flights = 0;
+    batch.forEach(function (t, k) {
+      var li = el('li'), c = el('button', 'cmp-chip ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      c.type = 'button'; c.title = 'Jump to "' + t.text + '"';
+      c.addEventListener('click', function () {
+        var m = go(t.from); m.classList.remove('cmp-flash'); void m.offsetWidth; m.classList.add('cmp-flash');
+      });
+      li.appendChild(c); chips.appendChild(li);
+      var visible = t.rect.bottom > 0 && t.rect.top < vh;
+      if (still.matches || !visible || flights >= 6 || !wide.matches) { li.classList.add('pop'); return; }
+      flights++; li.classList.add('wait'); t.li = li; t.delay = flights * 90;
+    });
+    chips.scrollTop = chips.scrollHeight;
+    batch.forEach(function (t) {
+      if (!t.li) return;
+      var li = t.li, m = t.from, to = li.firstChild.getBoundingClientRect(), from = m.getBoundingClientRect();
+      var g = el('span', 'cmp-ghost ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      g.style.left = to.left + 'px'; g.style.top = to.top + 'px';
+      document.body.appendChild(g);
+      var dx = from.left - to.left, dy = from.top - to.top, mx = dx * 0.45, my = dy * 0.45 - 60;
+      m.classList.remove('cmp-absorb'); void m.offsetWidth; m.classList.add('cmp-absorb');
+      var anim = g.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + dx + 'px,' + (dy - 6) + 'px) scale(1.08)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1.15)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1 }
+      ], { duration: 900, delay: t.delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' });
+      function land() { g.remove(); li.classList.remove('wait'); li.classList.add('pop'); }
+      anim.onfinish = land; anim.oncancel = land;
+      delete t.li;
+    });
+  }
+
+  var lastCur = null;
+  function showCurrent(cur) {
+    if (!map || cur === lastCur) return;
+    lastCur = cur;
+    function fit() {
+      var li = secs[Math.max(cur, 0)].li, top = li.offsetTop, h = map.clientHeight;
+      if (map.scrollHeight <= h) return;
+      var a = li.firstChild, end = top + a.offsetHeight + 24;
+      if (top < map.scrollTop + 28 || end > map.scrollTop + h)
+        map.scrollTo({ top: Math.max(0, top - h / 4), behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    fit(); setTimeout(fit, 550);  // again once the opening sub-list has settled
+  }
+  var queued = false, awake = false;
+  var ready = false;  // terms start flying once the panel has faded in
+  function wake() {
+    if (awake) return;
+    awake = true; aside.classList.add('awake');
+    setTimeout(function () { ready = true; soon(); }, still.matches ? 0 : 650);
+  }
+  function update() {
+    queued = false;
+    if (!wide.matches) return;
+    var vh = window.innerHeight, line = vh * 0.32;
+    var pr = prose.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (line - pr.top) / Math.max(1, pr.height)));
+    if (window.scrollY + vh >= document.documentElement.scrollHeight - 4) p = 1;
+    fill.style.transform = 'scaleX(' + p + ')';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    var mins = Math.ceil(words * (1 - p) / 230);
+    leftEl.textContent = p >= 1 ? 'finished' : (mins <= 1 ? 'about a minute left' : 'about ' + mins + ' min left');
+
+    if (secs.length > 1) {
+      var tops = secs.map(function (s) { return s.h.getBoundingClientRect().top; });
+      var cur = -1;
+      tops.forEach(function (t, i) { if (t < line) cur = i; });
+      showCurrent(cur);
+      secs.forEach(function (s, i) {
+        var end = i + 1 < secs.length ? tops[i + 1] : pr.bottom;
+        var sp = i < cur ? 1 : i > cur ? 0 : Math.min(1, Math.max(0, (line - tops[i]) / Math.max(1, end - tops[i])));
+        s.li.style.setProperty('--p', sp.toFixed(3));
+        s.li.classList.toggle('done', i < cur);
+        s.li.classList.toggle('current', i === cur);
+        s.li.classList.toggle('seen', i <= cur + 1);
+        if (!s.links) return;
+        var here = -1;
+        s.subs.forEach(function (h, k) { if (shown(h) && h.getBoundingClientRect().top < line) here = k; });
+        s.links.forEach(function (a, k) { a.classList.toggle('done', k < here); a.classList.toggle('here', k === here); });
+        if (i === cur && here >= 0 && s.here !== here) {
+          s.here = here;
+          var a = s.links[here], sub = s.subEl;
+          if (a.offsetTop < sub.scrollTop || a.offsetTop + a.offsetHeight > sub.scrollTop + sub.clientHeight)
+            sub.scrollTo({ top: a.offsetTop - sub.clientHeight / 3, behavior: still.matches ? 'auto' : 'smooth' });
+        }
+      });
+    }
+    if (ready) collect(vh * 0.62, vh);
+  }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', function () { wake(); soon(); }, { passive: true });
+  window.addEventListener('resize', soon);
+  document.addEventListener('toggle', soon, true);
+  if (wide.addEventListener) wide.addEventListener('change', soon);
+  // the panel arrives on the first scroll; if the reader lands mid-page or just waits, it arrives anyway
+  if (window.scrollY > 40 || location.hash) setTimeout(function () { wake(); soon(); }, 300);
+  setTimeout(function () { wake(); soon(); }, 2500);
+  soon();
+})();
+</script>
+
+</body>
+</html>

@@ -528,6 +528,13 @@ GUIDES = {
         "When a job is slow, stuck or costly, where do you look first?",
         ("Where are the fine-tuning figures, the Trainer fields and the extra symptoms?", 3, "Appendices: figures and details"),
     ],
+    "d-data-platforms": [
+        ("Which tools run as pods on your cluster, and what do the engines create?", 2),
+        ("What starts the pipeline's pods, and how many consumers can read a topic?", 2),
+        ("Which part of a table must your pods reach, and how do they read a warehouse?", 2),
+        ("How does a pod reach a managed service, and how does the data reach the GPUs?", 2),
+        ("Where are the tool-by-tool answers, the prices and the details?", 8, "Appendices: tools, prices and details"),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
