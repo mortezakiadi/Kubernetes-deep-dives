@@ -503,7 +503,7 @@ footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line);
     </svg>
   </figure>
   <p>The product team ships three agents at once. One writes and runs Python on a user's files, one clones a repo and runs its tests, and one fills in forms on the web. All three run code that nobody reviewed. So the design treats model-written code, public packages and user uploads as hostile. It also wants a ready sandbox in about a second or two, files that last for the whole session, and every action tied to a user, an agent and a session.</p>
-  <p>The security lead names seven ways out of a sandbox, and the design has a control for each one. The agent's "brain", the orchestrator, runs in a trusted place, calls the LLM and never runs model-written code. The "hands", the sandboxes, run on their own tainted nodes and only execute. The Sandbox Router and two gateways sit between them and the outside world. If a sandbox is taken over, the attacker gets a box with no secrets in it.</p>
+  <p>The security lead asks the team to name every way out of a sandbox. They find seven, and the design has a control for each one. The agent's "brain", the orchestrator, runs in a trusted place, calls the LLM and never runs model-written code. The "hands", the sandboxes, run on their own tainted nodes and only execute. The Sandbox Router and two gateways sit between them and the outside world. If a sandbox is taken over, the attacker gets a box with no secrets in it.</p>
   <p class="ill-more"><a href="designs/ds01-sandboxing-step-1.html">The details are in Step 1: The use case and requirements →</a></p>
 </section>
 <section class="ill-sec" id="ill-walls">
