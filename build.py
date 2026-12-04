@@ -542,6 +542,13 @@ GUIDES = {
         ("How does a sandbox reach the outside, use secrets and tools, and move files?", 4),
         ("How do you stop abuse, see what a session did, and roll the platform out?", 4),
     ],
+    "design-multicluster": [
+        ("What must one platform do, and how are its clusters cut?", 3),
+        ("Who decides where a job runs, and how do teams share the GPUs?", 2),
+        ("How does a job reach the right cluster, and the right GPUs inside it?", 2),
+        ("Where does the capacity come from, and how are tenants kept apart?", 2),
+        ("How do you see who is starved, survive failures, and roll it out?", 3),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
