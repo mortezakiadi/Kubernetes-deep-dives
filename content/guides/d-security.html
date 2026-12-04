@@ -61,7 +61,7 @@
   <h2 class="ill-h">Limit what a container can do, then watch it</h2>
   <figure class="ill-fig">
     <svg viewBox="0 0 1000 580" role="img" aria-labelledby="s2t">
-      <title id="s2t">A scan found pods running as root, privileged, with every Linux capability. Least privilege in the securityContext: runAsNonRoot true, allowPrivilegeEscalation false, privileged false, capabilities drop ALL, seccompProfile RuntimeDefault. Pod Security Admission gives each namespace a level: privileged, baseline or restricted. Restricted needs non-root, no privilege escalation, drop ALL and an explicit seccomp profile; a pod with no seccomp profile is rejected. To tighten safely, enforce baseline and warn and audit at restricted, which reports violations before blocking them. Outside the levels: the GPU Operator gets its own namespace labelled privileged, and readOnlyRootFilesystem is a good extra. Then watch what containers do with Falco, a DaemonSet, or Prisma Cloud container security.</title>
+      <title id="s2t">A scan found pods running as root, privileged, with every Linux capability. Least privilege in the securityContext: runAsNonRoot true, allowPrivilegeEscalation false, privileged false, capabilities drop ALL, seccompProfile RuntimeDefault. Pod Security Admission gives each namespace a level: privileged, baseline or restricted. Restricted needs non-root, no privilege escalation, drop ALL and an explicit seccomp profile; a pod with no seccomp profile is rejected. To tighten safely, enforce baseline and warn and audit at restricted, which reports violations before blocking them. Also: the GPU Operator gets its own namespace labelled privileged, and readOnlyRootFilesystem is a good extra that no level requires. Then watch what containers do with Falco, a DaemonSet, or Prisma Cloud container security.</title>
       <g class="ink">
         <rect x="20" y="20" width="960" height="60" rx="10" class="f-pink"/>
         <text x="500" y="57" class="s c red">Found: pods running as root, privileged, with every Linux capability</text>
@@ -89,10 +89,10 @@
         <text x="255" y="416" class="s c">warn and audit: restricted</text>
         <text x="255" y="442" class="s c">violations are reported before they're blocked</text>
         <rect x="510" y="320" width="470" height="140" rx="10" class="f-orange"/>
-        <text x="745" y="354" class="t c">Outside the levels</text>
+        <text x="745" y="354" class="t c">Worth knowing</text>
         <text x="745" y="390" class="s c">GPU Operator: its own namespace,</text>
         <text x="745" y="416" class="s c">labelled privileged</text>
-        <text x="745" y="442" class="s c">readOnlyRootFilesystem: a good extra</text>
+        <text x="745" y="442" class="s c">readOnlyRootFilesystem: an extra, in no level</text>
         <rect x="20" y="480" width="960" height="80" rx="10" class="f-paper"/>
         <text x="500" y="512" class="t c">Then watch what it does</text>
         <text x="500" y="544" class="s c">Falco, a DaemonSet watching the containers · Prisma Cloud container security</text>
