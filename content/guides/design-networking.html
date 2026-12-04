@@ -1,0 +1,405 @@
+<!-- The roadmap page for design 05: the whole story in pictures. Every number comes from the design itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Dozens of clusters across AWS regions, a second cloud and on-premises GPU racks have to reach each other quickly and cheaply, and everything else must not reach each other at all. The design rests on one address plan with no overlaps for anything that must be routed, and one policy-driven core network (AWS Cloud WAN) with segments instead of a mesh of peerings. Pods aren't routable unless they need to be, and services call each other by name, not by IP address. Load balancing and isolation both come in layers, and each layer has one owner.</p>
+</section>
+<section class="ill-sec" id="ill-layers">
+  <h2 class="ill-h">A network that grew by accident, cut into four layers</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 860" role="img" aria-labelledby="n1t">
+      <title id="n1t">A network that grew by accident: 22 EKS clusters in three AWS regions; a Google Cloud project where the data team runs TPU training; two racks of on-premises GPU servers joined as EKS hybrid nodes. It grew one peering at a time: 40 VPC peering connections, three VPCs with the same 10.0.0.0/16, pods that ran out of IP addresses during a scale-out, a training job that pulled 300 TB across regions through a NAT gateway, and no single place that answers "can service A reach service B?". Four layers and one policy plane. Edge and load balancing, owned by the platform team: global DNS and anycast, regional load balancers, in-cluster gateways. Service connectivity, owned by the platform team and used by application teams: Gateway API, VPC Lattice, and a mesh where mutual TLS is required. Cluster and host networking, owned by the platform team: the VPC CNI or Cilium, IP address management, node-level settings. Transport, owned by the network team: Cloud WAN with segments, AWS Interconnect, Direct Connect. The policy plane runs across all layers: segment rules in Cloud WAN, security groups, cluster-wide and namespace network policies, workload identity; each layer enforces what it can see. Most problems are solved one layer down from where they appear: a slow cross-cluster call is often a routing path, not a service problem. Every connection is named by layer in the design review, and if a layer has no answer, the design isn't finished.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">A network that grew by accident</text>
+        <rect x="20" y="92" width="306" height="110" rx="8" class="f-blue"/>
+        <text x="36" y="122" class="t">22 EKS clusters</text>
+        <text x="36" y="152" class="s">in three AWS regions</text>
+        <rect x="347" y="92" width="306" height="110" rx="8" class="f-green"/>
+        <text x="363" y="122" class="t">Google Cloud</text>
+        <text x="363" y="152" class="s">a project where the data</text>
+        <text x="363" y="176" class="s">team runs TPU training</text>
+        <rect x="674" y="92" width="306" height="110" rx="8" class="f-orange"/>
+        <text x="690" y="122" class="t">On-premises</text>
+        <text x="690" y="152" class="s">two racks of GPU servers,</text>
+        <text x="690" y="176" class="s">joined as EKS hybrid nodes</text>
+        <text x="500" y="234" class="s c red">40 VPC peering connections, three VPCs with the same 10.0.0.0/16,</text>
+        <text x="500" y="260" class="s c red">pods out of IPs in a scale-out, 300 TB pulled across regions through a NAT gateway,</text>
+        <text x="500" y="286" class="s c red">and no single place that answers "can service A reach service B?"</text>
+        <text x="500" y="336" class="t c">Four layers, one policy plane</text>
+        <rect x="20" y="356" width="730" height="80" rx="8" class="f-green"/>
+        <text x="36" y="388" class="t">Edge and load balancing</text>
+        <text x="734" y="388" class="s r">platform team</text>
+        <text x="36" y="418" class="s">global DNS and anycast, regional load balancers, in-cluster gateways</text>
+        <rect x="20" y="446" width="730" height="80" rx="8" class="f-yellow"/>
+        <text x="36" y="478" class="t">Service connectivity</text>
+        <text x="734" y="478" class="s r">platform team, used by app teams</text>
+        <text x="36" y="508" class="s">Gateway API, VPC Lattice, and a mesh where mutual TLS is required</text>
+        <rect x="20" y="536" width="730" height="80" rx="8" class="f-blue"/>
+        <text x="36" y="568" class="t">Cluster and host networking</text>
+        <text x="734" y="568" class="s r">platform team</text>
+        <text x="36" y="598" class="s">the VPC CNI or Cilium, IP address management, node-level settings</text>
+        <rect x="20" y="626" width="730" height="80" rx="8" class="f-orange"/>
+        <text x="36" y="658" class="t">Transport</text>
+        <text x="734" y="658" class="s r">network team</text>
+        <text x="36" y="688" class="s">Cloud WAN with segments, AWS Interconnect, Direct Connect</text>
+        <rect x="770" y="356" width="210" height="350" rx="10" class="f-pink"/>
+        <text x="786" y="388" class="t">Policy plane</text>
+        <text x="786" y="416" class="s">across all layers</text>
+        <text x="786" y="452" class="s">segment rules</text>
+        <text x="786" y="476" class="s">in Cloud WAN</text>
+        <text x="786" y="508" class="s">security groups</text>
+        <text x="786" y="540" class="s">cluster-wide and</text>
+        <text x="786" y="564" class="s">namespace</text>
+        <text x="786" y="588" class="s">network policies</text>
+        <text x="786" y="620" class="s">workload identity</text>
+        <text x="786" y="660" class="s red">each layer enforces</text>
+        <text x="786" y="684" class="s red">what it can see</text>
+        <text x="500" y="752" class="s c red">most problems are solved one layer down from where they appear</text>
+        <text x="500" y="782" class="s c">a slow cross-cluster call is often a routing path, not a service problem</text>
+        <text x="500" y="816" class="s c">every connection is named by layer in the design review;</text>
+        <text x="500" y="842" class="s c">if a layer has no answer, the design isn't finished</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The platform has 22 EKS clusters in three AWS regions, a Google Cloud project where the data team trains on TPUs, and two racks of on-premises GPU servers. The network grew one peering at a time. It now has 40 VPC peering connections and three VPCs with the same address range. Pods ran out of addresses during a scale-out, and one training job pulled 300 TB across regions through a NAT gateway. Nobody can say in one place whether service A can reach service B.</p>
+  <p>The fix starts with a model of four layers, each with one job and one owner. Transport moves packets between VPCs, regions, clouds and the data center, and it belongs to the network team. Cluster networking, service connectivity and the edge belong to the platform team. Policy runs through all four, and each layer enforces what it can see. Every connection in a design review is named layer by layer, and a layer with no answer means the design isn't finished.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-addresses">
+  <h2 class="ill-h">One address plan, one core network</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 970" role="img" aria-labelledby="n2t">
+      <title id="n2t">Three kinds of addresses. A new cluster can't be connected to shared services because both use 10.0.0.0/16, and a month later a training job can't start because there are no free IPs for pods. Routable IPv4, scarce and unique everywhere: from one plan in VPC IP Address Manager, with pools per region and environment, for nodes, load balancers and gateways; never overlaps, never reused. Pod IPv4, plentiful and reused: a secondary range such as 100.64.0.0/10, reused in every VPC and never routed outside it; traffic leaving the VPC takes the node's routable address. IPv6, plentiful and routable: for new clusters where every dependency supports it; every pod gets a globally unique address, with no exhaustion and no translation inside AWS. The other cloud and on-premises take their ranges from the same IPAM plan. Prefix delegation gives nodes /28 blocks instead of single IPs. Hybrid nodes need routable pod ranges on-premises, advertised with BGP. One core network, cut into segments. The network team spends a day a week editing route tables for new VPC peerings, and nobody can tell whether a development VPC can reach production. AWS Cloud WAN core network: one policy document in Git, an edge in each region, routes between regions propagate automatically. Segments: prod, nonprod, sandbox, shared and hybrid. Segments are isolated by default, and a VPC joins a segment by its tags. Prod and nonprod both reach shared, but not each other. Inspection: allowed traffic between segments can pass through AWS Network Firewall in an inspection VPC. The outside, on the hybrid segment: Google Cloud through AWS Interconnect - multicloud, on-premises through Direct Connect. A direct peering is kept for one case: two VPCs that exchange very large volumes of data, such as a training cluster and its data lake.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Three kinds of addresses</text>
+        <text x="500" y="106" class="s c red">a new cluster can't connect to shared services: both use 10.0.0.0/16</text>
+        <text x="500" y="132" class="s c red">a month later, a training job can't start: no free IPs for pods</text>
+        <rect x="20" y="152" width="306" height="220" rx="10" class="f-orange"/>
+        <text x="36" y="182" class="t">Routable IPv4</text>
+        <text x="36" y="208" class="s red">scarce, unique everywhere</text>
+        <text x="36" y="240" class="s">from one plan in VPC IPAM,</text>
+        <text x="36" y="264" class="s">pools per region and</text>
+        <text x="36" y="288" class="s">environment</text>
+        <text x="36" y="320" class="s">nodes, load balancers,</text>
+        <text x="36" y="344" class="s">gateways; never reused</text>
+        <rect x="347" y="152" width="306" height="220" rx="10" class="f-green"/>
+        <text x="363" y="182" class="t">Pod IPv4</text>
+        <text x="363" y="208" class="s">plentiful, reused</text>
+        <text x="363" y="240" class="s">a secondary range such</text>
+        <text x="363" y="264" class="s">as 100.64.0.0/10, reused in</text>
+        <text x="363" y="288" class="s">every VPC, never routed</text>
+        <text x="363" y="312" class="s">outside it; leaving traffic</text>
+        <text x="363" y="336" class="s">takes the node's address</text>
+        <rect x="674" y="152" width="306" height="220" rx="10" class="f-blue"/>
+        <text x="690" y="182" class="t">IPv6</text>
+        <text x="690" y="208" class="s">plentiful and routable</text>
+        <text x="690" y="240" class="s">new clusters, where every</text>
+        <text x="690" y="264" class="s">dependency supports it</text>
+        <text x="690" y="296" class="s">a globally unique address</text>
+        <text x="690" y="320" class="s">per pod: no exhaustion,</text>
+        <text x="690" y="344" class="s">no translation inside AWS</text>
+        <text x="500" y="404" class="s c">the other cloud and on-premises take their ranges from the same IPAM plan</text>
+        <text x="500" y="432" class="s c">prefix delegation gives each node /28 blocks instead of single IPs</text>
+        <text x="500" y="460" class="s c red">hybrid nodes need routable pod ranges on-premises, advertised with BGP</text>
+        <text x="500" y="516" class="t c">One core network, cut into segments</text>
+        <text x="500" y="546" class="s c red">a day a week editing route tables for new VPC peerings,</text>
+        <text x="500" y="572" class="s c red">and nobody can tell whether a development VPC can reach production</text>
+        <rect x="20" y="592" width="960" height="84" rx="10" class="f-yellow"/>
+        <text x="500" y="624" class="t c">AWS Cloud WAN core network</text>
+        <text x="500" y="654" class="s c">one policy document in Git; an edge in each region; routes between regions propagate</text>
+        <rect x="20" y="692" width="180" height="60" rx="8" class="f-pink"/>
+        <text x="110" y="730" class="t c">prod</text>
+        <rect x="215" y="692" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="305" y="730" class="t c">nonprod</text>
+        <rect x="410" y="692" width="180" height="60" rx="8" class="f-orange"/>
+        <text x="500" y="730" class="t c">sandbox</text>
+        <rect x="605" y="692" width="180" height="60" rx="8" class="f-green"/>
+        <text x="695" y="730" class="t c">shared</text>
+        <rect x="800" y="692" width="180" height="60" rx="8" class="f-blue"/>
+        <text x="890" y="730" class="t c">hybrid</text>
+        <text x="500" y="784" class="s c">segments are isolated by default; a VPC joins a segment by its tags</text>
+        <text x="500" y="810" class="s c red">prod and nonprod both reach shared, but not each other</text>
+        <rect x="20" y="830" width="306" height="120" rx="10" class="f-paper"/>
+        <text x="36" y="860" class="t">Inspection</text>
+        <text x="36" y="890" class="s">allowed traffic between</text>
+        <text x="36" y="914" class="s">segments can pass AWS</text>
+        <text x="36" y="938" class="s">Network Firewall</text>
+        <rect x="347" y="830" width="306" height="120" rx="10" class="f-blue"/>
+        <text x="363" y="860" class="t">The outside, on hybrid</text>
+        <text x="363" y="890" class="s">Google Cloud: AWS</text>
+        <text x="363" y="914" class="s">Interconnect - multicloud</text>
+        <text x="363" y="938" class="s">on-premises: Direct Connect</text>
+        <rect x="674" y="830" width="306" height="120" rx="10" class="f-green"/>
+        <text x="690" y="860" class="t">Direct peering, one case</text>
+        <text x="690" y="890" class="s">very large flows, such as</text>
+        <text x="690" y="914" class="s">a training cluster and</text>
+        <text x="690" y="938" class="s">its data lake</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A new cluster can't be joined to the shared-services VPC because both use <code>10.0.0.0/16</code>. A month later, a large training job can't start because its subnets have no free IPs for pods. Both problems come from the same place: nobody owns the address plan. Now one plan in VPC IPAM hands out the scarce routable IPv4 addresses, and they are never reused. Pods get addresses from a range like <code>100.64.0.0/10</code> that is reused in every VPC because it never leaves the VPC. New clusters use IPv6 where every dependency supports it.</p>
+  <p>The network team spends a day a week editing route tables for new peerings, and nobody can tell whether a development VPC can reach production. Every VPC, the second cloud and the data center now attach to one AWS Cloud WAN core network, defined by one policy document in Git. The network is cut into five segments that are isolated by default, and the policy lists which ones may share routes. Google Cloud joins through AWS Interconnect and the data center through Direct Connect, both on the hybrid segment.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-services">
+  <h2 class="ill-h">Pods inside a cluster, services across clusters</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 900" role="img" aria-labelledby="n3t">
+      <title id="n3t">Different clusters, different CNIs. Sandbox clusters need domain-based egress rules and flow visibility, training clusters need the fastest pod networking and EFA, and hybrid nodes can't use the VPC CNI at all. Default, the Amazon VPC CNI: pods get VPC addresses with no overlay, security groups and flow logs work for pods, and most clusters use it. Cilium, chained alongside the VPC CNI where domain-based egress, L7 visibility or Hubble flow logs are needed, as in the sandbox clusters. Hybrid nodes: Cilium or Calico as the CNI, with pod ranges advertised over BGP so the control plane can reach them. GPU nodes: the EFA interfaces carry training collectives only and are in no pod network or route table; the pod network carries the rest. MTU mismatches are the classic cross-cloud bug, so large payloads are tested on every new link. Three kinds of traffic, three tools. Hard-coding load balancer DNS names worked for two services; it doesn't work for two hundred. Requests, HTTP and gRPC: a VPC Lattice service network managed from Kubernetes with the Gateway API; callers use a stable name, Lattice handles health checks and IAM authorization, and it works across overlapping addresses. Mutual TLS: Istio in ambient mode, no sidecars, inside clusters that need it; multi-cluster mode is still beta, so only clusters that opted in. Bulk data, such as datasets, checkpoints, KV-cache transfer and replication: plain routed traffic over the core network or a direct peering, with no proxy in the path. Services, not IPs, are the contract: no team writes another team's pod or node IP in its configuration.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Different clusters, different CNIs</text>
+        <text x="500" y="106" class="s c red">sandbox clusters need domain-based egress rules and flow visibility,</text>
+        <text x="500" y="132" class="s c red">training clusters need the fastest pod networking and EFA,</text>
+        <text x="500" y="158" class="s c red">and hybrid nodes can't use the VPC CNI at all</text>
+        <rect x="20" y="180" width="470" height="130" rx="10" class="f-blue"/>
+        <text x="36" y="210" class="t">Default: Amazon VPC CNI</text>
+        <text x="36" y="240" class="s">pods get VPC addresses, no overlay;</text>
+        <text x="36" y="264" class="s">security groups and flow logs work</text>
+        <text x="36" y="288" class="s">for pods; most clusters use it</text>
+        <rect x="510" y="180" width="470" height="130" rx="10" class="f-orange"/>
+        <text x="526" y="210" class="t">Cilium, chained</text>
+        <text x="526" y="240" class="s">alongside the VPC CNI for domain-based</text>
+        <text x="526" y="264" class="s">egress, L7 visibility or Hubble flow</text>
+        <text x="526" y="288" class="s">logs, as in the sandbox clusters</text>
+        <rect x="20" y="324" width="470" height="130" rx="10" class="f-green"/>
+        <text x="36" y="354" class="t">Hybrid nodes</text>
+        <text x="36" y="384" class="s">Cilium or Calico as the CNI, with pod</text>
+        <text x="36" y="408" class="s">ranges advertised over BGP so the</text>
+        <text x="36" y="432" class="s">control plane can reach them</text>
+        <rect x="510" y="324" width="470" height="130" rx="10" class="f-yellow"/>
+        <text x="526" y="354" class="t">GPU nodes</text>
+        <text x="526" y="384" class="s">EFA carries training collectives only,</text>
+        <text x="526" y="408" class="s">in no pod network or route table;</text>
+        <text x="526" y="432" class="s">the pod network carries the rest</text>
+        <text x="500" y="488" class="s c red">MTU mismatches are the classic cross-cloud bug: test large payloads on every new link</text>
+        <text x="500" y="544" class="t c">Three kinds of traffic, three tools</text>
+        <text x="500" y="574" class="s c red">hard-coding load balancer DNS names worked for two services; it doesn't work for two hundred</text>
+        <rect x="20" y="596" width="306" height="230" rx="10" class="f-blue"/>
+        <text x="36" y="626" class="t">Requests</text>
+        <text x="36" y="652" class="s">HTTP and gRPC</text>
+        <text x="36" y="684" class="s">a VPC Lattice service</text>
+        <text x="36" y="708" class="s">network, managed with the</text>
+        <text x="36" y="732" class="s">Gateway API; call it by a</text>
+        <text x="36" y="756" class="s">stable name; health checks</text>
+        <text x="36" y="780" class="s">and IAM authorization; fine</text>
+        <text x="36" y="804" class="s">with overlapping addresses</text>
+        <rect x="347" y="596" width="306" height="230" rx="10" class="f-pink"/>
+        <text x="363" y="626" class="t">Mutual TLS</text>
+        <text x="363" y="652" class="s">between workload identities</text>
+        <text x="363" y="684" class="s">Istio in ambient mode,</text>
+        <text x="363" y="708" class="s">no sidecars, inside</text>
+        <text x="363" y="732" class="s">clusters that need it</text>
+        <text x="363" y="764" class="s red">multi-cluster mode is still</text>
+        <text x="363" y="788" class="s red">beta: opted-in clusters only</text>
+        <rect x="674" y="596" width="306" height="230" rx="10" class="f-green"/>
+        <text x="690" y="626" class="t">Bulk data</text>
+        <text x="690" y="652" class="s">datasets, checkpoints,</text>
+        <text x="690" y="676" class="s">KV-cache, replication</text>
+        <text x="690" y="708" class="s">plain routed traffic over</text>
+        <text x="690" y="732" class="s">the core network or a</text>
+        <text x="690" y="756" class="s">direct peering</text>
+        <text x="690" y="788" class="s">no proxy in the path</text>
+        <text x="500" y="858" class="s c red">services, not IPs, are the contract:</text>
+        <text x="500" y="884" class="s c">no team writes another team's pod or node IP in its configuration</text>
+      </g>
+    </svg>
+  </figure>
+  <p>One CNI doesn't fit every cluster. Most clusters run the Amazon VPC CNI, where pods get VPC addresses and security groups and flow logs work for them. Sandbox clusters add Cilium alongside it for domain-based egress rules and flow logs. The on-premises hybrid nodes can't use the VPC CNI at all, so they run Cilium or Calico and advertise their pod ranges over BGP. On GPU nodes, the EFA interfaces carry training traffic only and stay out of the pod network. The CNI is part of each cluster's template.</p>
+  <p>The inference gateway needs to call a feature store in another account, a model registry in a shared cluster, and during an incident the same model in another region. Hard-coded load balancer names worked for two services and won't work for two hundred. Request traffic goes through a VPC Lattice service network, where a service is called by a stable name and Lattice checks IAM permissions. A mesh is added only where workloads need mutual TLS. Bulk data such as datasets and checkpoints travels as plain routed traffic, with no proxy in the way.</p>
+  {{step3}}
+</section>
+<section class="ill-sec" id="ill-isolation">
+  <h2 class="ill-h">Load balancing in layers, isolation in layers</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 930" role="img" aria-labelledby="n4t">
+      <title id="n4t">Load balancing in layers. During an availability zone outage, users in Europe were still sent to a load balancer whose targets were all unhealthy, because health checks existed at the pod level but not at the region level. Global, which region: Route 53 latency records with health checks, or Global Accelerator anycast. Regional, which cluster and zone: an ALB or NLB from Gateway or Ingress resources, sending traffic straight to pod IPs in IP target mode. In-cluster, which pod: the Gateway's routing rules, and for model servers the replica with the right cache and the shortest queue. Topology-aware, same zone first: Services prefer endpoints in their zone and fail over to other zones when those are unhealthy. Health checks mean "can serve": a model server whose KV cache is full fails its readiness check. The load balancer's deregistration delay must be shorter than the pod's termination grace period. Isolation in layers, each owned by one team. An audit asks whether a compromised pod in a development namespace can reach the production payments database; the honest answer was "probably", based on one security group. Segments in Cloud WAN: production and non-production can't route to each other at all. Security groups: only load balancers and gateways take traffic from outside the VPC, and security groups for pods guard databases. ClusterNetworkPolicy: the platform's guardrails, deny by default and no instance metadata service, which namespace owners can't override. NetworkPolicy: each team allows what its own services need. Workload identity: across clusters or accounts, the receiver checks who is calling. Egress: a central path per region through NAT gateways and AWS Network Firewall domain rules. A scheduled job tries the paths that must fail, and alerts if any succeeds.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Load balancing in layers</text>
+        <text x="500" y="106" class="s c red">in a zone outage, users in Europe still went to a load balancer whose targets were all unhealthy:</text>
+        <text x="500" y="132" class="s c red">health checks existed for pods, but not for regions</text>
+        <rect x="20" y="152" width="225" height="200" rx="10" class="f-blue"/>
+        <text x="34" y="182" class="t">1 · Global</text>
+        <text x="34" y="208" class="s">which region?</text>
+        <text x="34" y="240" class="s">Route 53 latency</text>
+        <text x="34" y="264" class="s">records with health</text>
+        <text x="34" y="288" class="s">checks, or Global</text>
+        <text x="34" y="312" class="s">Accelerator anycast</text>
+        <path d="M247 252 L261 252 M254 244 L262 252 L254 260" class="arrow"/>
+        <rect x="265" y="152" width="225" height="200" rx="10" class="f-green"/>
+        <text x="279" y="182" class="t">2 · Regional</text>
+        <text x="279" y="208" class="s">which cluster, zone?</text>
+        <text x="279" y="240" class="s">ALB or NLB from</text>
+        <text x="279" y="264" class="s">Gateway or Ingress,</text>
+        <text x="279" y="288" class="s">straight to pod IPs</text>
+        <text x="279" y="312" class="s">(IP target mode)</text>
+        <path d="M492 252 L506 252 M499 244 L507 252 L499 260" class="arrow"/>
+        <rect x="510" y="152" width="225" height="200" rx="10" class="f-yellow"/>
+        <text x="524" y="182" class="t">3 · In-cluster</text>
+        <text x="524" y="208" class="s">which pod?</text>
+        <text x="524" y="240" class="s">Gateway routing rules;</text>
+        <text x="524" y="264" class="s">for model servers, the</text>
+        <text x="524" y="288" class="s">replica with the right</text>
+        <text x="524" y="312" class="s">cache, shortest queue</text>
+        <rect x="755" y="152" width="225" height="200" rx="10" class="f-orange"/>
+        <text x="769" y="182" class="t">Topology-aware</text>
+        <text x="769" y="208" class="s">same zone first</text>
+        <text x="769" y="240" class="s">Services prefer</text>
+        <text x="769" y="264" class="s">endpoints in their</text>
+        <text x="769" y="288" class="s">zone, fail over to</text>
+        <text x="769" y="312" class="s">other zones if needed</text>
+        <text x="500" y="386" class="s c">health checks mean "can serve": a model server whose KV cache is full fails readiness</text>
+        <text x="500" y="414" class="s c red">the load balancer's deregistration delay must be shorter than the pod's grace period</text>
+        <text x="500" y="470" class="t c">Isolation in layers, each owned by one team</text>
+        <text x="500" y="500" class="s c red">an audit: can a hacked pod in a development namespace reach the production payments database?</text>
+        <text x="500" y="526" class="s c red">the honest answer was "probably", based on one security group</text>
+        <rect x="20" y="548" width="300" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="577" class="s">Segments · Cloud WAN</text>
+        <rect x="330" y="548" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="577" class="s">production and non-production can't route to each other at all</text>
+        <rect x="20" y="600" width="300" height="44" rx="6" class="f-orange"/>
+        <text x="36" y="629" class="s">VPCs and security groups</text>
+        <rect x="330" y="600" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="629" class="s">only load balancers and gateways take outside traffic; pod SGs guard databases</text>
+        <rect x="20" y="652" width="300" height="44" rx="6" class="f-yellow"/>
+        <text x="36" y="681" class="s">ClusterNetworkPolicy</text>
+        <rect x="330" y="652" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="681" class="s">platform guardrails: deny by default, no metadata service; can't be overridden</text>
+        <rect x="20" y="704" width="300" height="44" rx="6" class="f-green"/>
+        <text x="36" y="733" class="s">NetworkPolicy</text>
+        <rect x="330" y="704" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="733" class="s">each team allows what its own services need</text>
+        <rect x="20" y="756" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="785" class="s">Workload identity</text>
+        <rect x="330" y="756" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="785" class="s">across clusters or accounts, the receiver checks who is calling</text>
+        <rect x="20" y="808" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="837" class="s">Egress control</text>
+        <rect x="330" y="808" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="837" class="s">one path per region: NAT gateways and Network Firewall domain rules</text>
+        <text x="500" y="892" class="s c red">a scheduled job tries the paths that must fail, and alerts if any succeeds</text>
+      </g>
+    </svg>
+  </figure>
+  <p>During an availability zone outage, users in Europe were still sent to a load balancer whose targets were all unhealthy. Health checks existed for pods but not for regions. So each layer of load balancing now has its own health signal. Route 53 or Global Accelerator picks the region, a load balancer made from Gateway or Ingress resources picks the cluster and zone, and the Gateway's rules pick the pod. Services prefer pods in their own zone, which saves latency and cross-zone charges. A health check means "can serve", not "the process is up".</p>
+  <p>An audit asks the team to prove that a compromised pod in a development namespace can't reach the production payments database. The honest answer was "probably", based on one security group. Now six layers each deny the path, from Cloud WAN segments down to a check of who is calling. The platform team sets cluster-wide guardrails with ClusterNetworkPolicy that namespace owners can't override, and each team opens only what its services need. A scheduled job tries the paths that must fail and raises an alert if one gets through.</p>
+  {{step4}}
+</section>
+<section class="ill-sec" id="ill-run">
+  <h2 class="ill-h">Names, money, failures and the rollout</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 970" role="img" aria-labelledby="n5t">
+      <title id="n5t">Names that resolve everywhere. A job on the on-premises racks and a pod in Google Cloud can't resolve the model registry. One private domain in Route 53, shared with every VPC by Route 53 Profiles. Resolver endpoints in both directions, and each side forwards only its partner's domains. CoreDNS with NodeLocal DNSCache on every node. Where the money goes: more is spent on data transfer than on CPU instances. Stay in the zone with topology-aware routing and replicas in every zone. Move data once, then compute. Endpoints for S3 and ECR keep AWS traffic off NAT gateways. Pull-through caches for public images. Flow logs by team, reviewed monthly. When a layer fails: zone lost, load balancers stop sending traffic there and other zones serve; region lost, global health checks remove it and services fail over; interconnect down, redundant connections and a site-to-site VPN as backup; Direct Connect down, two connections, and hybrid workloads keep running; bad Cloud WAN policy change, Git review and a change set preview, and rollback is a revert; pod IP exhaustion, ranges from the address plan, free-IP alerts, IPv6 for large clusters; DNS resolver problems, NodeLocal DNSCache, resolver endpoints in two zones, latency alerts. Four phases: 1, addresses: VPC IPAM pools, pod ranges, IPv6 for new clusters, and a plan to renumber the three overlapping VPCs; 2, core network: Cloud WAN segments, peerings moved one VPC at a time, inspection between segments; 3, the outside: Interconnect to Google Cloud, Direct Connect for the racks, Resolver endpoints for shared DNS; 4, services: Lattice with the Gateway API, cluster-wide guardrails, denial tests, and a mesh only for workload mTLS.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="320" rx="10" class="f-blue"/>
+        <text x="36" y="52" class="t">Names that resolve everywhere</text>
+        <text x="36" y="82" class="s red">an on-premises job and a Google Cloud</text>
+        <text x="36" y="106" class="s red">pod can't resolve the model registry</text>
+        <text x="36" y="140" class="s">one private domain in Route 53,</text>
+        <text x="36" y="164" class="s">shared with every VPC by Profiles</text>
+        <text x="36" y="198" class="s">Resolver endpoints both ways;</text>
+        <text x="36" y="222" class="s">each side forwards only its</text>
+        <text x="36" y="246" class="s">partner's domains</text>
+        <text x="36" y="280" class="s">CoreDNS with NodeLocal</text>
+        <text x="36" y="304" class="s">DNSCache on every node</text>
+        <rect x="510" y="20" width="470" height="320" rx="10" class="f-green"/>
+        <text x="526" y="52" class="t">Where the money goes</text>
+        <text x="526" y="82" class="s red">more spent on data transfer</text>
+        <text x="526" y="106" class="s red">than on CPU instances</text>
+        <text x="526" y="140" class="s">stay in the zone: topology-aware</text>
+        <text x="526" y="164" class="s">routing, replicas in every zone</text>
+        <text x="526" y="198" class="s">move data once, then compute</text>
+        <text x="526" y="232" class="s">S3 and ECR endpoints keep AWS</text>
+        <text x="526" y="256" class="s">traffic off NAT gateways</text>
+        <text x="526" y="290" class="s">pull-through caches for public images</text>
+        <text x="526" y="318" class="s">flow logs by team, reviewed monthly</text>
+        <text x="500" y="386" class="t c">When a layer fails</text>
+        <rect x="20" y="404" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="430" class="s">zone lost</text>
+        <rect x="330" y="404" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="430" class="s">load balancers stop sending traffic there; other zones serve</text>
+        <rect x="20" y="450" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="476" class="s">region lost</text>
+        <rect x="330" y="450" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="476" class="s">global health checks remove it; services fail over</text>
+        <rect x="20" y="496" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="522" class="s">interconnect down</text>
+        <rect x="330" y="496" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="522" class="s">redundant connections; a site-to-site VPN as backup</text>
+        <rect x="20" y="542" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="568" class="s">Direct Connect down</text>
+        <rect x="330" y="542" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="568" class="s">two connections; hybrid workloads keep running</text>
+        <rect x="20" y="588" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="614" class="s">bad Cloud WAN policy</text>
+        <rect x="330" y="588" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="614" class="s">Git review and a change set preview; rollback is a revert</text>
+        <rect x="20" y="634" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="660" class="s">pod IP exhaustion</text>
+        <rect x="330" y="634" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="660" class="s">ranges from the plan; free-IP alerts; IPv6 for large clusters</text>
+        <rect x="20" y="680" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="706" class="s">DNS resolver problems</text>
+        <rect x="330" y="680" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="706" class="s">NodeLocal DNSCache; resolvers in two zones; latency alerts</text>
+        <text x="500" y="764" class="t c">Four phases</text>
+        <rect x="20" y="782" width="225" height="170" rx="10" class="f-paper"/>
+        <text x="34" y="812" class="t">1 · Addresses</text>
+        <text x="34" y="842" class="s">VPC IPAM pools,</text>
+        <text x="34" y="866" class="s">pod ranges, IPv6 for</text>
+        <text x="34" y="890" class="s">new clusters, a plan</text>
+        <text x="34" y="914" class="s">to renumber the three</text>
+        <text x="34" y="938" class="s">overlapping VPCs</text>
+        <rect x="265" y="782" width="225" height="170" rx="10" class="f-blue"/>
+        <text x="279" y="812" class="t">2 · Core network</text>
+        <text x="279" y="842" class="s">Cloud WAN segments;</text>
+        <text x="279" y="866" class="s">peerings moved on</text>
+        <text x="279" y="890" class="s">one VPC at a time;</text>
+        <text x="279" y="914" class="s">inspection between</text>
+        <text x="279" y="938" class="s">segments</text>
+        <rect x="510" y="782" width="225" height="170" rx="10" class="f-green"/>
+        <text x="524" y="812" class="t">3 · The outside</text>
+        <text x="524" y="842" class="s">Interconnect to</text>
+        <text x="524" y="866" class="s">Google Cloud, Direct</text>
+        <text x="524" y="890" class="s">Connect for the racks,</text>
+        <text x="524" y="914" class="s">Resolver endpoints</text>
+        <text x="524" y="938" class="s">for shared DNS</text>
+        <rect x="755" y="782" width="225" height="170" rx="10" class="f-yellow"/>
+        <text x="769" y="812" class="t">4 · Services</text>
+        <text x="769" y="842" class="s">Lattice with the</text>
+        <text x="769" y="866" class="s">Gateway API, cluster-</text>
+        <text x="769" y="890" class="s">wide guardrails, denial</text>
+        <text x="769" y="914" class="s">tests, a mesh only</text>
+        <text x="769" y="938" class="s">for workload mTLS</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A job on the on-premises racks can't resolve the name of the model registry, and neither can a pod in Google Cloud. Routing worked, but naming didn't. Internal names now live under one domain in Route 53 private hosted zones, shared with every VPC. Resolver endpoints let each side resolve the other's names, and each side forwards only its partner's domains. The monthly bill showed more spent on data transfer than on CPU instances. So traffic stays in its zone, data is moved once to where the GPUs are, and AWS traffic skips the NAT gateways.</p>
+  <p>Before launch, the network and platform teams walk through what breaks when each layer fails, from a lost zone to a bad Cloud WAN policy change. Every network change is code in Git, so a bad change is rolled back with a revert. The network can't be replaced in a weekend, so the rollout has four phases. The address plan comes first, then the core network, then the links to the other cloud and the data center. Service connectivity and the isolation guardrails come last.</p>
+  {{step5}}
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Address plan (VPC IPAM)</dt><dd>One plan, kept in Amazon VPC IP Address Manager, that hands out routable addresses in pools per region and environment so that nothing overlaps.</dd>
+    <dt>Pod range</dt><dd>A secondary address range, such as <code>100.64.0.0/10</code>, used only for pods. It is reused in every VPC because it is never routed outside it.</dd>
+    <dt>Cloud WAN segment</dt><dd>A part of the core network, such as <code>prod</code> or <code>shared</code>. Segments are isolated by default, and the policy lists which may share routes.</dd>
+    <dt>VPC Lattice</dt><dd>A managed service network. A service is called by a stable name across clusters, VPCs and accounts, with health checks and IAM authorization.</dd>
+    <dt>CNI chaining</dt><dd>Running Cilium alongside the VPC CNI, so a cluster keeps VPC addresses and gains domain-based egress policy and flow logs.</dd>
+    <dt>Topology-aware routing</dt><dd>Services prefer endpoints in the same availability zone, and fail over to other zones when the local ones are unhealthy.</dd>
+    <dt>ClusterNetworkPolicy</dt><dd>A cluster-wide network policy with a <code>tier</code> field. Admin rules come first and can't be overridden; Baseline rules are the defaults that teams build on.</dd>
+    <dt>Resolver endpoint</dt><dd>A Route 53 Resolver entry point that lets on-premises and the other cloud resolve AWS names (inbound), or lets AWS resolve theirs (outbound).</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Split the network into four layers with one owner each, and let policy run through all of them.</li>
+    <li>Give routable addresses from one plan, and keep pods on reused or IPv6 ranges that never run out.</li>
+    <li>Attach every VPC, the second cloud and the data center to one Cloud WAN core with isolated segments.</li>
+    <li>Call services by name through Lattice, add a mesh only for mutual TLS, and keep bulk data off proxies.</li>
+    <li>Health-check and isolate at every layer, test the paths that must fail, and roll out in four phases.</li>
+  </ul>
+</section>

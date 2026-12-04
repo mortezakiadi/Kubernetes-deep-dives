@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Design 05: The networking layer across clouds, clusters and hosts: the path · Kubernetes deep dives</title>
+<meta name="description" content="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
+   scenario entries on the right; every diagram sits on a white "sheet". */
+:root {
+  --paper: #f3f5f7;
+  --sheet: #ffffff;
+  --ink: #141a22;
+  --muted: #56606d;
+  --line: #d5dbe2;
+  --accent: #1d4ed8;
+  --accent-soft: #e3eafc;
+  --mark: #b45309;
+  --mark-soft: #fdf0dc;
+  --tool: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+    --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+  --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px;
+  border-right: 1px solid var(--line); }
+.rail .brand { font: 600 18px/1.25 var(--font-display); margin: 0 0 18px; }
+.rail h3 { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 22px 0 8px; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+  font-size: 14px; line-height: 1.35; }
+.rail a b { font: 500 12px var(--font-mono); color: var(--accent); margin-right: 6px; }
+.rail a:hover, .rail a.current { background: var(--accent-soft); }
+
+main { padding: 48px clamp(16px, 4vw, 56px) 80px; max-width: 1560px; min-width: 0; }
+.hero h1 { font: 700 clamp(32px, 4.4vw, 52px)/1.05 var(--font-display); margin: 0 0 14px; text-wrap: balance; }
+.hero .sub { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
+.hero .prose { max-width: 70ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.stats li { font: 500 13px var(--font-mono); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums; }
+
+.part { margin: 64px 0 8px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.part h2 { font: 700 30px/1.15 var(--font-display); margin: 0 0 6px; }
+.part p { color: var(--muted); margin: 0; max-width: 70ch; }
+
+.entry { margin: 40px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+.entry-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.tag { font: 500 13px var(--font-mono); color: var(--accent); }
+.deep .tag { color: var(--mark); }
+.entry h2 { font: 600 clamp(24px, 2.6vw, 32px)/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12px var(--font-mono); background: var(--accent-soft); color: var(--accent);
+  padding: 3px 8px; border-radius: 4px; }
+
+.diagram { margin: 0 0 22px; position: relative; }
+.diagram .open { position: relative; display: block; width: 100%; padding: 14px; border: 1px solid var(--line);
+  background: var(--sheet); border-radius: 10px; cursor: zoom-in; }
+.diagram .open { overflow-x: auto; overflow-y: hidden; }
+.diagram img { display: block; height: auto; max-width: none; }
+.diagram .scrollnote { display: block; margin-top: 6px; font: 500 12px var(--font-mono); color: var(--muted); }
+.diagram .hint { position: absolute; right: 12px; bottom: 12px; font: 500 12px var(--font-mono);
+  background: #141a22; color: #fff; padding: 5px 9px; border-radius: 5px; opacity: .85; }
+
+.prose { max-width: 72ch; }
+.prose h3x { font: 600 19px/1.3 var(--font-display); margin: 26px 0 6px; letter-spacing: .01em; }
+.prose p, .prose li { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 22px; margin: 0 0 12px; }
+.prose code { font: 14px var(--font-mono); background: var(--mark-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.related { font-size: 14px; color: var(--muted); }
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+
+.byline { font: 500 14px var(--font-mono); color: var(--muted); margin: -8px 0 18px; }
+.railnote { margin-top: 22px; font-size: 13px; }
+.rail li.notes a b { color: var(--mark); }
+.toc { margin: 0 0 22px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-soft, transparent); max-width: 72ch; }
+.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 28px; font-size: 14px; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+.prose h3 { font: 600 22px/1.25 var(--font-display); margin: 44px 0 8px; padding-top: 14px; border-top: 1px dashed var(--line); text-wrap: balance; }
+.prose h3:first-child { margin-top: 8px; }
+.prose figure.diagram { margin: 16px 0 16px; max-width: none; }
+.prose { max-width: 980px; }
+.prose > p, .prose > ul, .prose > ol, .prose > blockquote { max-width: 72ch; }
+.prose blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--mark); background: var(--mark-soft); border-radius: 0 6px 6px 0; }
+.prose blockquote p { margin: 0; }
+.prose pre { max-width: 88ch; margin: 8px 0 14px 22px; padding: 12px 14px; background: #0f1720; color: #e6edf3; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--font-mono); }
+.prose pre code { background: none; padding: 0; font: inherit; color: inherit; }
+.prose mark.kw-tool { background: none; color: var(--tool); font-weight: 600; }
+.prose pre.snippet .ln { display: block; min-height: 1.55em; white-space: pre; }
+.prose pre.snippet .tk { color: #7dd3fc; }
+.prose pre.snippet .tc { color: #8b949e; font-style: italic; }
+.prose pre.snippet .kl { background: rgba(250, 204, 21, .16); box-shadow: inset 3px 0 #facc15; margin: 0 -14px; padding: 0 14px; color: #fff3c4; }
+.prose pre.snippet .kl .tk { color: #fde68a; font-weight: 600; }
+.prose pre.snippet .kl .tc { color: #e5c76b; }
+.prose pre.snippet.numbered { counter-reset: kl; }
+.prose pre.snippet.numbered .ln { padding-left: 26px; }
+.prose pre.snippet.numbered .kl { position: relative; padding-left: 40px; }
+.prose pre.snippet.numbered .kl::before { counter-increment: kl; content: counter(kl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #facc15; color: #1e293b; font: 700 10px/16px var(--font-mono); text-align: center; }
+.legend mark { margin-right: 2px; }
+.prose table code { white-space: nowrap; }
+.prose table { border-collapse: collapse; margin: 10px 0 14px; font-size: 14.5px; max-width: 100%; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose thead th { background: var(--accent-soft); font-weight: 600; }
+/* colour-coded plugin tables: a row has the colour of the pod-spec field that triggers it */
+.prose table.plugmap td:first-child { padding-left: 16px; }
+.prose table.plugmap tr.g1 td { background: hsla(2, 80%, 55%, 0.18); }
+.prose table.plugmap tr.g1 td:first-child { box-shadow: inset 6px 0 0 hsl(2, 70%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g2 td { background: hsla(28, 90%, 55%, 0.2); }
+.prose table.plugmap tr.g2 td:first-child { box-shadow: inset 6px 0 0 hsl(28, 80%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g3 td { background: hsla(52, 95%, 50%, 0.24); }
+.prose table.plugmap tr.g3 td:first-child { box-shadow: inset 6px 0 0 hsl(52, 85%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g4 td { background: hsla(85, 70%, 50%, 0.22); }
+.prose table.plugmap tr.g4 td:first-child { box-shadow: inset 6px 0 0 hsl(85, 60%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g5 td { background: hsla(140, 60%, 45%, 0.2); }
+.prose table.plugmap tr.g5 td:first-child { box-shadow: inset 6px 0 0 hsl(140, 50%, 33%); padding-left: 16px; }
+.prose table.plugmap tr.g6 td { background: hsla(172, 70%, 42%, 0.2); }
+.prose table.plugmap tr.g6 td:first-child { box-shadow: inset 6px 0 0 hsl(172, 60%, 30%); padding-left: 16px; }
+.prose table.plugmap tr.g7 td { background: hsla(195, 85%, 50%, 0.2); }
+.prose table.plugmap tr.g7 td:first-child { box-shadow: inset 6px 0 0 hsl(195, 75%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g8 td { background: hsla(220, 80%, 58%, 0.2); }
+.prose table.plugmap tr.g8 td:first-child { box-shadow: inset 6px 0 0 hsl(220, 70%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g9 td { background: hsla(258, 65%, 62%, 0.2); }
+.prose table.plugmap tr.g9 td:first-child { box-shadow: inset 6px 0 0 hsl(258, 55%, 50%); padding-left: 16px; }
+.prose table.plugmap tr.g10 td { background: hsla(295, 65%, 58%, 0.2); }
+.prose table.plugmap tr.g10 td:first-child { box-shadow: inset 6px 0 0 hsl(295, 55%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g11 td { background: hsla(328, 85%, 58%, 0.2); }
+.prose table.plugmap tr.g11 td:first-child { box-shadow: inset 6px 0 0 hsl(328, 75%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g12 td { background: hsla(210, 12%, 50%, 0.24); }
+.prose table.plugmap tr.g12 td:first-child { box-shadow: inset 6px 0 0 hsl(210, 10%, 38%); padding-left: 16px; }
+.prose table.mini td:not(:first-child), .prose table.mini th:not(:first-child) { text-align: center; }
+.prose table.mini tr.sum td { font-weight: 600; background: rgba(127,127,127,.06); }
+.prose table.mini td.no { color: #b91c1c; font-weight: 600; }
+.prose table.mini td.yes { color: #15803d; font-weight: 600; }
+.prose div.anchor { scroll-margin-top: 80px; }
+.prose .acc-region { margin: 6px 0 14px; }
+.prose .acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+.prose .acc-tools button { font: 500 12.5px var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); cursor: pointer; }
+.prose .acc-tools button:hover { background: var(--accent-soft); }
+.prose details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: rgba(127,127,127,.03); }
+.prose details.acc[open] { background: transparent; box-shadow: 0 1px 0 var(--line); }
+.prose details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; }
+.prose details.acc > summary::-webkit-details-marker { display: none; }
+.prose details.acc > summary::after { content: "▸"; margin-left: auto; color: var(--accent); transition: transform .15s; }
+.prose details.acc[open] > summary::after { transform: rotate(90deg); }
+.prose details.acc > summary:hover { color: var(--accent); }
+.prose .acc-num { flex: none; min-width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.prose details.acc.gd { margin-top: 18px; border-style: dashed; }
+.prose details.acc.gd > summary .acc-title { text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; color: var(--accent); }
+.prose .acc-count { font-weight: 400; font-size: 13px; color: var(--muted); }
+.prose details.acc.gd .acc-body { padding-left: 16px; }
+.prose .acc-body { padding: 0 16px 10px 48px; }
+.prose details.acc.step .acc-body { padding-left: 16px; }
+.prose details.acc.step > summary .acc-title { font-weight: 600; }
+.prose .acc-body > p:first-child { margin-top: 0; }
+.prose mark.kw { background: none; color: var(--accent); font-weight: 600; }
+.prose mark.kw-act { background: var(--mark-soft); color: var(--mark); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+.prose > p > strong:first-child, .prose blockquote > p > strong:first-child { font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-right: 4px; }
+.prose strong { color: var(--ink); }
+.key-legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+.post .tag { color: var(--mark); }
+.design .tag { color: var(--tool); }
+.rail li.design a b { color: var(--tool); }
+@media (max-width: 700px) { .toc ol { columns: 1; } }
+
+/* Full-screen viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; background: rgba(12,15,20,.94); }
+.viewer.on { display: flex; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; flex-wrap: wrap; }
+.vbar .vt { flex: 1; min-width: 0; font: 600 16px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar button, .vbar a { font: 500 13px var(--font-mono); color: #fff; background: #2a3340; border: 1px solid #3c4756;
+  border-radius: 6px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+.vbar button:hover, .vbar a:hover { background: #3a4656; }
+.stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: #fff; margin: 0 14px 14px; border-radius: 8px; }
+.stage.drag { cursor: grabbing; }
+.stage img { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-drag: none; max-width: none; max-height: none; }
+.vhelp { color: #c9d1db; font: 12px var(--font-mono); padding: 0 14px 10px; }
+
+/* one page per entry */
+.entry-head .home { font: 500 13px var(--font-mono); text-decoration: none; }
+.entry-head h1 { font: 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+.entry { margin-top: 0; padding-top: 0; border-top: 0; }
+.toc .toc-h { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+.toc ol { columns: 1; }
+.toc ol.sub { columns: 1; list-style: none; padding: 0; margin: 3px 0 8px; display: flex; flex-wrap: wrap; gap: 3px 0; font-size: 13.5px; }
+.toc ol.sub li { margin: 0; }
+.toc ol.sub li:not(:last-child)::after { content: "·"; color: var(--muted); margin: 0 8px; }
+.toc > ol > li { margin-top: 6px; font-weight: 600; }
+.toc ol.sub li { font-weight: 400; }
+.prose h4 { font: 600 18px/1.3 var(--font-display); margin: 30px 0 6px; text-wrap: balance; }
+.prose h4 + pre, .prose h4 + figure { margin-top: 8px; }
+.open-layout .prose pre { margin-left: 0; }
+.open-layout .prose blockquote { max-width: 72ch; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin: 56px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-weight: 600; }
+.rail .rail-toc { list-style: none; margin: 2px 0 8px 10px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-soft); }
+.rail .rail-toc a { font-size: 13px; padding: 3px 6px; color: var(--muted); }
+.rail .rail-toc a:hover { color: var(--ink); }
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; background: rgba(127,127,127,.03); }
+.card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.card .cnum { font: 500 12px var(--font-mono); color: var(--accent); }
+.card .ct { font: 600 18px/1.25 var(--font-display); }
+.card .cd { font-size: 14px; color: var(--muted); }
+.card .cm { font: 500 12px var(--font-mono); color: var(--muted); }
+#designs .card .cnum { color: var(--tool); }
+
+/* Reading companion: the empty right margin of an entry page. It fills in as you read:
+   a section map that lights up, and the key terms you scroll past "fly" over into it. */
+.companion { display: none; }
+@media (min-width: 1360px) {
+  .read-grid { display: grid; grid-template-columns: minmax(0, 980px) 280px; gap: 0 44px; align-items: start; }
+  .read-main { min-width: 0; }
+  .companion { display: block; position: sticky; top: 20px; }
+}
+.cmp { --tool-soft: color-mix(in srgb, var(--tool) 14%, transparent); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 40px); font-size: 13px; line-height: 1.4; }
+.cmp-reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+  transition-delay: calc(var(--k, 0) * 140ms); }
+.companion.awake .cmp-reveal { opacity: 1; transform: none; }
+.cmp-card { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--accent-soft) 22%, transparent); }
+.cmp-label { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cmp-count { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cmp-meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--tool)); transition: transform .35s ease-out; }
+.cmp-stats { margin: 8px 0 0; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-stats b { color: var(--ink); }
+.cmp-map { flex: 0 1 auto; min-height: 96px; overflow-y: auto; position: relative; scrollbar-width: thin; overscroll-behavior: contain; }
+.cmp-map ol { list-style: none; margin: 0; padding: 0; }
+.cmp-sec { position: relative; padding: 0 0 10px 24px; }
+.cmp-sec::before, .cmp-sec::after { content: ""; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 2px; border-radius: 2px; }
+.cmp-sec::before { background: var(--line); }
+.cmp-sec::after { background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); transition: transform .3s ease-out; }
+.cmp-sec:last-child::before, .cmp-sec:last-child::after { display: none; }
+.cmp-sec > a { display: block; color: var(--muted); text-decoration: none; font-weight: 500; opacity: .55; transition: opacity .5s, color .5s; }
+.cmp-sec > a::before { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--paper); transition: background .4s, border-color .4s, box-shadow .4s; }
+.cmp-sec.seen > a { opacity: 1; }
+.cmp-sec.done > a::before { background: var(--accent); border-color: var(--accent); }
+.cmp-sec.current > a { color: var(--ink); opacity: 1; font-weight: 600; }
+.cmp-sec.current > a::before { border-color: var(--accent); background: var(--sheet); animation: cmpPulse 2.2s ease-out infinite; }
+.cmp-sec > a:hover { color: var(--accent); opacity: 1; }
+.cmp-subwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.2,.8,.2,1); }
+.cmp-sec.current .cmp-subwrap { grid-template-rows: 1fr; }
+.cmp-sub { position: relative; min-height: 0; overflow: hidden auto; max-height: 30vh; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
+.cmp-sec.current .cmp-sub { padding-top: 6px; }
+.cmp-sub li { opacity: 0; }
+.cmp-sec.current .cmp-sub li { animation: cmpIn .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--k, 0) * 40ms); }
+.cmp-sub a { display: flex; gap: 6px; padding: 2px 4px; border-radius: 5px; color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.cmp-sub a::before { content: "○"; flex: none; width: 1em; color: var(--line); transition: color .3s; }
+.cmp-sub a.done::before { content: "✓"; color: var(--tool); }
+.cmp-sub a.here { color: var(--ink); background: var(--accent-soft); }
+.cmp-sub a.here::before { content: "●"; color: var(--accent); }
+.cmp-sub a:hover { color: var(--accent); }
+.cmp-terms { display: flex; flex-direction: column; flex: 1 1 200px; min-height: 200px; }
+.cmp-empty { margin: 0; color: var(--muted); font-style: italic; }
+.cmp-chips { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; min-height: 0;
+  scrollbar-width: thin; }
+.cmp-chip, .cmp-ghost { font: 500 12px/1.2 var(--font-body); padding: 3px 8px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.cmp-chip { cursor: pointer; background: var(--accent-soft); color: var(--accent); }
+.cmp-chip.act, .cmp-ghost.act { background: var(--mark-soft); color: var(--mark); }
+.cmp-chip.tool, .cmp-ghost.tool { background: var(--tool-soft, rgba(15,118,110,.14)); color: var(--tool); }
+.cmp-ghost { background: var(--accent-soft); color: var(--accent); }
+.cmp-chip:hover { border-color: currentColor; }
+.cmp-chips li.wait { visibility: hidden; }
+.cmp-chips li.pop .cmp-chip { animation: cmpPop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.cmp-legend { display: flex; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 11.5px; }
+.cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: var(--accent); }
+.cmp-legend i.act { background: var(--mark); }
+.cmp-legend i.tool { background: var(--tool); }
+.cmp-ghost { position: fixed; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 6px 18px rgba(20,26,34,.18); will-change: transform; }
+.prose mark.cmp-absorb { animation: cmpGlow 1s ease-out; border-radius: 3px; }
+.prose mark.cmp-flash { animation: cmpGlow 1.6s ease-out 2; border-radius: 3px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cmpPop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes cmpGlow { 0% { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-reveal, .cmp-sec::after, .cmp-meter span, .cmp-subwrap { transition: none; }
+  .cmp-sec.current .cmp-sub li, .cmp-chips li.pop .cmp-chip, .cmp-sec.current > a::before { animation: none; }
+  .cmp-sub li { opacity: 1; }
+}
+@media print { .companion { display: none !important; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+  .rail nav { max-height: 40vh; overflow-y: auto; }
+  main { padding-top: 28px; }
+}
+
+/* ---------- Guided path: a long deep dive as stepping stones ---------- */
+.guide-banner { display: grid; gap: 2px; max-width: 72ch; margin: 0 0 16px; padding: 12px 16px; border-radius: 8px;
+  background: var(--mark-soft); border-left: 4px solid var(--mark); }
+.guide-banner a { font-weight: 600; color: var(--ink); }
+.guide-banner span { font-size: 14px; color: var(--muted); }
+.guide-hub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; max-width: 1200px; }
+.guide-intro { max-width: 60ch; }
+.stairs { width: 100%; height: auto; overflow: visible; }
+.stairs .stone rect { stroke: #141a22; stroke-width: 2.5; transition: transform .15s ease; }
+.stairs .stone:hover rect, .stairs .stone:focus-visible rect { stroke: #b45309; stroke-width: 3.5; }
+.stairs .stone:focus-visible { outline: none; }
+.stairs .sn { font: 700 26px var(--font-display); fill: #b45309; }
+.stairs .st { font: 600 17px var(--font-display); fill: #141a22; }
+.stairs .ss { font: 400 13px var(--font-body); fill: #3a4350; }
+.stone-cards { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; max-width: 1200px; }
+.stone-card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border-radius: 10px; text-decoration: none; color: #141a22;
+  background: var(--stone); border: 2px solid #141a22; box-shadow: 4px 4px 0 #141a22; transition: transform .15s ease, box-shadow .15s ease; }
+.stone-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #141a22; }
+.sc-num { font: 500 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: #8a3f06; }
+.sc-title { font: 700 20px/1.2 var(--font-display); }
+.sc-q { font-size: 15px; line-height: 1.45; }
+.sc-meta { margin-top: auto; font: 500 13px var(--font-mono); color: #3a4350; }
+.guide-alt { margin: 28px 0 0; color: var(--muted); }
+.step-q { margin: 0; font-size: 18px; color: var(--muted); max-width: 60ch; }
+.path-bar { margin: 4px 0 24px; }
+.path-bar ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.path-bar li { position: relative; }
+.path-bar li:not(:last-child)::after { content: ""; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 2px dashed var(--line); }
+.path-bar a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px;
+  color: var(--ink); text-decoration: none; font-size: 14px; background: var(--sheet-soft, transparent); }
+.path-bar a:hover { border-color: var(--accent); }
+.path-bar .pb-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 600 12px var(--font-mono);
+  border: 1.5px solid currentColor; }
+.path-bar li.done .pb-n { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.path-bar li.done .pb-n::before { content: "\2713"; }
+.path-bar li.done .pb-n { font-size: 0; }
+.path-bar li.done .pb-n::before { font-size: 12px; }
+.path-bar li.here a { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.path-bar .pb-here { font: 500 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: var(--mark); color: #fff; }
+.step-topics { max-width: 72ch; margin: 0 0 22px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.step-topics summary { cursor: pointer; font-weight: 600; }
+.step-topics ol { margin: 10px 0 4px; padding-left: 22px; font-size: 14px; }
+/* ---------- Roadmap page: the whole story in pictures, hand-drawn like the illustrated courses ---------- */
+.ill { max-width: 1100px; margin: 36px 0 0; }
+.ill-h { font: 700 clamp(26px, 3vw, 34px)/1.15 "Kalam", var(--font-display); margin: 0 0 14px; }
+.ill-sec { margin: 0 0 48px; }
+.ill-sec > p { max-width: 70ch; }
+.ill-fig { margin: 0 0 16px; padding: clamp(10px, 2vw, 22px); background: #fff; border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .08), 0 18px 28px -20px rgba(20, 26, 34, .5); position: relative; }
+.ill-fig::before { content: ""; position: absolute; top: -10px; left: 50%; width: 110px; height: 22px; transform: translateX(-50%) rotate(-2deg);
+  background: rgba(255, 222, 140, .8); }
+.ill-fig svg { display: block; width: 100%; height: auto; }
+.ill-fig text { font-family: "Kalam", var(--font-body); fill: #141a22; }
+.ill-fig .t { font-size: 22px; font-weight: 700; }
+.ill-fig .s { font-size: 17px; }
+.ill-fig .c { text-anchor: middle; }
+.ill-fig .r { text-anchor: end; }
+.ill-fig .red { fill: #c42e2e; font-weight: 700; }
+.ill-fig .ink rect, .ill-fig .nodes rect { stroke: #141a22; stroke-width: 2.4; }
+.ill-fig .nodes rect { fill: #fff; }
+.ill-fig .cross path { stroke: #c42e2e; stroke-width: 3.2; stroke-linecap: round; fill: none; }
+.ill-fig .arrow { stroke: #141a22; stroke-width: 3; fill: none; marker-end: none; }
+.ill-fig .rule { stroke: #141a22; stroke-width: 1.5; stroke-dasharray: 5 5; fill: none; }
+.ill-fig .f-yellow { fill: #ffe873; } .ill-fig .f-blue { fill: #a6dcf7; } .ill-fig .f-green { fill: #bdeba3; }
+.ill-fig .f-orange { fill: #ffc777; } .ill-fig .f-pink { fill: #ffb3cf; } .ill-fig .f-paper { fill: #f5f7f9; }
+.ill-more { margin: 10px 0 0; font: 700 18px "Kalam", var(--font-body); }
+.ill-more a { color: var(--ink); text-decoration: underline wavy; text-underline-offset: 5px; }
+.ill-note { max-width: 70ch; margin: 0 0 40px; padding: 18px 22px 16px; color: #141a22; font-family: "Kalam", var(--font-body); font-size: 18px; line-height: 1.45;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .1), 0 16px 20px -14px rgba(20, 26, 34, .55); transform: rotate(-.6deg); }
+.ill-yellow { background: #ffe873; } .ill-blue { background: #a6dcf7; transform: rotate(.5deg); } .ill-green { background: #bdeba3; }
+.ill-note-title { margin: 0 0 6px; font-weight: 700; font-size: 24px; }
+.ill-note p { margin: 0; }
+.ill-note dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.ill-note dt { font-weight: 700; }
+.ill-note dd { margin: 0; }
+.ill-note ul { margin: 0; padding-left: 20px; }
+.guide-steps-h { margin-top: 12px; }
+@media (max-width: 700px) { .ill-note dl { grid-template-columns: 1fr; } .ill-note dd { margin-bottom: 6px; } }
+@media (max-width: 900px) { .guide-hub { grid-template-columns: 1fr; } .stairs { max-width: 560px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="rail">
+    <p class="brand"><a href="index.html" style="color:inherit;text-decoration:none">Kubernetes deep dives</a></p>
+    <nav aria-label="Contents">
+      <h3>Deep dives</h3><ul><li class=""><a href="deep-dives/d01-scheduler.html"><b>01</b> Kubernetes Scheduler</a></li><li class=""><a href="deep-dives/d02-gpu.html"><b>02</b> Kubernetes and GPU</a></li><li class=""><a href="deep-dives/d03-multischeduler.html"><b>03</b> Kubernetes Multi-Scheduler</a></li><li class=""><a href="deep-dives/d04-batch-realtime.html"><b>04</b> Batch and real-time: sharing a cluster</a></li><li class=""><a href="deep-dives/d05-cgroups.html"><b>05</b> cgroups</a></li><li class=""><a href="deep-dives/d06-challenges-1.html"><b>06</b> Challenges 1</a></li><li class=""><a href="deep-dives/d07-multitenancy.html"><b>07</b> Kubernetes Multi-tenancy</a></li><li class=""><a href="deep-dives/d08-stateful.html"><b>08</b> Kubernetes Stateful workloads</a></li><li class=""><a href="deep-dives/d09-pod-networking.html"><b>09</b> EKS Pod Networking</a></li><li class=""><a href="deep-dives/d10-networking.html"><b>10</b> Kubernetes Networking</a></li><li class=""><a href="deep-dives/d11-challenges-2.html"><b>11</b> Challenges 2</a></li><li class=""><a href="deep-dives/d12-optimization.html"><b>12</b> EKS Optimization</a></li><li class=""><a href="deep-dives/d13-security.html"><b>13</b> Kubernetes Security</a></li><li class=""><a href="deep-dives/d14-storage-basics.html"><b>14</b> StorageClass, PV and PVC</a></li><li class=""><a href="deep-dives/d15-ai-hardware-network.html"><b>15</b> AI hardware and network path</a></li><li class=""><a href="deep-dives/d16-data-and-model-loading.html"><b>16</b> Training data and model loading</a></li><li class=""><a href="deep-dives/d17-finetune-examples.html"><b>17</b> Fine-tuning and worked examples</a></li><li class=""><a href="deep-dives/d18-data-pipeline-platforms.html"><b>18</b> Data and pipeline platforms</a></li></ul>
+<h3>Designs</h3><ul><li class="design"><a href="designs/ds01-sandboxing.html"><b>01</b> Sandboxing and secure execution</a></li><li class="design"><a href="designs/ds02-multicluster-compute.html"><b>02</b> Multi-cluster CPU and GPU platform</a></li><li class="design"><a href="designs/ds05-networking.html" class="current" aria-current="page"><b>05</b> Networking across clouds and clusters</a><ol class="rail-toc"><li><a href="designs/ds05-networking-step-1.html">1. The use case and requirements</a></li><li><a href="designs/ds05-networking-step-2.html">2. The address plan</a></li><li><a href="designs/ds05-networking-step-3.html">3. Inside a cluster and on the host</a></li><li><a href="designs/ds05-networking-step-4.html">4. Load balancing in layers</a></li><li><a href="designs/ds05-networking-step-5.html">5. DNS across clouds and clusters</a></li></ol></li><li class="design"><a href="designs/ds07-scaling-rl.html"><b>07</b> Scaling RL</a></li><li class="design"><a href="designs/ds08-long-horizon.html"><b>08</b> Long-horizon reasoning</a></li><li class="design"><a href="designs/ds40-inference-engine-comparison.html"><b>40</b> Comparing inference engines</a></li></ul>
+<h3>Further research</h3><ul><li class="notes"><a href="notes/p01-serving-llms.html">Serving LLMs on Kubernetes</a></li><li class="notes"><a href="notes/p02-model-data.html">Getting model weights into pods</a></li><li class="notes"><a href="notes/p03-running-in-production.html">Running LLMs in production</a></li><li class="notes"><a href="notes/p04-observing-llms.html">Observing LLMs</a></li><li class="notes"><a href="notes/p05-customizing-models.html">Customizing models</a></li><li class="notes"><a href="notes/p06-ai-applications.html">RAG and agents on Kubernetes</a></li><li class="notes"><a href="notes/p07-agents-in-production.html">Running agents in production</a></li></ul>
+    </nav>
+  </aside>
+  <main>
+    
+<article class="entry design guided" aria-labelledby="design-networking-path-h">
+  <header class="entry-head">
+    <a class="home" href="index.html">← Kubernetes deep dives</a>
+    <span class="tag">Design 05 · the roadmap · 5 steps · about 19 min in all</span>
+    <h1 id="design-networking-path-h">Design 05: The networking layer across clouds, clusters and hosts</h1>
+  </header>
+  <div class="guide-hub">
+    <div class="prose guide-intro"><p>This design answers one question: <em>how do we connect dozens of clusters across AWS regions, a second cloud and on-premises GPU racks so that the right things can reach each other quickly and cheaply, and everything else can't reach each other at all?</em> It's the network underneath <a href="designs/ds02-multicluster-compute.html">Design 02</a> (the cluster fleet), Design 03 (training and inference traffic) and <a href="designs/ds01-sandboxing.html">Design 01</a> (sandbox egress). For how a single cluster's pod networking works, see the deep dives on <a href="deep-dives/d09-pod-networking.html#d09-1">VPC CNI</a>, <a href="deep-dives/d09-pod-networking.html#d09-3">packet paths</a> and <a href="deep-dives/d09-pod-networking.html#d09-5">network policy</a>.</p>
+<p>The short version: one <em>address plan</em> with no overlaps for anything that must be routed; <em>one policy-driven core network</em> (AWS Cloud WAN) with segments instead of a mesh of peerings, joined to the other cloud by a managed private interconnect and to on-premises by Direct Connect; <em>pods that aren't routable unless they need to be</em>; service-to-service traffic across clusters through <em>named services, not IP addresses</em>; <em>load balancing in layers</em> from global DNS down to the pod; and <em>isolation in layers</em> from network segments down to workload identity, each layer owned by one team.</p>
+<p>This page tells the whole story in five pictures. When you want the details, each step is its own short page, and every page shows where you are on the path.</p></div>
+    <svg class="stairs" viewBox="0 0 1000 362" role="group" aria-label="The steps of this design"><a href="designs/ds05-networking-step-1.html" class="stone" aria-label="Step 1: The use case and requirements"><rect x="10" y="290" width="300" height="62" rx="6" fill="#dbe6fd"/><text class="sn" x="24" y="330">1</text><text class="st" x="52" y="317">The use case and requirements</text><text class="ss" x="52" y="338">2 topics · 3 min</text></a><a href="designs/ds05-networking-step-2.html" class="stone" aria-label="Step 2: The address plan"><rect x="180" y="220" width="300" height="62" rx="6" fill="#fdf0dc"/><text class="sn" x="194" y="260">2</text><text class="st" x="222" y="247">The address plan</text><text class="ss" x="222" y="268">2 topics · 4 min</text></a><a href="designs/ds05-networking-step-3.html" class="stone" aria-label="Step 3: Inside a cluster and on the host"><rect x="350" y="150" width="300" height="62" rx="6" fill="#d7f0ec"/><text class="sn" x="364" y="190">3</text><text class="st" x="392" y="177">Inside a cluster and on the host</text><text class="ss" x="392" y="198">2 topics · 3 min</text></a><a href="designs/ds05-networking-step-4.html" class="stone" aria-label="Step 4: Load balancing in layers"><rect x="520" y="80" width="300" height="62" rx="6" fill="#fbe1e6"/><text class="sn" x="534" y="120">4</text><text class="st" x="562" y="107">Load balancing in layers</text><text class="ss" x="562" y="128">2 topics · 4 min</text></a><a href="designs/ds05-networking-step-5.html" class="stone" aria-label="Step 5: DNS across clouds and clusters"><rect x="690" y="10" width="300" height="62" rx="6" fill="#ece4fb"/><text class="sn" x="704" y="50">5</text><text class="st" x="732" y="37">DNS across clouds and clusters</text><text class="ss" x="732" y="58">4 topics · 5 min</text></a></svg>
+  </div>
+  <div class="ill"><!-- The roadmap page for design 05: the whole story in pictures. Every number comes from the design itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Dozens of clusters across AWS regions, a second cloud and on-premises GPU racks have to reach each other quickly and cheaply, and everything else must not reach each other at all. The design rests on one address plan with no overlaps for anything that must be routed, and one policy-driven core network (AWS Cloud WAN) with segments instead of a mesh of peerings. Pods aren't routable unless they need to be, and services call each other by name, not by IP address. Load balancing and isolation both come in layers, and each layer has one owner.</p>
+</section>
+<section class="ill-sec" id="ill-layers">
+  <h2 class="ill-h">A network that grew by accident, cut into four layers</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 860" role="img" aria-labelledby="n1t">
+      <title id="n1t">A network that grew by accident: 22 EKS clusters in three AWS regions; a Google Cloud project where the data team runs TPU training; two racks of on-premises GPU servers joined as EKS hybrid nodes. It grew one peering at a time: 40 VPC peering connections, three VPCs with the same 10.0.0.0/16, pods that ran out of IP addresses during a scale-out, a training job that pulled 300 TB across regions through a NAT gateway, and no single place that answers "can service A reach service B?". Four layers and one policy plane. Edge and load balancing, owned by the platform team: global DNS and anycast, regional load balancers, in-cluster gateways. Service connectivity, owned by the platform team and used by application teams: Gateway API, VPC Lattice, and a mesh where mutual TLS is required. Cluster and host networking, owned by the platform team: the VPC CNI or Cilium, IP address management, node-level settings. Transport, owned by the network team: Cloud WAN with segments, AWS Interconnect, Direct Connect. The policy plane runs across all layers: segment rules in Cloud WAN, security groups, cluster-wide and namespace network policies, workload identity; each layer enforces what it can see. Most problems are solved one layer down from where they appear: a slow cross-cluster call is often a routing path, not a service problem. Every connection is named by layer in the design review, and if a layer has no answer, the design isn't finished.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">A network that grew by accident</text>
+        <rect x="20" y="92" width="306" height="110" rx="8" class="f-blue"/>
+        <text x="36" y="122" class="t">22 EKS clusters</text>
+        <text x="36" y="152" class="s">in three AWS regions</text>
+        <rect x="347" y="92" width="306" height="110" rx="8" class="f-green"/>
+        <text x="363" y="122" class="t">Google Cloud</text>
+        <text x="363" y="152" class="s">a project where the data</text>
+        <text x="363" y="176" class="s">team runs TPU training</text>
+        <rect x="674" y="92" width="306" height="110" rx="8" class="f-orange"/>
+        <text x="690" y="122" class="t">On-premises</text>
+        <text x="690" y="152" class="s">two racks of GPU servers,</text>
+        <text x="690" y="176" class="s">joined as EKS hybrid nodes</text>
+        <text x="500" y="234" class="s c red">40 VPC peering connections, three VPCs with the same 10.0.0.0/16,</text>
+        <text x="500" y="260" class="s c red">pods out of IPs in a scale-out, 300 TB pulled across regions through a NAT gateway,</text>
+        <text x="500" y="286" class="s c red">and no single place that answers "can service A reach service B?"</text>
+        <text x="500" y="336" class="t c">Four layers, one policy plane</text>
+        <rect x="20" y="356" width="730" height="80" rx="8" class="f-green"/>
+        <text x="36" y="388" class="t">Edge and load balancing</text>
+        <text x="734" y="388" class="s r">platform team</text>
+        <text x="36" y="418" class="s">global DNS and anycast, regional load balancers, in-cluster gateways</text>
+        <rect x="20" y="446" width="730" height="80" rx="8" class="f-yellow"/>
+        <text x="36" y="478" class="t">Service connectivity</text>
+        <text x="734" y="478" class="s r">platform team, used by app teams</text>
+        <text x="36" y="508" class="s">Gateway API, VPC Lattice, and a mesh where mutual TLS is required</text>
+        <rect x="20" y="536" width="730" height="80" rx="8" class="f-blue"/>
+        <text x="36" y="568" class="t">Cluster and host networking</text>
+        <text x="734" y="568" class="s r">platform team</text>
+        <text x="36" y="598" class="s">the VPC CNI or Cilium, IP address management, node-level settings</text>
+        <rect x="20" y="626" width="730" height="80" rx="8" class="f-orange"/>
+        <text x="36" y="658" class="t">Transport</text>
+        <text x="734" y="658" class="s r">network team</text>
+        <text x="36" y="688" class="s">Cloud WAN with segments, AWS Interconnect, Direct Connect</text>
+        <rect x="770" y="356" width="210" height="350" rx="10" class="f-pink"/>
+        <text x="786" y="388" class="t">Policy plane</text>
+        <text x="786" y="416" class="s">across all layers</text>
+        <text x="786" y="452" class="s">segment rules</text>
+        <text x="786" y="476" class="s">in Cloud WAN</text>
+        <text x="786" y="508" class="s">security groups</text>
+        <text x="786" y="540" class="s">cluster-wide and</text>
+        <text x="786" y="564" class="s">namespace</text>
+        <text x="786" y="588" class="s">network policies</text>
+        <text x="786" y="620" class="s">workload identity</text>
+        <text x="786" y="660" class="s red">each layer enforces</text>
+        <text x="786" y="684" class="s red">what it can see</text>
+        <text x="500" y="752" class="s c red">most problems are solved one layer down from where they appear</text>
+        <text x="500" y="782" class="s c">a slow cross-cluster call is often a routing path, not a service problem</text>
+        <text x="500" y="816" class="s c">every connection is named by layer in the design review;</text>
+        <text x="500" y="842" class="s c">if a layer has no answer, the design isn't finished</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The platform has 22 EKS clusters in three AWS regions, a Google Cloud project where the data team trains on TPUs, and two racks of on-premises GPU servers. The network grew one peering at a time. It now has 40 VPC peering connections and three VPCs with the same address range. Pods ran out of addresses during a scale-out, and one training job pulled 300 TB across regions through a NAT gateway. Nobody can say in one place whether service A can reach service B.</p>
+  <p>The fix starts with a model of four layers, each with one job and one owner. Transport moves packets between VPCs, regions, clouds and the data center, and it belongs to the network team. Cluster networking, service connectivity and the edge belong to the platform team. Policy runs through all four, and each layer enforces what it can see. Every connection in a design review is named layer by layer, and a layer with no answer means the design isn't finished.</p>
+  <p class="ill-more"><a href="designs/ds05-networking-step-1.html">The details are in Step 1: The use case and requirements →</a></p>
+</section>
+<section class="ill-sec" id="ill-addresses">
+  <h2 class="ill-h">One address plan, one core network</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 970" role="img" aria-labelledby="n2t">
+      <title id="n2t">Three kinds of addresses. A new cluster can't be connected to shared services because both use 10.0.0.0/16, and a month later a training job can't start because there are no free IPs for pods. Routable IPv4, scarce and unique everywhere: from one plan in VPC IP Address Manager, with pools per region and environment, for nodes, load balancers and gateways; never overlaps, never reused. Pod IPv4, plentiful and reused: a secondary range such as 100.64.0.0/10, reused in every VPC and never routed outside it; traffic leaving the VPC takes the node's routable address. IPv6, plentiful and routable: for new clusters where every dependency supports it; every pod gets a globally unique address, with no exhaustion and no translation inside AWS. The other cloud and on-premises take their ranges from the same IPAM plan. Prefix delegation gives nodes /28 blocks instead of single IPs. Hybrid nodes need routable pod ranges on-premises, advertised with BGP. One core network, cut into segments. The network team spends a day a week editing route tables for new VPC peerings, and nobody can tell whether a development VPC can reach production. AWS Cloud WAN core network: one policy document in Git, an edge in each region, routes between regions propagate automatically. Segments: prod, nonprod, sandbox, shared and hybrid. Segments are isolated by default, and a VPC joins a segment by its tags. Prod and nonprod both reach shared, but not each other. Inspection: allowed traffic between segments can pass through AWS Network Firewall in an inspection VPC. The outside, on the hybrid segment: Google Cloud through AWS Interconnect - multicloud, on-premises through Direct Connect. A direct peering is kept for one case: two VPCs that exchange very large volumes of data, such as a training cluster and its data lake.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Three kinds of addresses</text>
+        <text x="500" y="106" class="s c red">a new cluster can't connect to shared services: both use 10.0.0.0/16</text>
+        <text x="500" y="132" class="s c red">a month later, a training job can't start: no free IPs for pods</text>
+        <rect x="20" y="152" width="306" height="220" rx="10" class="f-orange"/>
+        <text x="36" y="182" class="t">Routable IPv4</text>
+        <text x="36" y="208" class="s red">scarce, unique everywhere</text>
+        <text x="36" y="240" class="s">from one plan in VPC IPAM,</text>
+        <text x="36" y="264" class="s">pools per region and</text>
+        <text x="36" y="288" class="s">environment</text>
+        <text x="36" y="320" class="s">nodes, load balancers,</text>
+        <text x="36" y="344" class="s">gateways; never reused</text>
+        <rect x="347" y="152" width="306" height="220" rx="10" class="f-green"/>
+        <text x="363" y="182" class="t">Pod IPv4</text>
+        <text x="363" y="208" class="s">plentiful, reused</text>
+        <text x="363" y="240" class="s">a secondary range such</text>
+        <text x="363" y="264" class="s">as 100.64.0.0/10, reused in</text>
+        <text x="363" y="288" class="s">every VPC, never routed</text>
+        <text x="363" y="312" class="s">outside it; leaving traffic</text>
+        <text x="363" y="336" class="s">takes the node's address</text>
+        <rect x="674" y="152" width="306" height="220" rx="10" class="f-blue"/>
+        <text x="690" y="182" class="t">IPv6</text>
+        <text x="690" y="208" class="s">plentiful and routable</text>
+        <text x="690" y="240" class="s">new clusters, where every</text>
+        <text x="690" y="264" class="s">dependency supports it</text>
+        <text x="690" y="296" class="s">a globally unique address</text>
+        <text x="690" y="320" class="s">per pod: no exhaustion,</text>
+        <text x="690" y="344" class="s">no translation inside AWS</text>
+        <text x="500" y="404" class="s c">the other cloud and on-premises take their ranges from the same IPAM plan</text>
+        <text x="500" y="432" class="s c">prefix delegation gives each node /28 blocks instead of single IPs</text>
+        <text x="500" y="460" class="s c red">hybrid nodes need routable pod ranges on-premises, advertised with BGP</text>
+        <text x="500" y="516" class="t c">One core network, cut into segments</text>
+        <text x="500" y="546" class="s c red">a day a week editing route tables for new VPC peerings,</text>
+        <text x="500" y="572" class="s c red">and nobody can tell whether a development VPC can reach production</text>
+        <rect x="20" y="592" width="960" height="84" rx="10" class="f-yellow"/>
+        <text x="500" y="624" class="t c">AWS Cloud WAN core network</text>
+        <text x="500" y="654" class="s c">one policy document in Git; an edge in each region; routes between regions propagate</text>
+        <rect x="20" y="692" width="180" height="60" rx="8" class="f-pink"/>
+        <text x="110" y="730" class="t c">prod</text>
+        <rect x="215" y="692" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="305" y="730" class="t c">nonprod</text>
+        <rect x="410" y="692" width="180" height="60" rx="8" class="f-orange"/>
+        <text x="500" y="730" class="t c">sandbox</text>
+        <rect x="605" y="692" width="180" height="60" rx="8" class="f-green"/>
+        <text x="695" y="730" class="t c">shared</text>
+        <rect x="800" y="692" width="180" height="60" rx="8" class="f-blue"/>
+        <text x="890" y="730" class="t c">hybrid</text>
+        <text x="500" y="784" class="s c">segments are isolated by default; a VPC joins a segment by its tags</text>
+        <text x="500" y="810" class="s c red">prod and nonprod both reach shared, but not each other</text>
+        <rect x="20" y="830" width="306" height="120" rx="10" class="f-paper"/>
+        <text x="36" y="860" class="t">Inspection</text>
+        <text x="36" y="890" class="s">allowed traffic between</text>
+        <text x="36" y="914" class="s">segments can pass AWS</text>
+        <text x="36" y="938" class="s">Network Firewall</text>
+        <rect x="347" y="830" width="306" height="120" rx="10" class="f-blue"/>
+        <text x="363" y="860" class="t">The outside, on hybrid</text>
+        <text x="363" y="890" class="s">Google Cloud: AWS</text>
+        <text x="363" y="914" class="s">Interconnect - multicloud</text>
+        <text x="363" y="938" class="s">on-premises: Direct Connect</text>
+        <rect x="674" y="830" width="306" height="120" rx="10" class="f-green"/>
+        <text x="690" y="860" class="t">Direct peering, one case</text>
+        <text x="690" y="890" class="s">very large flows, such as</text>
+        <text x="690" y="914" class="s">a training cluster and</text>
+        <text x="690" y="938" class="s">its data lake</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A new cluster can't be joined to the shared-services VPC because both use <code>10.0.0.0/16</code>. A month later, a large training job can't start because its subnets have no free IPs for pods. Both problems come from the same place: nobody owns the address plan. Now one plan in VPC IPAM hands out the scarce routable IPv4 addresses, and they are never reused. Pods get addresses from a range like <code>100.64.0.0/10</code> that is reused in every VPC because it never leaves the VPC. New clusters use IPv6 where every dependency supports it.</p>
+  <p>The network team spends a day a week editing route tables for new peerings, and nobody can tell whether a development VPC can reach production. Every VPC, the second cloud and the data center now attach to one AWS Cloud WAN core network, defined by one policy document in Git. The network is cut into five segments that are isolated by default, and the policy lists which ones may share routes. Google Cloud joins through AWS Interconnect and the data center through Direct Connect, both on the hybrid segment.</p>
+  <p class="ill-more"><a href="designs/ds05-networking-step-2.html">The details are in Step 2: The address plan →</a></p>
+</section>
+<section class="ill-sec" id="ill-services">
+  <h2 class="ill-h">Pods inside a cluster, services across clusters</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 900" role="img" aria-labelledby="n3t">
+      <title id="n3t">Different clusters, different CNIs. Sandbox clusters need domain-based egress rules and flow visibility, training clusters need the fastest pod networking and EFA, and hybrid nodes can't use the VPC CNI at all. Default, the Amazon VPC CNI: pods get VPC addresses with no overlay, security groups and flow logs work for pods, and most clusters use it. Cilium, chained alongside the VPC CNI where domain-based egress, L7 visibility or Hubble flow logs are needed, as in the sandbox clusters. Hybrid nodes: Cilium or Calico as the CNI, with pod ranges advertised over BGP so the control plane can reach them. GPU nodes: the EFA interfaces carry training collectives only and are in no pod network or route table; the pod network carries the rest. MTU mismatches are the classic cross-cloud bug, so large payloads are tested on every new link. Three kinds of traffic, three tools. Hard-coding load balancer DNS names worked for two services; it doesn't work for two hundred. Requests, HTTP and gRPC: a VPC Lattice service network managed from Kubernetes with the Gateway API; callers use a stable name, Lattice handles health checks and IAM authorization, and it works across overlapping addresses. Mutual TLS: Istio in ambient mode, no sidecars, inside clusters that need it; multi-cluster mode is still beta, so only clusters that opted in. Bulk data, such as datasets, checkpoints, KV-cache transfer and replication: plain routed traffic over the core network or a direct peering, with no proxy in the path. Services, not IPs, are the contract: no team writes another team's pod or node IP in its configuration.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Different clusters, different CNIs</text>
+        <text x="500" y="106" class="s c red">sandbox clusters need domain-based egress rules and flow visibility,</text>
+        <text x="500" y="132" class="s c red">training clusters need the fastest pod networking and EFA,</text>
+        <text x="500" y="158" class="s c red">and hybrid nodes can't use the VPC CNI at all</text>
+        <rect x="20" y="180" width="470" height="130" rx="10" class="f-blue"/>
+        <text x="36" y="210" class="t">Default: Amazon VPC CNI</text>
+        <text x="36" y="240" class="s">pods get VPC addresses, no overlay;</text>
+        <text x="36" y="264" class="s">security groups and flow logs work</text>
+        <text x="36" y="288" class="s">for pods; most clusters use it</text>
+        <rect x="510" y="180" width="470" height="130" rx="10" class="f-orange"/>
+        <text x="526" y="210" class="t">Cilium, chained</text>
+        <text x="526" y="240" class="s">alongside the VPC CNI for domain-based</text>
+        <text x="526" y="264" class="s">egress, L7 visibility or Hubble flow</text>
+        <text x="526" y="288" class="s">logs, as in the sandbox clusters</text>
+        <rect x="20" y="324" width="470" height="130" rx="10" class="f-green"/>
+        <text x="36" y="354" class="t">Hybrid nodes</text>
+        <text x="36" y="384" class="s">Cilium or Calico as the CNI, with pod</text>
+        <text x="36" y="408" class="s">ranges advertised over BGP so the</text>
+        <text x="36" y="432" class="s">control plane can reach them</text>
+        <rect x="510" y="324" width="470" height="130" rx="10" class="f-yellow"/>
+        <text x="526" y="354" class="t">GPU nodes</text>
+        <text x="526" y="384" class="s">EFA carries training collectives only,</text>
+        <text x="526" y="408" class="s">in no pod network or route table;</text>
+        <text x="526" y="432" class="s">the pod network carries the rest</text>
+        <text x="500" y="488" class="s c red">MTU mismatches are the classic cross-cloud bug: test large payloads on every new link</text>
+        <text x="500" y="544" class="t c">Three kinds of traffic, three tools</text>
+        <text x="500" y="574" class="s c red">hard-coding load balancer DNS names worked for two services; it doesn't work for two hundred</text>
+        <rect x="20" y="596" width="306" height="230" rx="10" class="f-blue"/>
+        <text x="36" y="626" class="t">Requests</text>
+        <text x="36" y="652" class="s">HTTP and gRPC</text>
+        <text x="36" y="684" class="s">a VPC Lattice service</text>
+        <text x="36" y="708" class="s">network, managed with the</text>
+        <text x="36" y="732" class="s">Gateway API; call it by a</text>
+        <text x="36" y="756" class="s">stable name; health checks</text>
+        <text x="36" y="780" class="s">and IAM authorization; fine</text>
+        <text x="36" y="804" class="s">with overlapping addresses</text>
+        <rect x="347" y="596" width="306" height="230" rx="10" class="f-pink"/>
+        <text x="363" y="626" class="t">Mutual TLS</text>
+        <text x="363" y="652" class="s">between workload identities</text>
+        <text x="363" y="684" class="s">Istio in ambient mode,</text>
+        <text x="363" y="708" class="s">no sidecars, inside</text>
+        <text x="363" y="732" class="s">clusters that need it</text>
+        <text x="363" y="764" class="s red">multi-cluster mode is still</text>
+        <text x="363" y="788" class="s red">beta: opted-in clusters only</text>
+        <rect x="674" y="596" width="306" height="230" rx="10" class="f-green"/>
+        <text x="690" y="626" class="t">Bulk data</text>
+        <text x="690" y="652" class="s">datasets, checkpoints,</text>
+        <text x="690" y="676" class="s">KV-cache, replication</text>
+        <text x="690" y="708" class="s">plain routed traffic over</text>
+        <text x="690" y="732" class="s">the core network or a</text>
+        <text x="690" y="756" class="s">direct peering</text>
+        <text x="690" y="788" class="s">no proxy in the path</text>
+        <text x="500" y="858" class="s c red">services, not IPs, are the contract:</text>
+        <text x="500" y="884" class="s c">no team writes another team's pod or node IP in its configuration</text>
+      </g>
+    </svg>
+  </figure>
+  <p>One CNI doesn't fit every cluster. Most clusters run the Amazon VPC CNI, where pods get VPC addresses and security groups and flow logs work for them. Sandbox clusters add Cilium alongside it for domain-based egress rules and flow logs. The on-premises hybrid nodes can't use the VPC CNI at all, so they run Cilium or Calico and advertise their pod ranges over BGP. On GPU nodes, the EFA interfaces carry training traffic only and stay out of the pod network. The CNI is part of each cluster's template.</p>
+  <p>The inference gateway needs to call a feature store in another account, a model registry in a shared cluster, and during an incident the same model in another region. Hard-coded load balancer names worked for two services and won't work for two hundred. Request traffic goes through a VPC Lattice service network, where a service is called by a stable name and Lattice checks IAM permissions. A mesh is added only where workloads need mutual TLS. Bulk data such as datasets and checkpoints travels as plain routed traffic, with no proxy in the way.</p>
+  <p class="ill-more"><a href="designs/ds05-networking-step-3.html">The details are in Step 3: Inside a cluster and on the host →</a></p>
+</section>
+<section class="ill-sec" id="ill-isolation">
+  <h2 class="ill-h">Load balancing in layers, isolation in layers</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 930" role="img" aria-labelledby="n4t">
+      <title id="n4t">Load balancing in layers. During an availability zone outage, users in Europe were still sent to a load balancer whose targets were all unhealthy, because health checks existed at the pod level but not at the region level. Global, which region: Route 53 latency records with health checks, or Global Accelerator anycast. Regional, which cluster and zone: an ALB or NLB from Gateway or Ingress resources, sending traffic straight to pod IPs in IP target mode. In-cluster, which pod: the Gateway's routing rules, and for model servers the replica with the right cache and the shortest queue. Topology-aware, same zone first: Services prefer endpoints in their zone and fail over to other zones when those are unhealthy. Health checks mean "can serve": a model server whose KV cache is full fails its readiness check. The load balancer's deregistration delay must be shorter than the pod's termination grace period. Isolation in layers, each owned by one team. An audit asks whether a compromised pod in a development namespace can reach the production payments database; the honest answer was "probably", based on one security group. Segments in Cloud WAN: production and non-production can't route to each other at all. Security groups: only load balancers and gateways take traffic from outside the VPC, and security groups for pods guard databases. ClusterNetworkPolicy: the platform's guardrails, deny by default and no instance metadata service, which namespace owners can't override. NetworkPolicy: each team allows what its own services need. Workload identity: across clusters or accounts, the receiver checks who is calling. Egress: a central path per region through NAT gateways and AWS Network Firewall domain rules. A scheduled job tries the paths that must fail, and alerts if any succeeds.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Load balancing in layers</text>
+        <text x="500" y="106" class="s c red">in a zone outage, users in Europe still went to a load balancer whose targets were all unhealthy:</text>
+        <text x="500" y="132" class="s c red">health checks existed for pods, but not for regions</text>
+        <rect x="20" y="152" width="225" height="200" rx="10" class="f-blue"/>
+        <text x="34" y="182" class="t">1 · Global</text>
+        <text x="34" y="208" class="s">which region?</text>
+        <text x="34" y="240" class="s">Route 53 latency</text>
+        <text x="34" y="264" class="s">records with health</text>
+        <text x="34" y="288" class="s">checks, or Global</text>
+        <text x="34" y="312" class="s">Accelerator anycast</text>
+        <path d="M247 252 L261 252 M254 244 L262 252 L254 260" class="arrow"/>
+        <rect x="265" y="152" width="225" height="200" rx="10" class="f-green"/>
+        <text x="279" y="182" class="t">2 · Regional</text>
+        <text x="279" y="208" class="s">which cluster, zone?</text>
+        <text x="279" y="240" class="s">ALB or NLB from</text>
+        <text x="279" y="264" class="s">Gateway or Ingress,</text>
+        <text x="279" y="288" class="s">straight to pod IPs</text>
+        <text x="279" y="312" class="s">(IP target mode)</text>
+        <path d="M492 252 L506 252 M499 244 L507 252 L499 260" class="arrow"/>
+        <rect x="510" y="152" width="225" height="200" rx="10" class="f-yellow"/>
+        <text x="524" y="182" class="t">3 · In-cluster</text>
+        <text x="524" y="208" class="s">which pod?</text>
+        <text x="524" y="240" class="s">Gateway routing rules;</text>
+        <text x="524" y="264" class="s">for model servers, the</text>
+        <text x="524" y="288" class="s">replica with the right</text>
+        <text x="524" y="312" class="s">cache, shortest queue</text>
+        <rect x="755" y="152" width="225" height="200" rx="10" class="f-orange"/>
+        <text x="769" y="182" class="t">Topology-aware</text>
+        <text x="769" y="208" class="s">same zone first</text>
+        <text x="769" y="240" class="s">Services prefer</text>
+        <text x="769" y="264" class="s">endpoints in their</text>
+        <text x="769" y="288" class="s">zone, fail over to</text>
+        <text x="769" y="312" class="s">other zones if needed</text>
+        <text x="500" y="386" class="s c">health checks mean "can serve": a model server whose KV cache is full fails readiness</text>
+        <text x="500" y="414" class="s c red">the load balancer's deregistration delay must be shorter than the pod's grace period</text>
+        <text x="500" y="470" class="t c">Isolation in layers, each owned by one team</text>
+        <text x="500" y="500" class="s c red">an audit: can a hacked pod in a development namespace reach the production payments database?</text>
+        <text x="500" y="526" class="s c red">the honest answer was "probably", based on one security group</text>
+        <rect x="20" y="548" width="300" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="577" class="s">Segments · Cloud WAN</text>
+        <rect x="330" y="548" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="577" class="s">production and non-production can't route to each other at all</text>
+        <rect x="20" y="600" width="300" height="44" rx="6" class="f-orange"/>
+        <text x="36" y="629" class="s">VPCs and security groups</text>
+        <rect x="330" y="600" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="629" class="s">only load balancers and gateways take outside traffic; pod SGs guard databases</text>
+        <rect x="20" y="652" width="300" height="44" rx="6" class="f-yellow"/>
+        <text x="36" y="681" class="s">ClusterNetworkPolicy</text>
+        <rect x="330" y="652" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="681" class="s">platform guardrails: deny by default, no metadata service; can't be overridden</text>
+        <rect x="20" y="704" width="300" height="44" rx="6" class="f-green"/>
+        <text x="36" y="733" class="s">NetworkPolicy</text>
+        <rect x="330" y="704" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="733" class="s">each team allows what its own services need</text>
+        <rect x="20" y="756" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="785" class="s">Workload identity</text>
+        <rect x="330" y="756" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="785" class="s">across clusters or accounts, the receiver checks who is calling</text>
+        <rect x="20" y="808" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="837" class="s">Egress control</text>
+        <rect x="330" y="808" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="837" class="s">one path per region: NAT gateways and Network Firewall domain rules</text>
+        <text x="500" y="892" class="s c red">a scheduled job tries the paths that must fail, and alerts if any succeeds</text>
+      </g>
+    </svg>
+  </figure>
+  <p>During an availability zone outage, users in Europe were still sent to a load balancer whose targets were all unhealthy. Health checks existed for pods but not for regions. So each layer of load balancing now has its own health signal. Route 53 or Global Accelerator picks the region, a load balancer made from Gateway or Ingress resources picks the cluster and zone, and the Gateway's rules pick the pod. Services prefer pods in their own zone, which saves latency and cross-zone charges. A health check means "can serve", not "the process is up".</p>
+  <p>An audit asks the team to prove that a compromised pod in a development namespace can't reach the production payments database. The honest answer was "probably", based on one security group. Now six layers each deny the path, from Cloud WAN segments down to a check of who is calling. The platform team sets cluster-wide guardrails with ClusterNetworkPolicy that namespace owners can't override, and each team opens only what its services need. A scheduled job tries the paths that must fail and raises an alert if one gets through.</p>
+  <p class="ill-more"><a href="designs/ds05-networking-step-4.html">The details are in Step 4: Load balancing in layers →</a></p>
+</section>
+<section class="ill-sec" id="ill-run">
+  <h2 class="ill-h">Names, money, failures and the rollout</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 970" role="img" aria-labelledby="n5t">
+      <title id="n5t">Names that resolve everywhere. A job on the on-premises racks and a pod in Google Cloud can't resolve the model registry. One private domain in Route 53, shared with every VPC by Route 53 Profiles. Resolver endpoints in both directions, and each side forwards only its partner's domains. CoreDNS with NodeLocal DNSCache on every node. Where the money goes: more is spent on data transfer than on CPU instances. Stay in the zone with topology-aware routing and replicas in every zone. Move data once, then compute. Endpoints for S3 and ECR keep AWS traffic off NAT gateways. Pull-through caches for public images. Flow logs by team, reviewed monthly. When a layer fails: zone lost, load balancers stop sending traffic there and other zones serve; region lost, global health checks remove it and services fail over; interconnect down, redundant connections and a site-to-site VPN as backup; Direct Connect down, two connections, and hybrid workloads keep running; bad Cloud WAN policy change, Git review and a change set preview, and rollback is a revert; pod IP exhaustion, ranges from the address plan, free-IP alerts, IPv6 for large clusters; DNS resolver problems, NodeLocal DNSCache, resolver endpoints in two zones, latency alerts. Four phases: 1, addresses: VPC IPAM pools, pod ranges, IPv6 for new clusters, and a plan to renumber the three overlapping VPCs; 2, core network: Cloud WAN segments, peerings moved one VPC at a time, inspection between segments; 3, the outside: Interconnect to Google Cloud, Direct Connect for the racks, Resolver endpoints for shared DNS; 4, services: Lattice with the Gateway API, cluster-wide guardrails, denial tests, and a mesh only for workload mTLS.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="320" rx="10" class="f-blue"/>
+        <text x="36" y="52" class="t">Names that resolve everywhere</text>
+        <text x="36" y="82" class="s red">an on-premises job and a Google Cloud</text>
+        <text x="36" y="106" class="s red">pod can't resolve the model registry</text>
+        <text x="36" y="140" class="s">one private domain in Route 53,</text>
+        <text x="36" y="164" class="s">shared with every VPC by Profiles</text>
+        <text x="36" y="198" class="s">Resolver endpoints both ways;</text>
+        <text x="36" y="222" class="s">each side forwards only its</text>
+        <text x="36" y="246" class="s">partner's domains</text>
+        <text x="36" y="280" class="s">CoreDNS with NodeLocal</text>
+        <text x="36" y="304" class="s">DNSCache on every node</text>
+        <rect x="510" y="20" width="470" height="320" rx="10" class="f-green"/>
+        <text x="526" y="52" class="t">Where the money goes</text>
+        <text x="526" y="82" class="s red">more spent on data transfer</text>
+        <text x="526" y="106" class="s red">than on CPU instances</text>
+        <text x="526" y="140" class="s">stay in the zone: topology-aware</text>
+        <text x="526" y="164" class="s">routing, replicas in every zone</text>
+        <text x="526" y="198" class="s">move data once, then compute</text>
+        <text x="526" y="232" class="s">S3 and ECR endpoints keep AWS</text>
+        <text x="526" y="256" class="s">traffic off NAT gateways</text>
+        <text x="526" y="290" class="s">pull-through caches for public images</text>
+        <text x="526" y="318" class="s">flow logs by team, reviewed monthly</text>
+        <text x="500" y="386" class="t c">When a layer fails</text>
+        <rect x="20" y="404" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="430" class="s">zone lost</text>
+        <rect x="330" y="404" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="430" class="s">load balancers stop sending traffic there; other zones serve</text>
+        <rect x="20" y="450" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="476" class="s">region lost</text>
+        <rect x="330" y="450" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="476" class="s">global health checks remove it; services fail over</text>
+        <rect x="20" y="496" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="522" class="s">interconnect down</text>
+        <rect x="330" y="496" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="522" class="s">redundant connections; a site-to-site VPN as backup</text>
+        <rect x="20" y="542" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="568" class="s">Direct Connect down</text>
+        <rect x="330" y="542" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="568" class="s">two connections; hybrid workloads keep running</text>
+        <rect x="20" y="588" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="614" class="s">bad Cloud WAN policy</text>
+        <rect x="330" y="588" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="614" class="s">Git review and a change set preview; rollback is a revert</text>
+        <rect x="20" y="634" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="660" class="s">pod IP exhaustion</text>
+        <rect x="330" y="634" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="660" class="s">ranges from the plan; free-IP alerts; IPv6 for large clusters</text>
+        <rect x="20" y="680" width="300" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="706" class="s">DNS resolver problems</text>
+        <rect x="330" y="680" width="650" height="40" rx="6" class="f-paper"/>
+        <text x="346" y="706" class="s">NodeLocal DNSCache; resolvers in two zones; latency alerts</text>
+        <text x="500" y="764" class="t c">Four phases</text>
+        <rect x="20" y="782" width="225" height="170" rx="10" class="f-paper"/>
+        <text x="34" y="812" class="t">1 · Addresses</text>
+        <text x="34" y="842" class="s">VPC IPAM pools,</text>
+        <text x="34" y="866" class="s">pod ranges, IPv6 for</text>
+        <text x="34" y="890" class="s">new clusters, a plan</text>
+        <text x="34" y="914" class="s">to renumber the three</text>
+        <text x="34" y="938" class="s">overlapping VPCs</text>
+        <rect x="265" y="782" width="225" height="170" rx="10" class="f-blue"/>
+        <text x="279" y="812" class="t">2 · Core network</text>
+        <text x="279" y="842" class="s">Cloud WAN segments;</text>
+        <text x="279" y="866" class="s">peerings moved on</text>
+        <text x="279" y="890" class="s">one VPC at a time;</text>
+        <text x="279" y="914" class="s">inspection between</text>
+        <text x="279" y="938" class="s">segments</text>
+        <rect x="510" y="782" width="225" height="170" rx="10" class="f-green"/>
+        <text x="524" y="812" class="t">3 · The outside</text>
+        <text x="524" y="842" class="s">Interconnect to</text>
+        <text x="524" y="866" class="s">Google Cloud, Direct</text>
+        <text x="524" y="890" class="s">Connect for the racks,</text>
+        <text x="524" y="914" class="s">Resolver endpoints</text>
+        <text x="524" y="938" class="s">for shared DNS</text>
+        <rect x="755" y="782" width="225" height="170" rx="10" class="f-yellow"/>
+        <text x="769" y="812" class="t">4 · Services</text>
+        <text x="769" y="842" class="s">Lattice with the</text>
+        <text x="769" y="866" class="s">Gateway API, cluster-</text>
+        <text x="769" y="890" class="s">wide guardrails, denial</text>
+        <text x="769" y="914" class="s">tests, a mesh only</text>
+        <text x="769" y="938" class="s">for workload mTLS</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A job on the on-premises racks can't resolve the name of the model registry, and neither can a pod in Google Cloud. Routing worked, but naming didn't. Internal names now live under one domain in Route 53 private hosted zones, shared with every VPC. Resolver endpoints let each side resolve the other's names, and each side forwards only its partner's domains. The monthly bill showed more spent on data transfer than on CPU instances. So traffic stays in its zone, data is moved once to where the GPUs are, and AWS traffic skips the NAT gateways.</p>
+  <p>Before launch, the network and platform teams walk through what breaks when each layer fails, from a lost zone to a bad Cloud WAN policy change. Every network change is code in Git, so a bad change is rolled back with a revert. The network can't be replaced in a weekend, so the rollout has four phases. The address plan comes first, then the core network, then the links to the other cloud and the data center. Service connectivity and the isolation guardrails come last.</p>
+  <p class="ill-more"><a href="designs/ds05-networking-step-5.html">The details are in Step 5: DNS across clouds and clusters →</a></p>
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Address plan (VPC IPAM)</dt><dd>One plan, kept in Amazon VPC IP Address Manager, that hands out routable addresses in pools per region and environment so that nothing overlaps.</dd>
+    <dt>Pod range</dt><dd>A secondary address range, such as <code>100.64.0.0/10</code>, used only for pods. It is reused in every VPC because it is never routed outside it.</dd>
+    <dt>Cloud WAN segment</dt><dd>A part of the core network, such as <code>prod</code> or <code>shared</code>. Segments are isolated by default, and the policy lists which may share routes.</dd>
+    <dt>VPC Lattice</dt><dd>A managed service network. A service is called by a stable name across clusters, VPCs and accounts, with health checks and IAM authorization.</dd>
+    <dt>CNI chaining</dt><dd>Running Cilium alongside the VPC CNI, so a cluster keeps VPC addresses and gains domain-based egress policy and flow logs.</dd>
+    <dt>Topology-aware routing</dt><dd>Services prefer endpoints in the same availability zone, and fail over to other zones when the local ones are unhealthy.</dd>
+    <dt>ClusterNetworkPolicy</dt><dd>A cluster-wide network policy with a <code>tier</code> field. Admin rules come first and can't be overridden; Baseline rules are the defaults that teams build on.</dd>
+    <dt>Resolver endpoint</dt><dd>A Route 53 Resolver entry point that lets on-premises and the other cloud resolve AWS names (inbound), or lets AWS resolve theirs (outbound).</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Split the network into four layers with one owner each, and let policy run through all of them.</li>
+    <li>Give routable addresses from one plan, and keep pods on reused or IPv6 ranges that never run out.</li>
+    <li>Attach every VPC, the second cloud and the data center to one Cloud WAN core with isolated segments.</li>
+    <li>Call services by name through Lattice, add a mesh only for mutual TLS, and keep bulk data off proxies.</li>
+    <li>Health-check and isolate at every layer, test the paths that must fail, and roll out in four phases.</li>
+  </ul>
+</section>
+</div>
+  <h2 class="ill-h guide-steps-h" id="design-networking-steps">Now take it step by step</h2>
+  <ol class="stone-cards"><li><a class="stone-card" href="designs/ds05-networking-step-1.html" style="--stone:#dbe6fd"><span class="sc-num">Step 1</span><span class="sc-title">The use case and requirements</span><span class="sc-q">What must the network do, and which layer owns each job?</span><span class="sc-meta">2 topics · about 3 min · <b>start here</b></span></a></li><li><a class="stone-card" href="designs/ds05-networking-step-2.html" style="--stone:#fdf0dc"><span class="sc-num">Step 2</span><span class="sc-title">The address plan</span><span class="sc-q">Where do addresses come from, and how does every network join one core?</span><span class="sc-meta">2 topics · about 4 min</span></a></li><li><a class="stone-card" href="designs/ds05-networking-step-3.html" style="--stone:#d7f0ec"><span class="sc-num">Step 3</span><span class="sc-title">Inside a cluster and on the host</span><span class="sc-q">Which CNI does each cluster run, and how do services call each other?</span><span class="sc-meta">2 topics · about 3 min</span></a></li><li><a class="stone-card" href="designs/ds05-networking-step-4.html" style="--stone:#fbe1e6"><span class="sc-num">Step 4</span><span class="sc-title">Load balancing in layers</span><span class="sc-q">How does a request reach a healthy pod, and what blocks the paths that must fail?</span><span class="sc-meta">2 topics · about 4 min</span></a></li><li><a class="stone-card" href="designs/ds05-networking-step-5.html" style="--stone:#ece4fb"><span class="sc-num">Step 5</span><span class="sc-title">DNS across clouds and clusters</span><span class="sc-q">How do names resolve everywhere, what does traffic cost, and how is it rolled out?</span><span class="sc-meta">4 topics · about 5 min</span></a></li></ol>
+  <p class="guide-alt">Prefer one long page? <a href="designs/ds05-networking.html">Read the whole design on one page</a>.</p>
+</article>
+    <footer>
+      <p>Facts about Kubernetes, Kueue and AWS reflect public documentation at the time of writing.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt">
+  <div class="vbar">
+    <span class="vt" id="vt"></span>
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zfit">Fit</button>
+    <button type="button" id="z100">100%</button>
+    <a id="vraw" href="#" target="_blank" rel="noopener">Open SVG</a>
+    <button type="button" id="vclose">Close (Esc)</button>
+  </div>
+  <div class="stage" id="stage"><img id="vimg" alt=""></div>
+  <div class="vhelp">Scroll or pinch to zoom · drag to pan · double-click to zoom in</div>
+</div>
+
+<script>
+// Accordions: expand / collapse all, and open the right item when a link points inside one.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".acc-tools button");
+  if (!b) return;
+  var open = b.getAttribute("data-acc") === "open";
+  b.closest(".acc-region").querySelectorAll("details.acc").forEach(function (d) { d.open = open; });
+});
+function openToHash() {
+  if (!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!el) return;
+  var d = el.closest("details.acc"), changed = false;
+  while (d) { if (!d.open) { d.open = true; changed = true; } d = d.parentElement && d.parentElement.closest("details.acc"); }
+  if (changed) setTimeout(function () { el.scrollIntoView({block: "start"}); }, 0);
+}
+window.addEventListener("hashchange", openToHash);
+window.addEventListener("load", openToHash);
+
+(function () {
+  var viewer = document.getElementById('viewer'), stage = document.getElementById('stage'),
+      img = document.getElementById('vimg'), vt = document.getElementById('vt'), raw = document.getElementById('vraw');
+  var s = 1, x = 0, y = 0, lastFocus = null, pts = new Map(), pinch = null;
+
+  function apply() {
+    var n = natural();
+    img.style.width = (n.w * s) + 'px'; img.style.height = (n.h * s) + 'px';
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+  }
+  var nat = null;
+  function natural() { return nat || { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 }; }
+  function fit() {
+    var n = natural(), r = stage.getBoundingClientRect();
+    s = Math.min(r.width / n.w, r.height / n.h) * 0.98;
+    x = (r.width - n.w * s) / 2; y = (r.height - n.h * s) / 2; apply();
+  }
+  function zoomAt(f, cx, cy) {
+    var ns = Math.min(12, Math.max(0.05, s * f));
+    x = cx - (cx - x) * (ns / s); y = cy - (cy - y) * (ns / s); s = ns; apply();
+  }
+  function center(f) { var r = stage.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); }
+
+  function open(src, title, btn) {
+    lastFocus = btn; vt.textContent = title; raw.href = src;
+    viewer.classList.add('on'); document.body.style.overflow = 'hidden';
+    nat = null; img.style.width = ''; img.style.height = '';
+    img.onload = function () {
+      nat = { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 };
+      fit();
+      if (s < 1) { var r = stage.getBoundingClientRect(); s = 1; x = 16; y = Math.max(16, (r.height - nat.h) / 2); apply(); }
+    };
+    img.src = src; if (img.complete && img.naturalWidth) img.onload();
+    document.getElementById('vclose').focus();
+  }
+  function close() {
+    viewer.classList.remove('on'); document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+
+  document.querySelectorAll('.diagram .open').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.dataset.src, b.dataset.title, b); });
+  });
+  document.getElementById('vclose').addEventListener('click', close);
+  document.getElementById('zin').addEventListener('click', function () { center(1.4); });
+  document.getElementById('zout').addEventListener('click', function () { center(1 / 1.4); });
+  document.getElementById('zfit').addEventListener('click', fit);
+  document.getElementById('z100').addEventListener('click', function () {
+    var r = stage.getBoundingClientRect(); zoomAt(1 / s, r.width / 2, r.height / 2);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('on')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') center(1.25);
+    else if (e.key === '-') center(0.8);
+    else if (e.key === '0') fit();
+  });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault(); var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect(); zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+  });
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('drag');
+    if (pts.size === 2) { var a = Array.from(pts.values()); pinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts.has(e.pointerId)) return;
+    var p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), r = stage.getBoundingClientRect();
+      zoomAt(d / pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); pinch = d;
+    } else if (pts.size === 1) { x += dx; y += dy; apply(); }
+  });
+  function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  window.addEventListener('resize', function () { if (viewer.classList.contains('on')) fit(); });
+
+
+  // Inline diagrams: real size (readable 12px text) unless the diagram is narrower than the column.
+  function sizeInline(im) {
+    var w = im.naturalWidth, box = im.parentElement.clientWidth - 28;
+    if (!w) return;
+    im.style.width = (w > box ? w : Math.min(w * 1.25, box)) + 'px';
+    var note = im.parentElement.parentElement.querySelector('.scrollnote');
+    if (w > box && !note) {
+      note = document.createElement('span'); note.className = 'scrollnote';
+      note.textContent = 'Wide diagram: scroll sideways, or open full screen to zoom.';
+      im.parentElement.parentElement.appendChild(note);
+    }
+  }
+  document.querySelectorAll('.diagram img').forEach(function (im) {
+    if (im.complete) sizeInline(im); else im.addEventListener('load', function () { sizeInline(im); });
+  });
+  // Pictures change the page height as they load; land on the linked section again once they're in.
+  window.addEventListener('load', function () {
+    if (!location.hash) return;
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+
+  // Keep the current page visible in the index rail.
+  var cur = document.querySelector('.rail a.current');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block: 'center'});
+})();
+</script>
+<script>
+// Reading companion: builds itself from the page. Sections light up as you reach them, and every key term
+// you read past flies from the text into the "Picked up" list.
+(function () {
+  var aside = document.querySelector('.companion'), prose = document.querySelector('.read-main .prose');
+  if (!aside || !prose) return;
+  var wide = window.matchMedia('(min-width: 1360px)'), still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var heads = [].slice.call(prose.querySelectorAll('h3[id], h4[id]'));
+  var marks = [].slice.call(prose.querySelectorAll('mark.kw, mark.kw-act, mark.kw-tool'));
+  if (heads.length < 3 && marks.length < 6) { aside.remove(); return; }
+  var page = location.href.split('#')[0];
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function go(target, e) {
+    if (e) e.preventDefault();
+    var d = target.closest('details.acc');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details.acc'); }
+    target.scrollIntoView({ block: target.matches('mark') ? 'center' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (target.id) history.replaceState(null, '', page + '#' + target.id);
+    return target;
+  }
+
+  // sections: every h3 with the h4s under it
+  var secs = [];
+  heads.forEach(function (h) {
+    if (h.tagName === 'H3' || !secs.length) secs.push({ h: h, subs: [] });
+    else secs[secs.length - 1].subs.push(h);
+  });
+
+  // key terms: one per word family, in reading order (same grouping as the build's highlighter)
+  function norm(w) { w = w.toLowerCase().trim(); return w.length > 4 ? w.replace(/(?:ations?|ions?|ings?|e[sd]|s|e)$/, '') : w; }
+  var terms = [], byKey = {};
+  marks.forEach(function (m) {
+    var k = norm(m.textContent);
+    if (!byKey[k]) {
+      byKey[k] = { text: m.textContent.trim(), marks: [], got: false,
+                   kind: m.classList.contains('kw-act') ? 'act' : m.classList.contains('kw-tool') ? 'tool' : 'idea' };
+      terms.push(byKey[k]);
+    }
+    byKey[k].marks.push(m);
+  });
+
+  // panel
+  var box = el('div', 'cmp');
+  var head = el('div', 'cmp-card cmp-reveal'); head.style.setProperty('--k', 0);
+  head.appendChild(el('p', 'cmp-label', 'Your progress'));
+  var meter = el('div', 'cmp-meter'), fill = el('span'); meter.appendChild(fill); head.appendChild(meter);
+  var stats = el('p', 'cmp-stats'), pctEl = el('b', null, '0%'), leftEl = el('span');
+  stats.appendChild(pctEl); stats.appendChild(document.createTextNode(' read · ')); stats.appendChild(leftEl);
+  head.appendChild(stats); box.appendChild(head);
+
+  if (secs.length > 1) {
+    var map = el('nav', 'cmp-card cmp-map cmp-reveal'); map.style.setProperty('--k', 1);
+    map.setAttribute('aria-label', 'Sections');
+    map.appendChild(el('p', 'cmp-label', 'Sections'));
+    var ol = el('ol');
+    secs.forEach(function (s) {
+      s.li = el('li', 'cmp-sec');
+      var a = el('a', null, s.h.textContent); a.href = page + '#' + s.h.id;
+      a.addEventListener('click', function (e) { go(s.h, e); });
+      s.li.appendChild(a);
+      if (s.subs.length) {
+        var wrap = el('div', 'cmp-subwrap'), sub = el('ol', 'cmp-sub');
+        s.subEl = sub; s.links = [];
+        s.subs.forEach(function (h, k) {
+          var li = el('li'), b = el('a', null, h.textContent); li.style.setProperty('--k', k);
+          b.href = page + '#' + h.id; b.addEventListener('click', function (e) { go(h, e); });
+          li.appendChild(b); sub.appendChild(li); s.links.push(b);
+        });
+        wrap.appendChild(sub); s.li.appendChild(wrap);
+      }
+      ol.appendChild(s.li);
+    });
+    map.appendChild(ol); box.appendChild(map);
+  }
+
+  var chips = null, countEl = null, empty = null, got = 0;
+  if (terms.length) {
+    var tb = el('section', 'cmp-card cmp-terms cmp-reveal'); tb.style.setProperty('--k', 2);
+    tb.setAttribute('aria-label', 'Key terms picked up');
+    var lab = el('p', 'cmp-label', 'Picked up'); countEl = el('span', 'cmp-count'); lab.appendChild(countEl); tb.appendChild(lab);
+    empty = el('p', 'cmp-empty', 'Key terms collect here as you read past them. Click one to jump back to it.');
+    tb.appendChild(empty);
+    chips = el('ul', 'cmp-chips'); chips.setAttribute('aria-live', 'polite'); tb.appendChild(chips);
+    var leg = el('p', 'cmp-legend');
+    [['act', 'actions'], ['', 'ideas'], ['tool', 'tools']].forEach(function (x) {
+      var s = el('span'); s.appendChild(el('i', x[0])); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    });
+    tb.appendChild(leg); box.appendChild(tb);
+    countEl.textContent = '0 of ' + terms.length;
+  }
+  aside.appendChild(box);
+
+  var words = (prose.textContent.match(/\S+/g) || []).length;
+
+  function shown(n) { return n.getClientRects().length > 0; }
+  function collect(line, vh) {
+    if (!chips) return;
+    var batch = [];
+    terms.forEach(function (t) {
+      if (t.got) return;
+      for (var i = 0; i < t.marks.length; i++) {
+        var m = t.marks[i];
+        if (!shown(m)) continue;
+        var r = m.getBoundingClientRect();
+        if (r.top < line) { t.got = true; t.from = m; t.rect = r; batch.push(t); return; }
+      }
+    });
+    if (!batch.length) return;
+    got += batch.length;
+    countEl.textContent = got + ' of ' + terms.length;
+    if (empty) { empty.remove(); empty = null; }
+    var flights = 0;
+    batch.forEach(function (t, k) {
+      var li = el('li'), c = el('button', 'cmp-chip ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      c.type = 'button'; c.title = 'Jump to "' + t.text + '"';
+      c.addEventListener('click', function () {
+        var m = go(t.from); m.classList.remove('cmp-flash'); void m.offsetWidth; m.classList.add('cmp-flash');
+      });
+      li.appendChild(c); chips.appendChild(li);
+      var visible = t.rect.bottom > 0 && t.rect.top < vh;
+      if (still.matches || !visible || flights >= 6 || !wide.matches) { li.classList.add('pop'); return; }
+      flights++; li.classList.add('wait'); t.li = li; t.delay = flights * 90;
+    });
+    chips.scrollTop = chips.scrollHeight;
+    batch.forEach(function (t) {
+      if (!t.li) return;
+      var li = t.li, m = t.from, to = li.firstChild.getBoundingClientRect(), from = m.getBoundingClientRect();
+      var g = el('span', 'cmp-ghost ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      g.style.left = to.left + 'px'; g.style.top = to.top + 'px';
+      document.body.appendChild(g);
+      var dx = from.left - to.left, dy = from.top - to.top, mx = dx * 0.45, my = dy * 0.45 - 60;
+      m.classList.remove('cmp-absorb'); void m.offsetWidth; m.classList.add('cmp-absorb');
+      var anim = g.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + dx + 'px,' + (dy - 6) + 'px) scale(1.08)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1.15)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1 }
+      ], { duration: 900, delay: t.delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' });
+      function land() { g.remove(); li.classList.remove('wait'); li.classList.add('pop'); }
+      anim.onfinish = land; anim.oncancel = land;
+      delete t.li;
+    });
+  }
+
+  var lastCur = null;
+  function showCurrent(cur) {
+    if (!map || cur === lastCur) return;
+    lastCur = cur;
+    function fit() {
+      var li = secs[Math.max(cur, 0)].li, top = li.offsetTop, h = map.clientHeight;
+      if (map.scrollHeight <= h) return;
+      var a = li.firstChild, end = top + a.offsetHeight + 24;
+      if (top < map.scrollTop + 28 || end > map.scrollTop + h)
+        map.scrollTo({ top: Math.max(0, top - h / 4), behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    fit(); setTimeout(fit, 550);  // again once the opening sub-list has settled
+  }
+  var queued = false, awake = false;
+  var ready = false;  // terms start flying once the panel has faded in
+  function wake() {
+    if (awake) return;
+    awake = true; aside.classList.add('awake');
+    setTimeout(function () { ready = true; soon(); }, still.matches ? 0 : 650);
+  }
+  function update() {
+    queued = false;
+    if (!wide.matches) return;
+    var vh = window.innerHeight, line = vh * 0.32;
+    var pr = prose.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (line - pr.top) / Math.max(1, pr.height)));
+    if (window.scrollY + vh >= document.documentElement.scrollHeight - 4) p = 1;
+    fill.style.transform = 'scaleX(' + p + ')';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    var mins = Math.ceil(words * (1 - p) / 230);
+    leftEl.textContent = p >= 1 ? 'finished' : (mins <= 1 ? 'about a minute left' : 'about ' + mins + ' min left');
+
+    if (secs.length > 1) {
+      var tops = secs.map(function (s) { return s.h.getBoundingClientRect().top; });
+      var cur = -1;
+      tops.forEach(function (t, i) { if (t < line) cur = i; });
+      showCurrent(cur);
+      secs.forEach(function (s, i) {
+        var end = i + 1 < secs.length ? tops[i + 1] : pr.bottom;
+        var sp = i < cur ? 1 : i > cur ? 0 : Math.min(1, Math.max(0, (line - tops[i]) / Math.max(1, end - tops[i])));
+        s.li.style.setProperty('--p', sp.toFixed(3));
+        s.li.classList.toggle('done', i < cur);
+        s.li.classList.toggle('current', i === cur);
+        s.li.classList.toggle('seen', i <= cur + 1);
+        if (!s.links) return;
+        var here = -1;
+        s.subs.forEach(function (h, k) { if (shown(h) && h.getBoundingClientRect().top < line) here = k; });
+        s.links.forEach(function (a, k) { a.classList.toggle('done', k < here); a.classList.toggle('here', k === here); });
+        if (i === cur && here >= 0 && s.here !== here) {
+          s.here = here;
+          var a = s.links[here], sub = s.subEl;
+          if (a.offsetTop < sub.scrollTop || a.offsetTop + a.offsetHeight > sub.scrollTop + sub.clientHeight)
+            sub.scrollTo({ top: a.offsetTop - sub.clientHeight / 3, behavior: still.matches ? 'auto' : 'smooth' });
+        }
+      });
+    }
+    if (ready) collect(vh * 0.62, vh);
+  }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', function () { wake(); soon(); }, { passive: true });
+  window.addEventListener('resize', soon);
+  document.addEventListener('toggle', soon, true);
+  if (wide.addEventListener) wide.addEventListener('change', soon);
+  // the panel arrives on the first scroll; if the reader lands mid-page or just waits, it arrives anyway
+  if (window.scrollY > 40 || location.hash) setTimeout(function () { wake(); soon(); }, 300);
+  setTimeout(function () { wake(); soon(); }, 2500);
+  soon();
+})();
+</script>
+
+</body>
+</html>

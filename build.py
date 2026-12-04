@@ -549,6 +549,13 @@ GUIDES = {
         ("Where does the capacity come from, and how are tenants kept apart?", 2),
         ("How do you see who is starved, survive failures, and roll it out?", 3),
     ],
+    "design-networking": [
+        ("What must the network do, and which layer owns each job?", 2),
+        ("Where do addresses come from, and how does every network join one core?", 2),
+        ("Which CNI does each cluster run, and how do services call each other?", 2),
+        ("How does a request reach a healthy pod, and what blocks the paths that must fail?", 2),
+        ("How do names resolve everywhere, what does traffic cost, and how is it rolled out?", 4),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
