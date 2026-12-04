@@ -510,14 +510,22 @@ GUIDES = {
         "How does a pod reach AWS without keys, and how is the model endpoint protected?",
     ],
     "d-storage-basics": [],
+    "d-ai-path": [
+        "Which step of the data path got slower, and which can Kubernetes see?",
+        "Which of a job's pods must share a server, and which the fast network?",
+        "How do you keep a pod's GPU and NIC close together inside one server?",
+        "What must the pod and the node provide so NCCL uses EFA, InfiniBand or RoCE?",
+        ("Where are the hardware numbers, the arithmetic and the full lists?", 6, "Appendices: numbers and details"),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
 
 
 def _steps_of(guide):
-    """[(question, number of h3 sections)] for a GUIDES entry"""
-    return [(g, 1) if isinstance(g, str) else tuple(g) for g in guide]
+    """[(question, number of h3 sections, step title or None)] for a GUIDES entry.
+    The title is only needed when the first section's heading doesn't name the whole step."""
+    return [(g, 1, None) if isinstance(g, str) else (tuple(g) + (None,))[:3] for g in guide]
 
 
 def _path_urls(e, n):
@@ -568,11 +576,11 @@ def guided_path(e, questions, render, rail, target, where, site_title, broken):
     meta, h = e["meta"], e["html"]
     what = KINDS[e["kind"]][2]  # "Deep dive" or "Design"
     plan = _steps_of(questions)
-    questions = [q for q, _ in plan]
+    questions = [q for q, _, _ in plan]
     cuts = [m.start() for m in re.finditer(r"<h3 ", h)]
-    assert not plan or sum(n for _, n in plan) == len(cuts), (meta["id"], len(cuts), [n for _, n in plan])
+    assert not plan or sum(n for _, n, _ in plan) == len(cuts), (meta["id"], len(cuts), [n for _, n, _ in plan])
     starts, at = [], 0
-    for _, n in plan:
+    for _, n, _ in plan:
         starts.append(cuts[at]); at += n
     intro = h[:cuts[0]] if cuts else ""
     chunks = [h[a:b] for a, b in zip(starts, starts[1:] + [len(h)])]
@@ -595,7 +603,7 @@ def guided_path(e, questions, render, rail, target, where, site_title, broken):
 
     steps = []
     for k, c in enumerate(chunks):
-        title = re.sub(r"<[^>]+>", "", re.search(r"<h3 [^>]*>(.*?)</h3>", c, re.S).group(1)).strip()
+        title = plan[k][2] or re.sub(r"<[^>]+>", "", re.search(r"<h3 [^>]*>(.*?)</h3>", c, re.S).group(1)).strip()
         short = re.sub(r"^Phase \d+:\s*", "", title)
         short = short[:1].upper() + short[1:]
         steps.append(dict(title=title, short=short if len(short) <= 32 else short[:31] + "…", url=urls[k], q=questions[k],
@@ -668,12 +676,13 @@ def guided_path(e, questions, render, rail, target, where, site_title, broken):
             topics = ('<details class="step-topics"><summary>' + f'{len(s["subs"])} topics in this step</summary><ol>'
                       + "".join(f'<li><a href="{s["url"]}#{i}">{re.sub("<[^>]+>", "", t)}</a></li>' for i, t in s["subs"])
                       + "</ol></details>")
-        body = re.sub(r"<h3 [^>]*>.*?</h3>", "", s["html"], count=1, flags=re.S)
+        # a step with its own title keeps its first heading, since the title doesn't name that section
+        body = s["html"] if plan[k][2] else re.sub(r"<h3 [^>]*>.*?</h3>", "", s["html"], count=1, flags=re.S)
         prev_l = (f'<a class="prev" href="{steps[k - 1]["url"]}">← Step {k}: {html.escape(steps[k - 1]["short"])}</a>' if k
                   else f'<a class="prev" href="{hub}">← The path</a>')
         next_l = (f'<a class="next" href="{steps[k + 1]["url"]}">Step {k + 2}: {html.escape(steps[k + 1]["short"])} →</a>'
                   if k + 1 < len(steps) else f'<a class="next" href="{hub}">Done. Back to the path →</a>')
-        h3id = re.search(r'<h3 id="([^"]+)"', s["html"]).group(1)
+        h3id = f"{meta['id']}-step-{k + 1}" if plan[k][2] else re.search(r'<h3 id="([^"]+)"', s["html"]).group(1)
         write(s["url"], f"Step {k + 1}: {s['title']}", f"""
 <article class="entry {e['kind']} guided" aria-labelledby="{h3id}">
   <header class="entry-head">

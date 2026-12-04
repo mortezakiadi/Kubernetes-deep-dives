@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Step 5: Appendices: numbers and details · Kubernetes deep dives</title>
+<meta name="description" content="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
+   scenario entries on the right; every diagram sits on a white "sheet". */
+:root {
+  --paper: #f3f5f7;
+  --sheet: #ffffff;
+  --ink: #141a22;
+  --muted: #56606d;
+  --line: #d5dbe2;
+  --accent: #1d4ed8;
+  --accent-soft: #e3eafc;
+  --mark: #b45309;
+  --mark-soft: #fdf0dc;
+  --tool: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+    --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+  --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px;
+  border-right: 1px solid var(--line); }
+.rail .brand { font: 600 18px/1.25 var(--font-display); margin: 0 0 18px; }
+.rail h3 { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 22px 0 8px; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+  font-size: 14px; line-height: 1.35; }
+.rail a b { font: 500 12px var(--font-mono); color: var(--accent); margin-right: 6px; }
+.rail a:hover, .rail a.current { background: var(--accent-soft); }
+
+main { padding: 48px clamp(16px, 4vw, 56px) 80px; max-width: 1560px; min-width: 0; }
+.hero h1 { font: 700 clamp(32px, 4.4vw, 52px)/1.05 var(--font-display); margin: 0 0 14px; text-wrap: balance; }
+.hero .sub { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
+.hero .prose { max-width: 70ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.stats li { font: 500 13px var(--font-mono); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums; }
+
+.part { margin: 64px 0 8px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.part h2 { font: 700 30px/1.15 var(--font-display); margin: 0 0 6px; }
+.part p { color: var(--muted); margin: 0; max-width: 70ch; }
+
+.entry { margin: 40px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+.entry-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.tag { font: 500 13px var(--font-mono); color: var(--accent); }
+.deep .tag { color: var(--mark); }
+.entry h2 { font: 600 clamp(24px, 2.6vw, 32px)/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12px var(--font-mono); background: var(--accent-soft); color: var(--accent);
+  padding: 3px 8px; border-radius: 4px; }
+
+.diagram { margin: 0 0 22px; position: relative; }
+.diagram .open { position: relative; display: block; width: 100%; padding: 14px; border: 1px solid var(--line);
+  background: var(--sheet); border-radius: 10px; cursor: zoom-in; }
+.diagram .open { overflow-x: auto; overflow-y: hidden; }
+.diagram img { display: block; height: auto; max-width: none; }
+.diagram .scrollnote { display: block; margin-top: 6px; font: 500 12px var(--font-mono); color: var(--muted); }
+.diagram .hint { position: absolute; right: 12px; bottom: 12px; font: 500 12px var(--font-mono);
+  background: #141a22; color: #fff; padding: 5px 9px; border-radius: 5px; opacity: .85; }
+
+.prose { max-width: 72ch; }
+.prose h3x { font: 600 19px/1.3 var(--font-display); margin: 26px 0 6px; letter-spacing: .01em; }
+.prose p, .prose li { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 22px; margin: 0 0 12px; }
+.prose code { font: 14px var(--font-mono); background: var(--mark-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.related { font-size: 14px; color: var(--muted); }
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+
+.byline { font: 500 14px var(--font-mono); color: var(--muted); margin: -8px 0 18px; }
+.railnote { margin-top: 22px; font-size: 13px; }
+.rail li.notes a b { color: var(--mark); }
+.toc { margin: 0 0 22px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-soft, transparent); max-width: 72ch; }
+.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 28px; font-size: 14px; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+.prose h3 { font: 600 22px/1.25 var(--font-display); margin: 44px 0 8px; padding-top: 14px; border-top: 1px dashed var(--line); text-wrap: balance; }
+.prose h3:first-child { margin-top: 8px; }
+.prose figure.diagram { margin: 16px 0 16px; max-width: none; }
+.prose { max-width: 980px; }
+.prose > p, .prose > ul, .prose > ol, .prose > blockquote { max-width: 72ch; }
+.prose blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--mark); background: var(--mark-soft); border-radius: 0 6px 6px 0; }
+.prose blockquote p { margin: 0; }
+.prose pre { max-width: 88ch; margin: 8px 0 14px 22px; padding: 12px 14px; background: #0f1720; color: #e6edf3; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--font-mono); }
+.prose pre code { background: none; padding: 0; font: inherit; color: inherit; }
+.prose mark.kw-tool { background: none; color: var(--tool); font-weight: 600; }
+.prose pre.snippet .ln { display: block; min-height: 1.55em; white-space: pre; }
+.prose pre.snippet .tk { color: #7dd3fc; }
+.prose pre.snippet .tc { color: #8b949e; font-style: italic; }
+.prose pre.snippet .kl { background: rgba(250, 204, 21, .16); box-shadow: inset 3px 0 #facc15; margin: 0 -14px; padding: 0 14px; color: #fff3c4; }
+.prose pre.snippet .kl .tk { color: #fde68a; font-weight: 600; }
+.prose pre.snippet .kl .tc { color: #e5c76b; }
+.prose pre.snippet.numbered { counter-reset: kl; }
+.prose pre.snippet.numbered .ln { padding-left: 26px; }
+.prose pre.snippet.numbered .kl { position: relative; padding-left: 40px; }
+.prose pre.snippet.numbered .kl::before { counter-increment: kl; content: counter(kl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #facc15; color: #1e293b; font: 700 10px/16px var(--font-mono); text-align: center; }
+.legend mark { margin-right: 2px; }
+.prose table code { white-space: nowrap; }
+.prose table { border-collapse: collapse; margin: 10px 0 14px; font-size: 14.5px; max-width: 100%; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose thead th { background: var(--accent-soft); font-weight: 600; }
+/* colour-coded plugin tables: a row has the colour of the pod-spec field that triggers it */
+.prose table.plugmap td:first-child { padding-left: 16px; }
+.prose table.plugmap tr.g1 td { background: hsla(2, 80%, 55%, 0.18); }
+.prose table.plugmap tr.g1 td:first-child { box-shadow: inset 6px 0 0 hsl(2, 70%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g2 td { background: hsla(28, 90%, 55%, 0.2); }
+.prose table.plugmap tr.g2 td:first-child { box-shadow: inset 6px 0 0 hsl(28, 80%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g3 td { background: hsla(52, 95%, 50%, 0.24); }
+.prose table.plugmap tr.g3 td:first-child { box-shadow: inset 6px 0 0 hsl(52, 85%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g4 td { background: hsla(85, 70%, 50%, 0.22); }
+.prose table.plugmap tr.g4 td:first-child { box-shadow: inset 6px 0 0 hsl(85, 60%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g5 td { background: hsla(140, 60%, 45%, 0.2); }
+.prose table.plugmap tr.g5 td:first-child { box-shadow: inset 6px 0 0 hsl(140, 50%, 33%); padding-left: 16px; }
+.prose table.plugmap tr.g6 td { background: hsla(172, 70%, 42%, 0.2); }
+.prose table.plugmap tr.g6 td:first-child { box-shadow: inset 6px 0 0 hsl(172, 60%, 30%); padding-left: 16px; }
+.prose table.plugmap tr.g7 td { background: hsla(195, 85%, 50%, 0.2); }
+.prose table.plugmap tr.g7 td:first-child { box-shadow: inset 6px 0 0 hsl(195, 75%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g8 td { background: hsla(220, 80%, 58%, 0.2); }
+.prose table.plugmap tr.g8 td:first-child { box-shadow: inset 6px 0 0 hsl(220, 70%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g9 td { background: hsla(258, 65%, 62%, 0.2); }
+.prose table.plugmap tr.g9 td:first-child { box-shadow: inset 6px 0 0 hsl(258, 55%, 50%); padding-left: 16px; }
+.prose table.plugmap tr.g10 td { background: hsla(295, 65%, 58%, 0.2); }
+.prose table.plugmap tr.g10 td:first-child { box-shadow: inset 6px 0 0 hsl(295, 55%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g11 td { background: hsla(328, 85%, 58%, 0.2); }
+.prose table.plugmap tr.g11 td:first-child { box-shadow: inset 6px 0 0 hsl(328, 75%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g12 td { background: hsla(210, 12%, 50%, 0.24); }
+.prose table.plugmap tr.g12 td:first-child { box-shadow: inset 6px 0 0 hsl(210, 10%, 38%); padding-left: 16px; }
+.prose table.mini td:not(:first-child), .prose table.mini th:not(:first-child) { text-align: center; }
+.prose table.mini tr.sum td { font-weight: 600; background: rgba(127,127,127,.06); }
+.prose table.mini td.no { color: #b91c1c; font-weight: 600; }
+.prose table.mini td.yes { color: #15803d; font-weight: 600; }
+.prose div.anchor { scroll-margin-top: 80px; }
+.prose .acc-region { margin: 6px 0 14px; }
+.prose .acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+.prose .acc-tools button { font: 500 12.5px var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); cursor: pointer; }
+.prose .acc-tools button:hover { background: var(--accent-soft); }
+.prose details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: rgba(127,127,127,.03); }
+.prose details.acc[open] { background: transparent; box-shadow: 0 1px 0 var(--line); }
+.prose details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; }
+.prose details.acc > summary::-webkit-details-marker { display: none; }
+.prose details.acc > summary::after { content: "▸"; margin-left: auto; color: var(--accent); transition: transform .15s; }
+.prose details.acc[open] > summary::after { transform: rotate(90deg); }
+.prose details.acc > summary:hover { color: var(--accent); }
+.prose .acc-num { flex: none; min-width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.prose details.acc.gd { margin-top: 18px; border-style: dashed; }
+.prose details.acc.gd > summary .acc-title { text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; color: var(--accent); }
+.prose .acc-count { font-weight: 400; font-size: 13px; color: var(--muted); }
+.prose details.acc.gd .acc-body { padding-left: 16px; }
+.prose .acc-body { padding: 0 16px 10px 48px; }
+.prose details.acc.step .acc-body { padding-left: 16px; }
+.prose details.acc.step > summary .acc-title { font-weight: 600; }
+.prose .acc-body > p:first-child { margin-top: 0; }
+.prose mark.kw { background: none; color: var(--accent); font-weight: 600; }
+.prose mark.kw-act { background: var(--mark-soft); color: var(--mark); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+.prose > p > strong:first-child, .prose blockquote > p > strong:first-child { font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-right: 4px; }
+.prose strong { color: var(--ink); }
+.key-legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+.post .tag { color: var(--mark); }
+.design .tag { color: var(--tool); }
+.rail li.design a b { color: var(--tool); }
+@media (max-width: 700px) { .toc ol { columns: 1; } }
+
+/* Full-screen viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; background: rgba(12,15,20,.94); }
+.viewer.on { display: flex; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; flex-wrap: wrap; }
+.vbar .vt { flex: 1; min-width: 0; font: 600 16px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar button, .vbar a { font: 500 13px var(--font-mono); color: #fff; background: #2a3340; border: 1px solid #3c4756;
+  border-radius: 6px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+.vbar button:hover, .vbar a:hover { background: #3a4656; }
+.stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: #fff; margin: 0 14px 14px; border-radius: 8px; }
+.stage.drag { cursor: grabbing; }
+.stage img { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-drag: none; max-width: none; max-height: none; }
+.vhelp { color: #c9d1db; font: 12px var(--font-mono); padding: 0 14px 10px; }
+
+/* one page per entry */
+.entry-head .home { font: 500 13px var(--font-mono); text-decoration: none; }
+.entry-head h1 { font: 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+.entry { margin-top: 0; padding-top: 0; border-top: 0; }
+.toc .toc-h { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+.toc ol { columns: 1; }
+.toc ol.sub { columns: 1; list-style: none; padding: 0; margin: 3px 0 8px; display: flex; flex-wrap: wrap; gap: 3px 0; font-size: 13.5px; }
+.toc ol.sub li { margin: 0; }
+.toc ol.sub li:not(:last-child)::after { content: "·"; color: var(--muted); margin: 0 8px; }
+.toc > ol > li { margin-top: 6px; font-weight: 600; }
+.toc ol.sub li { font-weight: 400; }
+.prose h4 { font: 600 18px/1.3 var(--font-display); margin: 30px 0 6px; text-wrap: balance; }
+.prose h4 + pre, .prose h4 + figure { margin-top: 8px; }
+.open-layout .prose pre { margin-left: 0; }
+.open-layout .prose blockquote { max-width: 72ch; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin: 56px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-weight: 600; }
+.rail .rail-toc { list-style: none; margin: 2px 0 8px 10px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-soft); }
+.rail .rail-toc a { font-size: 13px; padding: 3px 6px; color: var(--muted); }
+.rail .rail-toc a:hover { color: var(--ink); }
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; background: rgba(127,127,127,.03); }
+.card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.card .cnum { font: 500 12px var(--font-mono); color: var(--accent); }
+.card .ct { font: 600 18px/1.25 var(--font-display); }
+.card .cd { font-size: 14px; color: var(--muted); }
+.card .cm { font: 500 12px var(--font-mono); color: var(--muted); }
+#designs .card .cnum { color: var(--tool); }
+
+/* Reading companion: the empty right margin of an entry page. It fills in as you read:
+   a section map that lights up, and the key terms you scroll past "fly" over into it. */
+.companion { display: none; }
+@media (min-width: 1360px) {
+  .read-grid { display: grid; grid-template-columns: minmax(0, 980px) 280px; gap: 0 44px; align-items: start; }
+  .read-main { min-width: 0; }
+  .companion { display: block; position: sticky; top: 20px; }
+}
+.cmp { --tool-soft: color-mix(in srgb, var(--tool) 14%, transparent); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 40px); font-size: 13px; line-height: 1.4; }
+.cmp-reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+  transition-delay: calc(var(--k, 0) * 140ms); }
+.companion.awake .cmp-reveal { opacity: 1; transform: none; }
+.cmp-card { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--accent-soft) 22%, transparent); }
+.cmp-label { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cmp-count { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cmp-meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--tool)); transition: transform .35s ease-out; }
+.cmp-stats { margin: 8px 0 0; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-stats b { color: var(--ink); }
+.cmp-map { flex: 0 1 auto; min-height: 96px; overflow-y: auto; position: relative; scrollbar-width: thin; overscroll-behavior: contain; }
+.cmp-map ol { list-style: none; margin: 0; padding: 0; }
+.cmp-sec { position: relative; padding: 0 0 10px 24px; }
+.cmp-sec::before, .cmp-sec::after { content: ""; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 2px; border-radius: 2px; }
+.cmp-sec::before { background: var(--line); }
+.cmp-sec::after { background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); transition: transform .3s ease-out; }
+.cmp-sec:last-child::before, .cmp-sec:last-child::after { display: none; }
+.cmp-sec > a { display: block; color: var(--muted); text-decoration: none; font-weight: 500; opacity: .55; transition: opacity .5s, color .5s; }
+.cmp-sec > a::before { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--paper); transition: background .4s, border-color .4s, box-shadow .4s; }
+.cmp-sec.seen > a { opacity: 1; }
+.cmp-sec.done > a::before { background: var(--accent); border-color: var(--accent); }
+.cmp-sec.current > a { color: var(--ink); opacity: 1; font-weight: 600; }
+.cmp-sec.current > a::before { border-color: var(--accent); background: var(--sheet); animation: cmpPulse 2.2s ease-out infinite; }
+.cmp-sec > a:hover { color: var(--accent); opacity: 1; }
+.cmp-subwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.2,.8,.2,1); }
+.cmp-sec.current .cmp-subwrap { grid-template-rows: 1fr; }
+.cmp-sub { position: relative; min-height: 0; overflow: hidden auto; max-height: 30vh; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
+.cmp-sec.current .cmp-sub { padding-top: 6px; }
+.cmp-sub li { opacity: 0; }
+.cmp-sec.current .cmp-sub li { animation: cmpIn .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--k, 0) * 40ms); }
+.cmp-sub a { display: flex; gap: 6px; padding: 2px 4px; border-radius: 5px; color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.cmp-sub a::before { content: "○"; flex: none; width: 1em; color: var(--line); transition: color .3s; }
+.cmp-sub a.done::before { content: "✓"; color: var(--tool); }
+.cmp-sub a.here { color: var(--ink); background: var(--accent-soft); }
+.cmp-sub a.here::before { content: "●"; color: var(--accent); }
+.cmp-sub a:hover { color: var(--accent); }
+.cmp-terms { display: flex; flex-direction: column; flex: 1 1 200px; min-height: 200px; }
+.cmp-empty { margin: 0; color: var(--muted); font-style: italic; }
+.cmp-chips { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; min-height: 0;
+  scrollbar-width: thin; }
+.cmp-chip, .cmp-ghost { font: 500 12px/1.2 var(--font-body); padding: 3px 8px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.cmp-chip { cursor: pointer; background: var(--accent-soft); color: var(--accent); }
+.cmp-chip.act, .cmp-ghost.act { background: var(--mark-soft); color: var(--mark); }
+.cmp-chip.tool, .cmp-ghost.tool { background: var(--tool-soft, rgba(15,118,110,.14)); color: var(--tool); }
+.cmp-ghost { background: var(--accent-soft); color: var(--accent); }
+.cmp-chip:hover { border-color: currentColor; }
+.cmp-chips li.wait { visibility: hidden; }
+.cmp-chips li.pop .cmp-chip { animation: cmpPop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.cmp-legend { display: flex; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 11.5px; }
+.cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: var(--accent); }
+.cmp-legend i.act { background: var(--mark); }
+.cmp-legend i.tool { background: var(--tool); }
+.cmp-ghost { position: fixed; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 6px 18px rgba(20,26,34,.18); will-change: transform; }
+.prose mark.cmp-absorb { animation: cmpGlow 1s ease-out; border-radius: 3px; }
+.prose mark.cmp-flash { animation: cmpGlow 1.6s ease-out 2; border-radius: 3px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cmpPop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes cmpGlow { 0% { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-reveal, .cmp-sec::after, .cmp-meter span, .cmp-subwrap { transition: none; }
+  .cmp-sec.current .cmp-sub li, .cmp-chips li.pop .cmp-chip, .cmp-sec.current > a::before { animation: none; }
+  .cmp-sub li { opacity: 1; }
+}
+@media print { .companion { display: none !important; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+  .rail nav { max-height: 40vh; overflow-y: auto; }
+  main { padding-top: 28px; }
+}
+
+/* ---------- Guided path: a long deep dive as stepping stones ---------- */
+.guide-banner { display: grid; gap: 2px; max-width: 72ch; margin: 0 0 16px; padding: 12px 16px; border-radius: 8px;
+  background: var(--mark-soft); border-left: 4px solid var(--mark); }
+.guide-banner a { font-weight: 600; color: var(--ink); }
+.guide-banner span { font-size: 14px; color: var(--muted); }
+.guide-hub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; max-width: 1200px; }
+.guide-intro { max-width: 60ch; }
+.stairs { width: 100%; height: auto; overflow: visible; }
+.stairs .stone rect { stroke: #141a22; stroke-width: 2.5; transition: transform .15s ease; }
+.stairs .stone:hover rect, .stairs .stone:focus-visible rect { stroke: #b45309; stroke-width: 3.5; }
+.stairs .stone:focus-visible { outline: none; }
+.stairs .sn { font: 700 26px var(--font-display); fill: #b45309; }
+.stairs .st { font: 600 17px var(--font-display); fill: #141a22; }
+.stairs .ss { font: 400 13px var(--font-body); fill: #3a4350; }
+.stone-cards { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; max-width: 1200px; }
+.stone-card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border-radius: 10px; text-decoration: none; color: #141a22;
+  background: var(--stone); border: 2px solid #141a22; box-shadow: 4px 4px 0 #141a22; transition: transform .15s ease, box-shadow .15s ease; }
+.stone-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #141a22; }
+.sc-num { font: 500 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: #8a3f06; }
+.sc-title { font: 700 20px/1.2 var(--font-display); }
+.sc-q { font-size: 15px; line-height: 1.45; }
+.sc-meta { margin-top: auto; font: 500 13px var(--font-mono); color: #3a4350; }
+.guide-alt { margin: 28px 0 0; color: var(--muted); }
+.step-q { margin: 0; font-size: 18px; color: var(--muted); max-width: 60ch; }
+.path-bar { margin: 4px 0 24px; }
+.path-bar ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.path-bar li { position: relative; }
+.path-bar li:not(:last-child)::after { content: ""; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 2px dashed var(--line); }
+.path-bar a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px;
+  color: var(--ink); text-decoration: none; font-size: 14px; background: var(--sheet-soft, transparent); }
+.path-bar a:hover { border-color: var(--accent); }
+.path-bar .pb-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 600 12px var(--font-mono);
+  border: 1.5px solid currentColor; }
+.path-bar li.done .pb-n { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.path-bar li.done .pb-n::before { content: "\2713"; }
+.path-bar li.done .pb-n { font-size: 0; }
+.path-bar li.done .pb-n::before { font-size: 12px; }
+.path-bar li.here a { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.path-bar .pb-here { font: 500 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: var(--mark); color: #fff; }
+.step-topics { max-width: 72ch; margin: 0 0 22px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.step-topics summary { cursor: pointer; font-weight: 600; }
+.step-topics ol { margin: 10px 0 4px; padding-left: 22px; font-size: 14px; }
+/* ---------- Roadmap page: the whole story in pictures, hand-drawn like the illustrated courses ---------- */
+.ill { max-width: 1100px; margin: 36px 0 0; }
+.ill-h { font: 700 clamp(26px, 3vw, 34px)/1.15 "Kalam", var(--font-display); margin: 0 0 14px; }
+.ill-sec { margin: 0 0 48px; }
+.ill-sec > p { max-width: 70ch; }
+.ill-fig { margin: 0 0 16px; padding: clamp(10px, 2vw, 22px); background: #fff; border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .08), 0 18px 28px -20px rgba(20, 26, 34, .5); position: relative; }
+.ill-fig::before { content: ""; position: absolute; top: -10px; left: 50%; width: 110px; height: 22px; transform: translateX(-50%) rotate(-2deg);
+  background: rgba(255, 222, 140, .8); }
+.ill-fig svg { display: block; width: 100%; height: auto; }
+.ill-fig text { font-family: "Kalam", var(--font-body); fill: #141a22; }
+.ill-fig .t { font-size: 22px; font-weight: 700; }
+.ill-fig .s { font-size: 17px; }
+.ill-fig .c { text-anchor: middle; }
+.ill-fig .r { text-anchor: end; }
+.ill-fig .red { fill: #c42e2e; font-weight: 700; }
+.ill-fig .ink rect, .ill-fig .nodes rect { stroke: #141a22; stroke-width: 2.4; }
+.ill-fig .nodes rect { fill: #fff; }
+.ill-fig .cross path { stroke: #c42e2e; stroke-width: 3.2; stroke-linecap: round; fill: none; }
+.ill-fig .arrow { stroke: #141a22; stroke-width: 3; fill: none; marker-end: none; }
+.ill-fig .rule { stroke: #141a22; stroke-width: 1.5; stroke-dasharray: 5 5; fill: none; }
+.ill-fig .f-yellow { fill: #ffe873; } .ill-fig .f-blue { fill: #a6dcf7; } .ill-fig .f-green { fill: #bdeba3; }
+.ill-fig .f-orange { fill: #ffc777; } .ill-fig .f-pink { fill: #ffb3cf; } .ill-fig .f-paper { fill: #f5f7f9; }
+.ill-more { margin: 10px 0 0; font: 700 18px "Kalam", var(--font-body); }
+.ill-more a { color: var(--ink); text-decoration: underline wavy; text-underline-offset: 5px; }
+.ill-note { max-width: 70ch; margin: 0 0 40px; padding: 18px 22px 16px; color: #141a22; font-family: "Kalam", var(--font-body); font-size: 18px; line-height: 1.45;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .1), 0 16px 20px -14px rgba(20, 26, 34, .55); transform: rotate(-.6deg); }
+.ill-yellow { background: #ffe873; } .ill-blue { background: #a6dcf7; transform: rotate(.5deg); } .ill-green { background: #bdeba3; }
+.ill-note-title { margin: 0 0 6px; font-weight: 700; font-size: 24px; }
+.ill-note p { margin: 0; }
+.ill-note dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.ill-note dt { font-weight: 700; }
+.ill-note dd { margin: 0; }
+.ill-note ul { margin: 0; padding-left: 20px; }
+.guide-steps-h { margin-top: 12px; }
+@media (max-width: 700px) { .ill-note dl { grid-template-columns: 1fr; } .ill-note dd { margin-bottom: 6px; } }
+@media (max-width: 900px) { .guide-hub { grid-template-columns: 1fr; } .stairs { max-width: 560px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="rail">
+    <p class="brand"><a href="index.html" style="color:inherit;text-decoration:none">Kubernetes deep dives</a></p>
+    <nav aria-label="Contents">
+      <h3>Deep dives</h3><ul><li class=""><a href="deep-dives/d01-scheduler.html"><b>01</b> Kubernetes Scheduler</a></li><li class=""><a href="deep-dives/d02-gpu.html"><b>02</b> Kubernetes and GPU</a></li><li class=""><a href="deep-dives/d03-multischeduler.html"><b>03</b> Kubernetes Multi-Scheduler</a></li><li class=""><a href="deep-dives/d04-batch-realtime.html"><b>04</b> Batch and real-time: sharing a cluster</a></li><li class=""><a href="deep-dives/d05-cgroups.html"><b>05</b> cgroups</a></li><li class=""><a href="deep-dives/d06-challenges-1.html"><b>06</b> Challenges 1</a></li><li class=""><a href="deep-dives/d07-multitenancy.html"><b>07</b> Kubernetes Multi-tenancy</a></li><li class=""><a href="deep-dives/d08-stateful.html"><b>08</b> Kubernetes Stateful workloads</a></li><li class=""><a href="deep-dives/d09-pod-networking.html"><b>09</b> EKS Pod Networking</a></li><li class=""><a href="deep-dives/d10-networking.html"><b>10</b> Kubernetes Networking</a></li><li class=""><a href="deep-dives/d11-challenges-2.html"><b>11</b> Challenges 2</a></li><li class=""><a href="deep-dives/d12-optimization.html"><b>12</b> EKS Optimization</a></li><li class=""><a href="deep-dives/d13-security.html"><b>13</b> Kubernetes Security</a></li><li class=""><a href="deep-dives/d14-storage-basics.html"><b>14</b> StorageClass, PV and PVC</a></li><li class=""><a href="deep-dives/d15-ai-hardware-network.html" class="current" aria-current="page"><b>15</b> AI hardware and network path</a><ol class="rail-toc"><li><a href="deep-dives/d15-ai-hardware-network-step-1.html">1. The distance ladder, and what K…</a></li><li><a href="deep-dives/d15-ai-hardware-network-step-2.html">2. What a training job asks of the…</a></li><li><a href="deep-dives/d15-ai-hardware-network-step-3.html">3. Inside the server: what the sch…</a></li><li><a href="deep-dives/d15-ai-hardware-network-step-4.html">4. Leaving the server: what an EFA…</a></li><li><a href="deep-dives/d15-ai-hardware-network-step-5.html">5. Appendices: numbers and details</a></li></ol></li><li class=""><a href="deep-dives/d16-data-and-model-loading.html"><b>16</b> Training data and model loading</a></li><li class=""><a href="deep-dives/d17-finetune-examples.html"><b>17</b> Fine-tuning and worked examples</a></li><li class=""><a href="deep-dives/d18-data-pipeline-platforms.html"><b>18</b> Data and pipeline platforms</a></li></ul>
+<h3>Designs</h3><ul><li class="design"><a href="designs/ds01-sandboxing.html"><b>01</b> Sandboxing and secure execution</a></li><li class="design"><a href="designs/ds02-multicluster-compute.html"><b>02</b> Multi-cluster CPU and GPU platform</a></li><li class="design"><a href="designs/ds05-networking.html"><b>05</b> Networking across clouds and clusters</a></li><li class="design"><a href="designs/ds07-scaling-rl.html"><b>07</b> Scaling RL</a></li><li class="design"><a href="designs/ds08-long-horizon.html"><b>08</b> Long-horizon reasoning</a></li><li class="design"><a href="designs/ds40-inference-engine-comparison.html"><b>40</b> Comparing inference engines</a></li></ul>
+<h3>Further research</h3><ul><li class="notes"><a href="notes/p01-serving-llms.html">Serving LLMs on Kubernetes</a></li><li class="notes"><a href="notes/p02-model-data.html">Getting model weights into pods</a></li><li class="notes"><a href="notes/p03-running-in-production.html">Running LLMs in production</a></li><li class="notes"><a href="notes/p04-observing-llms.html">Observing LLMs</a></li><li class="notes"><a href="notes/p05-customizing-models.html">Customizing models</a></li><li class="notes"><a href="notes/p06-ai-applications.html">RAG and agents on Kubernetes</a></li><li class="notes"><a href="notes/p07-agents-in-production.html">Running agents in production</a></li></ul>
+    </nav>
+  </aside>
+  <main>
+    
+<article class="entry tab guided" aria-labelledby="d-ai-path-step-5">
+  <header class="entry-head">
+    <a class="home" href="deep-dives/d15-ai-hardware-network-path.html">← Where the time and the money go: the path</a>
+    <span class="tag">Deep dive 15 · Step 5 of 5 · about 33 min</span>
+    <h1 id="d-ai-path-step-5">Appendices: numbers and details</h1>
+    <p class="step-q">Where are the hardware numbers, the arithmetic and the full lists?</p>
+  </header>
+  <nav class="path-bar" aria-label="Steps in this deep dive"><ol><li class="done"><a href="deep-dives/d15-ai-hardware-network-step-1.html"><span class="pb-n">1</span>The distance ladder, and what K…</a></li><li class="done"><a href="deep-dives/d15-ai-hardware-network-step-2.html"><span class="pb-n">2</span>What a training job asks of the…</a></li><li class="done"><a href="deep-dives/d15-ai-hardware-network-step-3.html"><span class="pb-n">3</span>Inside the server: what the sch…</a></li><li class="done"><a href="deep-dives/d15-ai-hardware-network-step-4.html"><span class="pb-n">4</span>Leaving the server: what an EFA…</a></li><li class="here"><a href="deep-dives/d15-ai-hardware-network-step-5.html" aria-current="page"><span class="pb-n">5</span>Appendices: numbers and details<span class="pb-here">You are here</span></a></li></ol></nav>
+  <div class="read-grid">
+    <div class="read-main">
+      <details class="step-topics"><summary>6 topics in this step</summary><ol><li><a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-a-hardware-numbers-by-gpu-generation-and-aws-instance">Appendix A. Hardware numbers by GPU generation and AWS instance</a></li><li><a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-b-all-reduce-ring-and-tree-ddp-and-fsdp-in-detail">Appendix B. All-reduce, ring and tree, DDP and FSDP in detail</a></li><li><a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-c-reading-the-topology-matrix">Appendix C. Reading the topology matrix</a></li><li><a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-d-nccl-variables-in-full">Appendix D. NCCL variables in full</a></li><li><a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-e-side-notes-in-full-amd-instinct-google-tpu-and-aws-trainium">Appendix E. Side notes in full: AMD Instinct, Google TPU and AWS Trainium</a></li><li><a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-f-words-and-units">Appendix F. Words and units</a></li></ol></details>
+      <div class="prose"><h3 id="d-ai-path-appendix-a-hardware-numbers-by-gpu-generation-and-aws-instance">Appendix A. Hardware numbers by GPU generation and AWS instance</h3>
+<p><strong>This appendix holds the hardware numbers that the main body leaves out.</strong> Each GPU generation has its own point with one table. The GPU comes first, and the AWS instance is in parentheses. Each row links its source, and "not read" means no source was read for this page. None of these numbers changes what you request or configure, so none is in the main body.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>HGX and DGX: NVIDIA's server platforms.</strong> HGX is NVIDIA's server platform, and DGX is NVIDIA's own line of servers (plain words). The A100 datasheet lists HGX A100 with 4, 8 or 16 GPUs (<a href="https://www.nvidia.com/en-us/data-center/a100/">NVIDIA A100</a>). NVIDIA's HGX H100 blog describes an HGX H100 with 8 GPUs and 4 third-generation <mark class="kw">NVSwitch</mark> chips, and also an HGX H100 4-GPU variant (<a href="https://developer.nvidia.com/blog/introducing-nvidia-hgx-h100-an-accelerated-server-platform-for-ai-and-high-performance-computing">NVIDIA HGX H100 blog</a>). This page says "HGX H100 8-GPU" when it means the first.</li>
+<li><strong>SXM: the form of the GPU on server boards.</strong> NVIDIA's datasheets list a form factor for each GPU. The A100 footnote says SXM4 GPUs come via HGX A100 server boards (<a href="https://www.nvidia.com/en-us/data-center/a100/">NVIDIA A100</a>).</li>
+<li><strong>NVL: the PCIe card with an NVLink bridge.</strong> The H100 page lists an H100 SXM and an H100 NVL, a PCIe-based card with an <mark class="kw">NVLink</mark> bridge (<a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA H100</a>). This page uses the SXM figures.</li>
+<li><strong>A100 (P4d, P4de).</strong> The figures are from the A100 80GB SXM column of NVIDIA's datasheet, from AWS's instance table and from AWS's P4 page.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS instances</td>
+<td>p4d.24xlarge, p4de.24xlarge</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+<tr>
+<td>GPUs per instance</td>
+<td>8</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+<tr>
+<td>HBM bandwidth per GPU</td>
+<td>2,039 GB/s for the 80 GB part (P4de). NVIDIA's table has no 40 GB part (P4d), so P4d is not read.</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/a100/">NVIDIA A100</a></td>
+</tr>
+<tr>
+<td>NVLink per GPU</td>
+<td>600 GB/s</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/a100/">NVIDIA A100</a>, <a href="https://aws.amazon.com/ec2/instance-types/p4/">AWS P4</a></td>
+</tr>
+<tr>
+<td>NVLink domain</td>
+<td>8 GPUs. Each GPU reaches the others "at the same 600 GB/s" with single-hop latency.</td>
+<td><a href="https://aws.amazon.com/ec2/instance-types/p4/">AWS P4</a></td>
+</tr>
+<tr>
+<td>NVSwitch in the server</td>
+<td>AWS says NVSwitch. The count is not read.</td>
+<td><a href="https://aws.amazon.com/ec2/instance-types/p4/">AWS P4</a></td>
+</tr>
+<tr>
+<td>PCIe to the CPU</td>
+<td>Gen4, 64 GB/s</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/a100/">NVIDIA A100</a></td>
+</tr>
+<tr>
+<td>AWS network</td>
+<td>400 Gbps (4 x 100)</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>H100 (P5).</strong> The figures are from the H100 SXM column of NVIDIA's datasheet, from the HGX H100 blog and from AWS.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS instances</td>
+<td>p5.48xlarge</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+<tr>
+<td>GPUs per instance</td>
+<td>8</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+<tr>
+<td>HBM bandwidth per GPU</td>
+<td>3.35 TB/s</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA H100</a></td>
+</tr>
+<tr>
+<td>NVLink per GPU</td>
+<td>900 GB/s</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA H100</a></td>
+</tr>
+<tr>
+<td>NVLink domain</td>
+<td>8 GPUs</td>
+<td><a href="https://developer.nvidia.com/blog/introducing-nvidia-hgx-h100-an-accelerated-server-platform-for-ai-and-high-performance-computing">NVIDIA HGX H100 blog</a>, <a href="https://aws.amazon.com/ec2/instance-types/p5/">AWS P5</a></td>
+</tr>
+<tr>
+<td>NVSwitch in the server</td>
+<td>4 third-generation NVSwitch chips in the HGX H100</td>
+<td><a href="https://developer.nvidia.com/blog/introducing-nvidia-hgx-h100-an-accelerated-server-platform-for-ai-and-high-performance-computing">NVIDIA HGX H100 blog</a></td>
+</tr>
+<tr>
+<td>PCIe to the CPU</td>
+<td>Gen5, 128 GB/s</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA H100</a></td>
+</tr>
+<tr>
+<td>AWS network</td>
+<td>3,200 Gbps</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>H200 (P5e, P5en).</strong> The figures are from NVIDIA's H200 datasheet and from AWS.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS instances</td>
+<td>p5e.48xlarge, p5en.48xlarge</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+<tr>
+<td>GPUs per instance</td>
+<td>8</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+<tr>
+<td>HBM bandwidth per GPU</td>
+<td>4.8 TB/s</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/h200/">NVIDIA H200</a></td>
+</tr>
+<tr>
+<td>NVLink per GPU</td>
+<td>900 GB/s</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/h200/">NVIDIA H200</a></td>
+</tr>
+<tr>
+<td>NVLink domain</td>
+<td>8 GPUs</td>
+<td><a href="https://aws.amazon.com/ec2/instance-types/p5/">AWS P5</a></td>
+</tr>
+<tr>
+<td>NVSwitch in the server</td>
+<td>AWS: up to 900 GB/s of NVSwitch interconnect, with single-hop latency</td>
+<td><a href="https://aws.amazon.com/ec2/instance-types/p5/">AWS P5</a></td>
+</tr>
+<tr>
+<td>PCIe to the CPU</td>
+<td>Gen5, 128 GB/s on NVIDIA's datasheet. AWS says the P5en has Gen5 between CPU and GPU, with up to 4 times the CPU-GPU bandwidth of the P5 and P5e.</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/h200/">NVIDIA H200</a>, <a href="https://aws.amazon.com/ec2/instance-types/p5/">AWS P5</a></td>
+</tr>
+<tr>
+<td>AWS network</td>
+<td>3,200 Gbps</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>B200 (P6-B200).</strong> The figures are from NVIDIA's DGX B200 page, NVIDIA's NVLink page and AWS. Blackwell is the name of this GPU generation.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS instances</td>
+<td>p6-b200.48xlarge</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+<tr>
+<td>GPUs per instance</td>
+<td>8</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+<tr>
+<td>HBM bandwidth per GPU</td>
+<td>about 8 TB/s (derived)</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/dgx-b200/">NVIDIA DGX B200</a></td>
+</tr>
+<tr>
+<td>NVLink per GPU</td>
+<td>1,800 GB/s</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/nvlink/">NVIDIA NVLink</a>, <a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a></td>
+</tr>
+<tr>
+<td>NVLink domain</td>
+<td>8 GPUs</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/dgx-b200/">NVIDIA DGX B200</a>, <a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a></td>
+</tr>
+<tr>
+<td>NVSwitch in the server</td>
+<td>2 NVSwitch in a DGX B200. NVIDIA lists 14.4 TB/s aggregate NVLink bandwidth for the 8 GPUs.</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/dgx-b200/">NVIDIA DGX B200</a></td>
+</tr>
+<tr>
+<td>PCIe to the CPU</td>
+<td>not read</td>
+<td></td>
+</tr>
+<tr>
+<td>AWS network</td>
+<td>3,200 Gbps</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>B200: how the 8 TB/s was derived.</strong> NVIDIA lists 64 TB/s of HBM bandwidth for the 8 GPUs of a DGX B200. Divided by 8 GPUs, that is about 8 TB/s per GPU (derived) (<a href="https://www.nvidia.com/en-us/data-center/dgx-b200/">NVIDIA DGX B200</a>).</li>
+<li><strong>GB200 word: NVL72.</strong> NVL72 is NVIDIA's name for a rack-scale system with 72 GPUs in one NVLink domain (<a href="https://www.nvidia.com/en-us/data-center/gb200-nvl72/">NVIDIA GB200 NVL72</a>). <a href="deep-dives/d15-ai-hardware-network-step-3.html#d15-3">Inside the server</a> defines an NVLink domain and shows what it means on Kubernetes.</li>
+<li><strong>GB200 word: Grace CPU.</strong> A Grace CPU is a CPU that NVIDIA makes (plain words).</li>
+<li><strong>GB200 word: superchip.</strong> A superchip is NVIDIA's package of 2 Blackwell GPUs and 1 Grace CPU in one compute module (<a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a>). NVIDIA lists 16 TB/s of HBM bandwidth for one GB200 superchip (<a href="https://www.nvidia.com/en-us/data-center/gb200-nvl72/">NVIDIA GB200 NVL72</a>).</li>
+<li><strong>GB200 word: NVLink 5 Switch.</strong> NVLink 5 Switch is NVIDIA's name for the switch that goes with fifth-generation NVLink. NVIDIA lists fifth-generation NVLink for its Blackwell GPUs (<a href="https://www.nvidia.com/en-us/data-center/nvlink/">NVIDIA NVLink</a>).</li>
+<li><strong>GB200 NVL72 (P6e-GB200 UltraServers).</strong> The figures are from NVIDIA's GB200 NVL72 page, NVIDIA's NVLink page and AWS. <a href="deep-dives/d15-ai-hardware-network-step-3.html#d15-3">Inside the server</a> explains UltraServers.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS instances</td>
+<td>u-p6e-gb200x72 (72 GPUs), u-p6e-gb200x36 (36 GPUs, derived: 9 instances x 4)</td>
+<td><a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a>, <a href="https://docs.aws.amazon.com/eks/latest/userguide/ml-eks-nvidia-ultraserver.html">AWS EKS UltraServer guide</a></td>
+</tr>
+<tr>
+<td>GPUs per instance</td>
+<td>4 per p6e-gb200.36xlarge</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+<tr>
+<td>HBM bandwidth</td>
+<td>16 TB/s per GB200 superchip, which holds 2 GPUs and 1 Grace CPU</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/gb200-nvl72/">NVIDIA GB200 NVL72</a></td>
+</tr>
+<tr>
+<td>NVLink per GPU</td>
+<td>1,800 GB/s</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/nvlink/">NVIDIA NVLink</a></td>
+</tr>
+<tr>
+<td>NVLink domain</td>
+<td>72 GPUs, 130 TB/s across the 72 GPUs, across several instances</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/gb200-nvl72/">NVIDIA GB200 NVL72</a>, <a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a></td>
+</tr>
+<tr>
+<td>NVSwitch</td>
+<td>NVLink 5 Switch, which NVIDIA lists for 8 or 72 GPUs</td>
+<td><a href="https://www.nvidia.com/en-us/data-center/nvlink/">NVIDIA NVLink</a></td>
+</tr>
+<tr>
+<td>PCIe to the CPU</td>
+<td>not read</td>
+<td></td>
+</tr>
+<tr>
+<td>EFA network per GPU</td>
+<td>up to 400 Gbps</td>
+<td><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-acc-inst-types.html">AWS EFA bandwidth</a></td>
+</tr>
+<tr>
+<td>EFA network per u-p6e-gb200x72</td>
+<td>28.8 Tbps</td>
+<td><a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a></td>
+</tr>
+<tr>
+<td>Network per p6e-gb200.36xlarge</td>
+<td>3,200 Gbps in AWS's instance table</td>
+<td><a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>GB200: which name to use.</strong> AWS's own instance table calls these GPUs "B200" (<a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a>). NVIDIA and the AWS P6 page call the part GB200 (<a href="https://www.nvidia.com/en-us/data-center/gb200-nvl72/">NVIDIA GB200 NVL72</a>, <a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a>). This page says GB200.</li>
+<li><strong>GB200: how AWS sells UltraServers.</strong> AWS says P6e-GB200 UltraServers are made available through EC2 <mark class="kw-tool">Capacity Blocks</mark> for ML (<a href="https://docs.aws.amazon.com/eks/latest/userguide/ml-eks-nvidia-ultraserver.html">AWS EKS UltraServer guide</a>). Capacity Blocks for ML let you reserve GPU instances on a future date, and instances in a Capacity Block are placed close together in an EC2 UltraCluster (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-blocks.html">AWS Capacity Blocks</a>). The AWS P6 page invites you to reserve UltraServers for future use (<a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a>).</li>
+<li><strong>GB200: how the 400 Gbps per GPU is read.</strong> The AWS P6 page prints "400 GB ps per GPU" and 28.8 Tbps per u-p6e-gb200x72. This page reads the first as Gbps. The reason is that 72 GPUs x 400 Gbps is 28,800 Gbps, which is 28.8 Tbps (derived). AWS's <mark class="kw">EFA</mark> bandwidth page says 400 Gbps per GPU for the P6e-GB200 (<a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a>, <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-acc-inst-types.html">AWS EFA bandwidth</a>).</li>
+<li><strong>GB200: the network speed of one p6e-gb200.36xlarge in two AWS pages.</strong> AWS's instance table lists 3,200 Gbps for it (<a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a>). The AWS P6 page gives 28.8 Tbps for 18 instances, which is 1,600 Gbps each (derived: 28,800 / 18) (<a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a>). AWS does not explain the difference.</li>
+<li><strong>GB200: a reading of the two network figures.</strong> AWS's EFA bandwidth page says each physical NIC supports up to 400 Gbps. It says each GPU supports up to 400 Gbps of EFA (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-acc-inst-types.html">AWS EFA bandwidth</a>). That EFA bandwidth page lists 8 pairs of network cards, and each pair shares one physical NIC. 8 NICs x 400 Gbps is 3,200 Gbps (derived). 4 GPUs x 400 Gbps is 1,600 Gbps of EFA (derived). <strong>This page's reading, not AWS's:</strong> 3,200 is the NIC capacity. 1,600 is the EFA bandwidth that the 4 GPUs can use.</li>
+<li><strong>A different server for comparison: NVIDIA DGX B200.</strong> This is not an AWS instance. NVIDIA's own 8-GPU DGX B200 server lists 8 ConnectX-7 NICs (NVIDIA's NIC model). Each runs at up to 400 Gb/s, as <mark class="kw">InfiniBand</mark> or as Ethernet (<a href="https://www.nvidia.com/en-us/data-center/dgx-b200/">NVIDIA DGX B200</a>).</li>
+<li><strong>PCIe speed per lane.</strong> PCI-SIG lists 16 GT/s per lane per direction for PCIe 4.0 and 32 GT/s for PCIe 5.0 (<a href="https://pcisig.com/what-bit-rates-does-pcie-50-specification-support-and-how-does-it-compare-prior-pcie-generations">PCI-SIG</a>). GT/s means giga-transfers per second, the raw rate of one lane. A lane is one data channel of a PCIe link.</li>
+<li><strong>PCIe speed of a x16 link.</strong> A link of 16 lanes (x16) is the size NVIDIA compares NVLink with. It carries 32 GB/s each way for Gen4 and 64 GB/s each way for Gen5 (both derived: 16 lanes x the rate per lane, divided by 8 bits). <a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-f-words-and-units">Appendix F</a> says how NVIDIA's 64 and 128 GB/s fit.</li>
+<li><strong>NVSwitch can help with the sum itself.</strong> NVIDIA says the third-generation NVSwitch has new hardware acceleration for collectives (<a href="https://developer.nvidia.com/blog/introducing-nvidia-hgx-h100-an-accelerated-server-platform-for-ai-and-high-performance-computing">NVIDIA HGX H100 blog</a>). Collectives are defined in <a href="deep-dives/d15-ai-hardware-network-step-2.html#d15-2">What a training job asks of the cluster</a>.</li>
+<li><strong>NVSwitch acceleration: multicast.</strong> Multicast sends one piece of data to many GPUs at once (plain words).</li>
+<li><strong>NVSwitch acceleration: SHARP.</strong> A reduction is the adding step of a collective. NVIDIA SHARP in-network reductions let the switch do part of the adding. NVIDIA says this significantly reduces the load on the GPU (<a href="https://developer.nvidia.com/blog/introducing-nvidia-hgx-h100-an-accelerated-server-platform-for-ai-and-high-performance-computing">NVIDIA HGX H100 blog</a>).</li>
+<li><strong>NVSwitch acceleration: what NVIDIA claims.</strong> NVIDIA says the faster NVLink and these features raise the effective bandwidth of common collectives like <mark class="kw">all-reduce</mark> 3 times. The comparison is with the HGX A100, NVIDIA's previous-generation 8-GPU server platform (<a href="https://developer.nvidia.com/blog/introducing-nvidia-hgx-h100-an-accelerated-server-platform-for-ai-and-high-performance-computing">NVIDIA HGX H100 blog</a>). This is NVIDIA's claim about its own platform, not a measurement made for this page.</li>
+<li><strong>Latency: what AWS says about NVSwitch.</strong> AWS says each GPU reaches every other GPU in a P4d, P4de, P5, P5e or P5en server through NVSwitch. AWS calls the latency "single-hop" (<a href="https://aws.amazon.com/ec2/instance-types/p4/">AWS P4</a>, <a href="https://aws.amazon.com/ec2/instance-types/p5/">AWS P5</a>). AWS gives no number of nanoseconds for it.</li>
+<li><strong>Latency: what AWS says about the P5en.</strong> AWS says the P5en has lower network latency than the P5. It ties the 35% to the P5en's third-generation EFA and Nitro v5 (<a href="https://aws.amazon.com/ec2/instance-types/p5/">AWS P5</a>). AWS gives no latency in microseconds. It does not say which latency the 35% measures.</li>
+<li><strong>Read the instance page, not only the GPU datasheet.</strong> The H100 and H200 datasheets both list PCIe Gen5 at 128 GB/s. AWS reports a different CPU-to-GPU bandwidth for the P5en than for the P5 and P5e. The instance sets what the GPU gets, so check the page for the instance you rent.</li>
+<li><strong>Which AWS instances support GPUDirect RDMA.</strong> The EFA documentation calls <mark class="kw">GPUDirect RDMA</mark> "Accelerator Data Transfer". It lists it as supported on p5.48xlarge, p5e, p5en, p6-b200, p6-b300 and p6e-gb200, and not on p5.4xlarge (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>). For p4d and p4de, AWS's pages differ. The P4 product page says GPUDirect RDMA works there (<a href="https://aws.amazon.com/ec2/instance-types/p4/">AWS P4</a>). The EFA table says no. This page makes no claim for P4d.</li>
+<li><strong>One NIC per GPU on NVIDIA's own server.</strong> A server with several NICs lets each GPU send through a NIC of its own. NVIDIA's DGX B200 has 8 ConnectX-7 NICs, each with up to 400 Gb/s. The page does not say which GPU each NIC serves (<a href="https://www.nvidia.com/en-us/data-center/dgx-b200/">NVIDIA DGX B200</a>).</li>
+<li><strong>One NIC per GPU on the P6-B200.</strong> A P6-B200 has 8 GPUs and 8 network cards. Each card carries up to 400 Gbps of EFA (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-acc-inst-types.html">AWS EFA bandwidth</a>).</li>
+<li><strong>Two network cards per GPU on the P6e-GB200.</strong> A P6e-GB200 gives each GPU a pair of network cards, with up to 400 Gbps of EFA per GPU. Each physical NIC of 400 Gbps is shared by two network cards (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-acc-inst-types.html">AWS EFA bandwidth</a>). A network card is AWS's unit of network capacity, and <a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-f-words-and-units">Appendix F</a> explains it.</li>
+<li><strong>The P5 split is not published.</strong> For a P5, AWS gives no per-GPU split of its network. The 50 GB/s per GPU in <a href="deep-dives/d15-ai-hardware-network-step-1.html#d15-1">The distance ladder</a> is this page's arithmetic: 3,200 Gbps divided by 8 GPUs and by 8 bits per byte (derived).</li>
+<li><strong>Network cards and interfaces, by instance.</strong> AWS lists the network of each accelerated instance (<a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a>). The table adds the number of network cards and the limit on network interfaces for each instance, which matter when you plan EFA interfaces. The network column is in Gbps (AWS prints "Gigabit"). The p6e-gb200.36xlarge row conflicts with the AWS P6 page, as the point on its two AWS pages shows.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Instance</th>
+<th>Network (Gbps)</th>
+<th>Network cards</th>
+<th>Max interfaces</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>p4d.24xlarge, p4de.24xlarge</td>
+<td>4 x 100</td>
+<td>4</td>
+<td>60</td>
+</tr>
+<tr>
+<td>p5.48xlarge, p5e.48xlarge</td>
+<td>3,200</td>
+<td>32</td>
+<td>64</td>
+</tr>
+<tr>
+<td>p5en.48xlarge</td>
+<td>3,200</td>
+<td>16</td>
+<td>64</td>
+</tr>
+<tr>
+<td>p6-b200.48xlarge</td>
+<td>3,200</td>
+<td>8</td>
+<td>32</td>
+</tr>
+<tr>
+<td>p6e-gb200.36xlarge</td>
+<td>3,200</td>
+<td>17</td>
+<td>39</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>EFA and IP share one budget on the P5 and P5e.</strong> AWS says the 3,200 Gbps total includes up to 800 Gbps for IP traffic. EFA and IP share the same resources. For example, 400 Gbps of IP traffic leaves 2,800 Gbps for EFA (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-acc-inst-types.html">AWS EFA bandwidth</a>).</li>
+<li><strong>EFA and ENA share one budget on the P6-B200.</strong> Each card carries up to 400 Gbps of EFA and 200 Gbps of <mark class="kw">ENA</mark>. Up to 1,600 Gbps of the 3,200 Gbps total can be ENA (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-acc-inst-types.html">AWS EFA bandwidth</a>). ENA is the AWS device that gives normal IP networking.</li>
+<li><strong>EFA generations.</strong> AWS lists EFA v1 on p4d and p4de, v2 on p5 and p5e, v3 on p5en and trn2, and v4 on p6-b200, p6-b300 and p6e-gb200 (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+</ul>
+<h3 id="d-ai-path-appendix-b-all-reduce-ring-and-tree-ddp-and-fsdp-in-detail">Appendix B. All-reduce, ring and tree, DDP and FSDP in detail</h3>
+<p><strong>This appendix holds the step by step of DDP and FSDP and the arithmetic of an all-reduce.</strong> The main body keeps only what each one means for pod placement. <a href="deep-dives/d15-ai-hardware-network-step-2.html#d15-2">What a training job asks of the cluster</a> defines DDP, <mark class="kw">FSDP</mark>, <mark class="kw">all-reduce</mark>, all-gather and reduce-scatter.</p>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/d15-ddp-fsdp-steps.svg" data-title="One training step in DDP and in FSDP" aria-label="Open diagram full screen: One training step in DDP and in FSDP"><img src="diagrams/extra/d15-ddp-fsdp-steps.svg" alt="Diagram: One training step in DDP and in FSDP" width="1180" height="754" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<p><strong>What the picture shows.</strong> One step on 4 ranks, drawn for DDP and for <mark class="kw">FSDP</mark>. The bar lengths are schematic, not measured. A rank is one GPU taking part in the job, here GPU 0 to GPU 3. <a href="deep-dives/d15-ai-hardware-network-step-2.html#d15-2">What a training job asks of the cluster</a> explains DDP, FSDP, the forward and backward pass, gradients and parameters.</p>
+<p>A batch is the group of training examples that one GPU processes in one go. The purple bars are collectives. The five points that start with DDP or FSDP describe the parts of the picture.</p>
+<ul>
+<li><strong>DDP, forward.</strong> Each rank computes the output for its own batch. There is no gradient traffic. By default DDP also broadcasts the model's buffers at the start of forward, if the model has any (<a href="https://docs.pytorch.org/docs/2.15/generated/torch.nn.parallel.DistributedDataParallel.html">PyTorch DDP</a>). Buffers are values the model keeps that are not learned, for example BatchNorm statistics.</li>
+<li><strong>DDP, backward with bucketed all-reduce.</strong> Gradients come out in buckets, which are groups of parameters that sync together. The <mark class="kw">all-reduce</mark> of each finished bucket runs while the backward pass computes the next one. This overlap is the one PyTorch documents for DDP.</li>
+<li><strong>DDP, optimizer step.</strong> After the last all-reduce, every rank holds the same reduced gradients and updates its own copy of the model. <a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-f-words-and-units">Appendix F</a> explains the optimizer.</li>
+<li><strong>FSDP, all-gather before forward and before backward.</strong> Each rank first collects the parameter shards it does not own. The traffic here is the parameters themselves.</li>
+<li><strong>FSDP, reduce-scatter in backward.</strong> Here each rank keeps one piece of the sum, which is its own shard of the gradients.</li>
+<li><strong>The purple bars.</strong> Each purple bar is a collective. Inside one server it runs on <mark class="kw">NVLink</mark> or PCIe. Between servers it runs on the NIC (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/overview.html">NCCL overview</a>).</li>
+</ul>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>DDP hides some of the sync behind the backward pass.</strong> DDP groups parameters into buckets, so that "gradient reduction of each bucket can potentially overlap with backward computation". The bucket size is set with <code>bucket_cap_mb</code>, and its default is 25 MiB (<a href="https://docs.pytorch.org/docs/2.15/generated/torch.nn.parallel.DistributedDataParallel.html">PyTorch DDP</a>). Overlap is only a chance. This page's reading: when a bucket's sync takes longer than the computation it hides behind, the GPUs wait for the rest of the sync.</li>
+<li><strong>FSDP splits the all-reduce in two.</strong> Each <mark class="kw">FSDP</mark> rank keeps a shard of the parameters, of the gradients and of the optimizer states (<a href="https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html">PyTorch FSDP tutorial</a>). Before forward and backward, FSDP all-gathers the shards into whole parameters. In the backward pass it reduce-scatters the gradients back into shards. PyTorch calls FSDP "a decomposition of DDP's <mark class="kw">all-reduce</mark> into reduce-scatter and all-gather" (<a href="https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html">PyTorch FSDP tutorial</a>). This page does not compare the total data volume of DDP and FSDP, because no source read gives that comparison.</li>
+<li><strong>Ring and tree are two orders for the same sum.</strong> The nccl-tests documentation describes both. A ring adds the values along the ring of ranks, and then passes the results around it. A tree adds the values hierarchically, and then fans the results out. The amount of data moved is the same for both, "as long as they use point-to-point operations" (<a href="https://raw.githubusercontent.com/NVIDIA/nccl-tests/master/doc/PERFORMANCE.md">nccl-tests</a>). The picture draws a simplified order for 4 ranks, as an example.</li>
+</ul>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/d15-ring-tree.svg" data-title="Ring and tree: two orders for the same all-reduce" aria-label="Open diagram full screen: Ring and tree: two orders for the same all-reduce"><img src="diagrams/extra/d15-ring-tree.svg" alt="Diagram: Ring and tree: two orders for the same all-reduce" width="1180" height="614" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<ul>
+<li><strong>How much data one all-reduce moves: the formula.</strong> The nccl-tests documentation derives the best case. Each element needs 2(n-1) data transfers, where n is the number of ranks. If each rank has bandwidth B to the outside world, and the array has S elements, the best time is t = (S / B) x (2(n-1) / n). The factor 2(n-1) / n starts at 1 for 2 ranks and grows toward 2 as ranks are added (<a href="https://raw.githubusercontent.com/NVIDIA/nccl-tests/master/doc/PERFORMANCE.md">nccl-tests</a>). For a reduce-scatter the factor is (n-1) / n.</li>
+<li><strong>How much data one all-reduce moves: an example.</strong> The table works one example. <strong>Every value in it is illustrative:</strong> S is 2 GB of gradients, and B is 50 GB/s per rank. The times are the formula's best case, so a real run takes longer.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Ranks (n)</th>
+<th>Factor 2(n-1) / n</th>
+<th>Best time t = (S / B) x factor (illustrative)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2</td>
+<td>1.00</td>
+<td>0.040 s</td>
+</tr>
+<tr>
+<td>8</td>
+<td>1.75</td>
+<td>0.070 s</td>
+</tr>
+<tr>
+<td>64</td>
+<td>1.97</td>
+<td>0.079 s</td>
+</tr>
+<tr>
+<td>very many</td>
+<td>approaches 2</td>
+<td>approaches 0.080 s</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>What the example teaches.</strong> Going from 8 ranks to 64 adds 12.5% to the best time in this example (derived: 0.07875 divided by 0.07). The formula has one B per rank. This page reads that as: the slowest rung that the rank's data must cross sets B. If B falls 10 times, t grows 10 times. In this formula, the bandwidth of the rung matters more than the number of ranks.</li>
+<li><strong>Small messages and large messages behave differently.</strong> The nccl-tests documentation says time on small sizes measures the constant overhead, which is the latency. On large sizes time is roughly the overhead plus size divided by bandwidth (<a href="https://raw.githubusercontent.com/NVIDIA/nccl-tests/master/doc/PERFORMANCE.md">nccl-tests</a>). This page's reading follows from that. Many small collectives are limited by latency, and big gradient buckets are limited by bandwidth. The page has no measured crossover size, because none was found.</li>
+<li><strong>Bus bandwidth: the number to compare with hardware.</strong> nccl-tests measures a speed called algbw. It multiplies algbw by the factor 2(n-1) / n to get the "bus bandwidth". Bus bandwidth can be compared with the hardware's peak "independently of the number of ranks used" (<a href="https://raw.githubusercontent.com/NVIDIA/nccl-tests/master/doc/PERFORMANCE.md">nccl-tests</a>). Design 14 runs a multi-node collective test as part of its burn-in check (Node health: burn-in). No measured result is shown here.</li>
+<li><strong>NCCL can use the NVSwitch help.</strong> The variable <code>NCCL_ALGO</code> is in <a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-d-nccl-variables-in-full">Appendix D</a>. Two of its values, NVLS and NVLSTree, enable <mark class="kw">NVLink</mark> SHARP offload (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+</ul>
+<h3 id="d-ai-path-appendix-c-reading-the-topology-matrix">Appendix C. Reading the topology matrix</h3>
+<p><strong>This appendix explains the table that <code>nvidia-smi topo -m</code> prints.</strong> The main body only says to run the command and to prefer the codes <code>PIX</code> and <code>PXB</code> for a GPU and its NIC. This appendix has all seven codes and the words they use.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>The command <code>nvidia-smi topo -m</code>.</strong> The command prints a table with one row and one column for each GPU and NIC, plus columns for CPU <mark class="kw">affinity</mark> and <mark class="kw">NUMA</mark> affinity. Each cell is one of NVIDIA's seven path codes (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>The seven path codes: what they are.</strong> NVIDIA's legend gives seven codes for the connection between two devices. Each code has its own point, with NVIDIA's advice for a GPU and its NIC (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Words: PCIe switch.</strong> A PCIe switch is a chip that lets several devices share one upstream PCIe link (plain words).</li>
+<li><strong>Words: PCIe bridge.</strong> A PCIe bridge is one hop on the PCIe path. NVIDIA's legend counts bridges between two devices (plain words, <a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Words: host bridge.</strong> A host bridge is the part that connects a PCIe tree to the CPU. NVIDIA's legend calls it "typically the CPU" (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Words: SMP interconnect (QPI/UPI).</strong> It is the link that joins the CPU sockets of one server. NVIDIA's legend calls it "the SMP interconnect between NUMA nodes (e.g., QPI/UPI)" (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Words: PCIe root.</strong> A PCIe root (formally the PCIe Root Complex) is defined in <a href="deep-dives/d15-ai-hardware-network-step-1.html#d15-1">The distance ladder</a>, and <a href="deep-dives/d02-gpu.html#d06-4">Dynamic Resource Allocation</a> explains it with pictures. NVIDIA says <mark class="kw">GPUDirect RDMA</mark> needs the GPU and the NIC to "share the same upstream PCI Express root complex" (<a href="https://docs.nvidia.com/cuda/gpudirect-rdma/index.html">NVIDIA GPUDirect RDMA</a>).</li>
+<li><strong>Path code <code>X</code>.</strong> The device itself. NVIDIA gives no advice (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Path code <code>NV#</code>.</strong> A bonded set of # NVLinks, where # is a number. NVIDIA gives no advice for GPU to GPU (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Path code <code>PIX</code>.</strong> At most one PCIe bridge. NVIDIA says to aim for <code>PIX</code> or <code>PXB</code> with a dedicated PCIe connection (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Path code <code>PXB</code>.</strong> Several PCIe bridges, without the host bridge. NVIDIA says to aim for <code>PIX</code> or <code>PXB</code> with a dedicated PCIe connection (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Path code <code>PHB</code>.</strong> PCIe plus a host bridge, typically the CPU. NVIDIA calls it acceptable if both devices share a host bridge and a NUMA node (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Path code <code>NODE</code>.</strong> PCIe plus the link between host bridges inside one NUMA node. NVIDIA says to avoid it (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Path code <code>SYS</code>.</strong> PCIe plus the link between NUMA nodes. NVIDIA says to avoid it (<a href="https://networking-docs.nvidia.com/doca/archive/3-4-0/gpunetio-installation-and-setup">NVIDIA DOCA</a>).</li>
+<li><strong>Reading the matrix.</strong> The picture is a matrix like the one the command prints. <strong>The matrix is illustrative:</strong> it was worked out by hand from a layout with 8 GPUs, 8 NICs, 4 PCIe switches and 2 CPUs. It is not output from a real server. For example, GPU 0 and NIC 4 show <code>SYS</code> because NIC 4 sits under the other CPU.</li>
+</ul>
+<figure class="diagram"><button class="open" type="button" data-src="diagrams/extra/d15-topo-matrix.svg" data-title="How to read nvidia-smi topo -m" aria-label="Open diagram full screen: How to read nvidia-smi topo -m"><img src="diagrams/extra/d15-topo-matrix.svg" alt="Diagram: How to read nvidia-smi topo -m" width="1180" height="772" decoding="async"><span class="hint">Open full screen</span></button></figure>
+<ul>
+<li><strong>PXB and NODE are not in the server picture.</strong> The picture in section 3, <a href="deep-dives/d15-ai-hardware-network-step-3.html#d15-3">Inside the server</a>, draws only <code>PIX</code>, <code>PHB</code>, <code>SYS</code> and <code>NV#</code>. The codes <code>PXB</code> and <code>NODE</code> need a different layout from the one drawn there.</li>
+</ul>
+<h3 id="d-ai-path-appendix-d-nccl-variables-in-full">Appendix D. NCCL variables in full</h3>
+<p><strong>This appendix lists the NCCL variables that the main body names, with their values.</strong> <mark class="kw-tool">NCCL</mark>'s documentation splits its variables into two groups. "System configuration" variables can stay in scripts. "Debugging" variables should not (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>). Each point says which group the variable is in. Set the debugging ones to test a theory, then remove them.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong><code>NCCL_SOCKET_IFNAME</code> (System configuration).</strong> It chooses the IP interfaces <mark class="kw-tool">NCCL</mark> uses, by prefix. <code>^</code> excludes. <code>=</code> matches an exact name. Examples in the docs: <code>eth</code>, <code>=eth0</code>, <code>^docker</code> (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong><code>NCCL_IB_HCA</code> (System configuration).</strong> It chooses the <mark class="kw">RDMA</mark> adapters (HCAs) for the <mark class="kw">InfiniBand</mark> and <mark class="kw">RoCE</mark> transport. The form is <code>&lt;hca&gt;[:&lt;port&gt;[:&lt;rail&gt;[:&lt;plane&gt;]]]</code>. Without <code>=</code>, <code>mlx5_1</code> also matches <code>mlx5_10</code> to <code>mlx5_19</code>, so write <code>=mlx5_0:1,mlx5_1:1</code> (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong>Words: HCA.</strong> HCA is Host Channel Adapter, the name NCCL uses for an RDMA network interface (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong>Words: rail.</strong> A rail is NCCL's word for the network behind one NIC (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong>Words: rail-optimized.</strong> A fabric built so that each NIC has its own switch is called "rail-optimized" (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong><code>NCCL_CROSS_NIC</code> (System configuration).</strong> With 0, NCCL keeps each ring or tree on one NIC. With 1, it allows different NICs. With 2, the default, it prefers the same NIC. 0 suits rail-optimized fabrics with a slow connection between rails. 1 suits all NICs on one switch. It has no effect with one NIC (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong><code>NCCL_NET_PLUGIN</code> (System configuration).</strong> It chooses a network plug-in. If the variable is set, NCCL tries the library with that name, then <code>libnccl-net-&lt;name&gt;.so</code>. If it is not set, NCCL tries <code>libnccl-net.so</code>. If none is found, it uses its internal plug-in. <code>aws-ofi-nccl</code> is a plug-in that lets NCCL use Libfabric, which is how NCCL reaches <mark class="kw">EFA</mark> (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong><code>NCCL_DEBUG</code> (System configuration).</strong> It sets the logging level: <code>VERSION</code>, <code>WARN</code>, <code>INFO</code> or <code>TRACE</code>. Use <code>INFO</code> to see which network NCCL picked, as AWS's guide does (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>, <a href="https://docs.aws.amazon.com/eks/latest/userguide/node-efa.html">AWS EKS EFA guide</a>).</li>
+<li><strong><code>NCCL_TOPO_FILE</code> and <code>NCCL_TOPO_DUMP_FILE</code> (System configuration).</strong> <code>NCCL_TOPO_FILE</code> points NCCL at an XML file that describes the topology of one host, for the case when NCCL cannot see the real topology. <code>NCCL_TOPO_DUMP_FILE</code> writes out what NCCL detected. The file must describe a single host (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong><code>NCCL_P2P_LEVEL</code> (Debugging): how far apart two GPUs may talk directly.</strong> P2P means peer to peer, GPU to GPU. The variable sets the farthest distance at which NCCL uses a direct path. It takes these values (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>):<ul>
+<li><code>LOC</code>: never.</li>
+<li><code>NVL</code>: when the GPUs are connected through <mark class="kw">NVLink</mark>.</li>
+<li><code>PIX</code>: under one PCIe switch.</li>
+<li><code>PXB</code>: through several PCIe switches.</li>
+<li><code>PHB</code>: on the same <mark class="kw">NUMA</mark> node, through the CPU.</li>
+<li><code>SYS</code>: across NUMA nodes.</li>
+</ul>
+</li>
+<li><strong><code>NCCL_NET_GDR_LEVEL</code> (Debugging): how far apart a GPU and its NIC may be.</strong> The variable sets the farthest GPU-to-NIC distance at which NCCL uses <mark class="kw">GPUDirect RDMA</mark>. It takes the same words as <code>NCCL_P2P_LEVEL</code>, except <code>NVL</code>: <code>LOC</code>, <code>PIX</code>, <code>PXB</code>, <code>PHB</code> and <code>SYS</code>. If it is not set, NCCL picks a value itself (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong><code>NCCL_IB_DISABLE</code> (Debugging).</strong> Set to 1, it stops NCCL from using the InfiniBand and RoCE transport, and NCCL falls back to another transport such as IP sockets. NCCL's own description calls that transport the "IB/RoCE transport", so one transport serves both (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong><code>NCCL_ALGO</code> (Debugging).</strong> It defines which algorithms NCCL may use, among Ring, Tree and others. NVLS and NVLSTree are two of them, and they enable NVLink SHARP offload, which is NVIDIA SHARP running over NVLink (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+<li><strong>Why the debugging variables are not for keeping.</strong> NCCL's documentation says such variables "should not be used in production nor retained in scripts, or only as workaround" (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>). Remove them once the issue is resolved.</li>
+<li><strong>PXN: using another GPU's NIC.</strong> With PXN, NCCL can send inter-node data through a NIC that is not local to the GPU. It first moves the data over NVLink to a GPU that is close to that NIC. PXN exists since NCCL 2.12. <code>NCCL_PXN_DISABLE</code> and <code>NCCL_P2P_PXN_LEVEL</code> control it, and both are in the Debugging group (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html">NCCL env</a>).</li>
+</ul>
+<h3 id="d-ai-path-appendix-e-side-notes-in-full-amd-instinct-google-tpu-and-aws-trainium">Appendix E. Side notes in full: AMD Instinct, Google TPU and AWS Trainium</h3>
+<p><strong>This appendix holds the numbers and the conflicts for the three other chip families.</strong> The main body keeps only what each one means on Kubernetes. Each conflict between two pages is shown once, here.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>AMD Instinct MI300X: memory.</strong> MI300X is AMD's data-center GPU. AMD lists 5.3 TB/s of memory bandwidth, in a column labelled "Per OAM" (one MI300X accelerator module, plain words) (<a href="https://www.amd.com/en/products/accelerators/instinct/mi300/platform.html">AMD</a>).</li>
+<li><strong>AMD Instinct MI300X: GPU-to-GPU speed.</strong> xGMI is AMD's GPU-to-GPU link. Each of the 8 GPUs is connected directly to each of the 7 others. AMD's table lists 896 GB/s under "Total Aggregate Bi-directional I/O Bandwidth (Peer-to-Peer)" and does not say what that figure covers (<a href="https://www.amd.com/en/products/accelerators/instinct/mi300/platform.html">AMD</a>). One reading is 7 links x 64 GB/s x 2 directions = 896 GB/s for one GPU (derived). That reading is this page's, not AMD's.</li>
+<li><strong>AMD Instinct MI300X: xGMI measured.</strong> Each link carries 64 GB/s one way as raw rate, and about 48 GB/s usable. AMD lists 315 to 336 GB/s realized per GPU (7 links x 45 to 48 GB/s), against 448 GB/s in theory (7 x 64). RCCL is the counterpart of <mark class="kw-tool">NCCL</mark> on AMD GPUs, and AMD's <code>rccl-tests</code> run shows about 310 to 330 GB/s (<a href="https://rocm.blogs.amd.com/software-tools-optimization/mi300x-rccl-xgmi/README.html">AMD ROCm blog</a>).</li>
+<li><strong>AMD Instinct MI300X: Kubernetes in full.</strong> AMD's GPU <mark class="kw">DRA</mark> driver (beta) publishes the PCIe root and supports claims that match a GPU and a NIC. AMD's own table calls its <mark class="kw">device plugin</mark> count-based and opaque to the scheduler, and shows the count as <code>amd.com/gpu: 2</code> (<a href="https://rocm.blogs.amd.com/software-tools-optimization/dra-gpu/README.html">AMD ROCm blog</a>). The device plugin exposes AMD GPUs as <code>amd.com/gpu</code> resources (<a href="https://instinct.docs.amd.com/projects/k8s-device-plugin/en/latest/">AMD device plugin</a>).</li>
+<li><strong>AMD Instinct MI300X: the network between servers.</strong> Oracle's quickstart for its MI300X shape lists "RoCE-capable networking" (<a href="https://github.com/oracle-quickstart/oci-gpu-quickstarts/blob/main/amd/MI300X/README-MI300X.md">Oracle OCI quickstart</a>). That is a cloud vendor's page, not AMD's. AMD's own pages read for this page do not name the network between servers.</li>
+<li><strong>Google TPU: slices, ICI and DCN.</strong> A slice is a group of TPU chips joined by the inter-chip interconnect (ICI). Multislice runs one job on several slices. Chips in different slices pass data to their host CPUs, which send it over the data-center network (DCN) (<a href="https://docs.cloud.google.com/tpu/docs/multislice-introduction">Google Cloud</a>).</li>
+<li><strong>Google TPU: what the slices must share.</strong> All slices of a Multislice job must have the same TPU type, size and topology. Multislice supports only multi-host TPU slice node pools (<a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/tpu-multislice">GKE Multislice</a>).</li>
+<li><strong>Google TPU: GKE jobs.</strong> The GKE page's example runs Multislice as a <mark class="kw-tool">JobSet</mark>, and its container asks for TPU chips with the resource <code>google.com/tpu</code> (<a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/tpu-multislice">GKE Multislice</a>).</li>
+<li><strong>Google TPU: the two Google pages differ on DCN latency.</strong> The Multislice introduction calls DCN a higher-latency, lower-throughput network than ICI (<a href="https://docs.cloud.google.com/tpu/docs/multislice-introduction">Google Cloud</a>). The GKE page defines DCN as a "higher capacity, low latency, and lower-throughput network" (<a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/tpu-multislice">GKE Multislice</a>). This page gives no bandwidth or latency figure for TPUs, because none was found.</li>
+<li><strong>AWS Trainium2: memory.</strong> Neuron is AWS's software kit for Trainium. The Neuron docs list 96 GiB of memory at 2.9 TB/s for each Trainium2 chip (<a href="https://awsdocs-neuron.readthedocs-hosted.com/en/latest/about-neuron/arch/neuron-hardware/trainium2.html">Neuron docs</a>). A GiB is a gibibyte, and <a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-f-words-and-units">Appendix F</a> explains it.</li>
+<li><strong>AWS Trainium2: the layout.</strong> The 16 chips in a trn2.48xlarge sit in a 4x4 2D torus over NeuronLink-v3. A torus is a grid in which the chips on each edge also link to the chips on the opposite edge. A Trn2 UltraServer joins 4 instances, which makes 64 chips. Chips with the same coordinates in each instance form a ring (<a href="https://awsdocs-neuron.readthedocs-hosted.com/en/latest/about-neuron/arch/neuron-hardware/trn2-arch.html">Neuron docs</a>).</li>
+<li><strong>AWS Trainium2: chip-to-chip speed.</strong> NeuronLink-v3 is AWS's chip-to-chip link. The Trn2 instance page lists 1,024 GiB/s per chip between chips in one instance, and 256 GiB/s per chip between the instances of a Trn2 UltraServer (<a href="https://awsdocs-neuron.readthedocs-hosted.com/en/latest/about-neuron/arch/neuron-hardware/trn2-arch.html">Neuron docs</a>). The Trainium2 chip page says 1.28 TB/s per chip for NeuronLink-v3 (<a href="https://awsdocs-neuron.readthedocs-hosted.com/en/latest/about-neuron/arch/neuron-hardware/trainium2.html">Neuron docs</a>). This page does not resolve the difference.</li>
+<li><strong>AWS Trainium2: collectives.</strong> The Neuron docs say NeuronLink-v3 "enables collective communication between Trainium2 chips during distributed training and inference" (<a href="https://awsdocs-neuron.readthedocs-hosted.com/en/latest/about-neuron/arch/neuron-hardware/trn2-arch.html">Neuron docs</a>).</li>
+<li><strong>AWS Trainium2: the network.</strong> AWS's instance table lists 16 x 200 Gigabit for a trn2.48xlarge, which is 3.2 Tbps (derived: 16 x 200) (<a href="https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html">AWS table</a>). The Neuron page prints "EFAv3 bandwidth (GB/s) 3,200", a unit label that does not match, so this page uses AWS's table (<a href="https://awsdocs-neuron.readthedocs-hosted.com/en/latest/about-neuron/arch/neuron-hardware/trn2-arch.html">Neuron docs</a>).</li>
+<li><strong>AWS Trainium: Neuron Direct RDMA.</strong> AWS's <mark class="kw">EFA</mark> table lists Neuron Direct <mark class="kw">RDMA</mark> for Trn1 and Trn2 (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+<li><strong>AWS Trainium: UltraCluster.</strong> Trn1 instances are offered in an EC2 UltraCluster, which is AWS's name for a large group of instances on one fast network. The Neuron docs give its size as "over 100,000 Trainium chips" with "non-blocking petabit-scale EFA networking" (<a href="https://awsdocs-neuron.readthedocs-hosted.com/en/latest/about-neuron/arch/neuron-hardware/trn1-arch.html">Neuron docs</a>).</li>
+<li><strong>AWS Trainium: the trn2.3xlarge.</strong> The Neuron docs say the trn2.3xlarge has one chip and uses no NeuronLink or EFA. AWS's EFA table lists the trn2.3xlarge as EFA-capable. The two AWS pages differ (<a href="https://awsdocs-neuron.readthedocs-hosted.com/en/latest/about-neuron/arch/neuron-hardware/trn2-arch.html">Neuron docs</a>).</li>
+<li><strong>AWS Trainium on EKS: the two ways to ask for devices.</strong> The Neuron device plugin advertises <code>aws.amazon.com/neuron</code> and <code>aws.amazon.com/neuroncore</code> as integer counts. The Neuron DRA driver publishes rich attributes, including the topology and the EFA locality (<a href="https://docs.aws.amazon.com/eks/latest/userguide/device-management-neuron.html">AWS EKS Neuron</a>).</li>
+<li><strong>AWS Trainium on EKS: connected devices.</strong> With the DRA driver, a claim can ask for 1, 4, 8 or 16 connected Neuron devices, using <code>matchAttribute</code> on an attribute such as <code>resource.aws.com/devicegroup4_id</code>. With the device plugin, contiguous devices on instances such as trn2.48xlarge need the Neuron scheduler extension (<a href="https://docs.aws.amazon.com/eks/latest/userguide/device-management-neuron.html">AWS EKS Neuron</a>).</li>
+<li><strong>AWS Trainium on EKS: what does not mix.</strong> The two mechanisms cannot run on the same node. The Neuron DRA driver is not supported with EKS Auto Mode, and AWS says to use the device plugin there (<a href="https://docs.aws.amazon.com/eks/latest/userguide/device-management-neuron.html">AWS EKS Neuron</a>).</li>
+</ul>
+<h3 id="d-ai-path-appendix-f-words-and-units">Appendix F. Words and units</h3>
+<p><strong>This appendix holds the words and units that the main body uses.</strong> Each point explains one word or one unit.</p>
+<p><strong>Going deeper, by topic.</strong></p>
+<ul>
+<li><strong>Bytes and bits.</strong> Memory and <mark class="kw">NVLink</mark> figures use bytes per second: GB/s and TB/s. Network figures use bits per second: Gbps. 8 bits make 1 byte, so 80 Gbps is 10 GB/s (derived: 80 / 8). AWS's instance table prints "Gigabit" for the same unit, and this page writes Gbps.</li>
+<li><strong>Latency.</strong> Latency is the time one small message takes to arrive (plain words).</li>
+<li><strong>Throughput.</strong> Throughput is how much data moves per second (plain words).</li>
+<li><strong>Forward pass and backward pass.</strong> In the forward pass, the model computes its output for a batch of training examples. In the backward pass, it computes the gradients (plain words).</li>
+<li><strong>Gradient and parameter.</strong> The parameters are the numbers a model learns. A gradient is a number that says how to change one parameter (plain words).</li>
+<li><strong>Optimizer and optimizer states.</strong> The optimizer is the code that changes the parameters after the backward pass. The optimizer states are the extra numbers that it keeps for each parameter (plain words).</li>
+<li><strong>One direction or both directions: why it matters.</strong> A link carries data both ways. A speed figure can count one way, or it can add both ways. Check which one a source means before you compare two numbers.</li>
+<li><strong>One direction or both directions: NVLink.</strong> NVIDIA labels its NVLink figures "bidirectional", which means both directions added together (<a href="https://developer.nvidia.com/blog/introducing-nvidia-hgx-h100-an-accelerated-server-platform-for-ai-and-high-performance-computing">NVIDIA HGX H100 blog</a>).</li>
+<li><strong>One direction or both directions: PCIe.</strong> The H100, H200 and A100 datasheets print "PCIe Gen5: 128GB/s" and "PCIe Gen4: 64 GB/s" with no direction (<a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA H100</a>, <a href="https://www.nvidia.com/en-us/data-center/a100/">A100</a>). PCI-SIG, the body that defines PCIe, prints its speed per lane per direction (<a href="https://pcisig.com/what-bit-rates-does-pcie-50-specification-support-and-how-does-it-compare-prior-pcie-generations">PCI-SIG</a>). So NVIDIA's 128 GB/s fits both directions added (derived reading, not stated by NVIDIA). <a href="deep-dives/d15-ai-hardware-network-step-5.html#d-ai-path-appendix-a-hardware-numbers-by-gpu-generation-and-aws-instance">Appendix A</a> shows the arithmetic.</li>
+<li><strong>One direction or both directions: AWS networking.</strong> AWS does not say whether its 400 Gbps per GPU counts one direction or both. AWS gives the same silence for the 3,200 Gbps of a P5. So this page does not compare either figure with the NVLink and PCIe figures on equal terms.</li>
+<li><strong>NVLink against PCIe.</strong> NVLink at 900 GB/s is about 7 times faster than PCIe Gen5 at 128 GB/s (derived: 900 divided by 128). The 7 assumes that both figures count both directions added.</li>
+<li><strong>GiB and MiB.</strong> A GiB is a gibibyte: 1,024 x 1,024 x 1,024 bytes. That is a little more than a GB. A MiB is 1,024 x 1,024 bytes. AWS and Neuron use these units in some places.</li>
+<li><strong>CPU.</strong> A CPU (central processing unit) is the general-purpose chip of a server. It runs the operating system and hands work to the GPUs.</li>
+<li><strong>WAN, region and zone.</strong> A WAN is the wide-area network that links regions. A region is a geographic area, and a zone is a separate location inside a region.</li>
+<li><strong>Training, fine-tuning and serving.</strong> Training is teaching a model. Fine-tuning is adjusting a model that already exists. Serving is answering requests with a finished model. <a href="deep-dives/d17-finetune-examples.html#d17-1">Fine-tuning on Kubernetes</a> in Deep dive 17 covers fine-tuning. <a href="deep-dives/d16-data-and-model-loading.html#d16-2">Serving and loading heavy models</a> in Deep dive 16 covers serving.</li>
+<li><strong>HPC.</strong> HPC is high-performance computing. <mark class="kw">EFA</mark> is for AI and HPC work (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+<li><strong>Process group and world size.</strong> A process group is the set of ranks that take part in the same collectives. In PyTorch, the world size is the number of processes that take part in the job. PyTorch says the rank of a process "should be a number between 0 and world_size-1" (<a href="https://docs.pytorch.org/docs/2.15/distributed.html">PyTorch</a>).</li>
+<li><strong>Shard.</strong> A shard is one piece of a set that is split across ranks (plain words).</li>
+<li><strong>CUDA.</strong> CUDA is NVIDIA's software for programming its GPUs. PyTorch advises <mark class="kw-tool">NCCL</mark> for GPUs that use CUDA (<a href="https://docs.pytorch.org/docs/2.15/distributed.html">PyTorch</a>).</li>
+<li><strong>InfiniBand Verbs and IP sockets.</strong> <mark class="kw">InfiniBand</mark> Verbs is the programming interface for InfiniBand and <mark class="kw">RoCE</mark> adapters. IP sockets are ordinary network connections through the operating system (<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/overview.html">NCCL overview</a>).</li>
+<li><strong>TCP.</strong> TCP is the standard protocol for network connections (plain words).</li>
+<li><strong>Availability Zone and VPC (AWS).</strong> An Availability Zone is a separate location inside an AWS Region. A VPC (Virtual Private Cloud) is your own private network in AWS. EFA traffic stays inside one of each (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+<li><strong>ENA.</strong> <mark class="kw">ENA</mark> is the Elastic Network Adapter, the AWS device that gives normal IP networking (<a href="https://docs.aws.amazon.com/eks/latest/userguide/node-efa.html">AWS EKS EFA guide</a>, <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+<li><strong>EFA and the kernel.</strong> EFA is the Elastic Fabric Adapter, a NIC attached to an AWS instance to accelerate AI, machine learning and HPC. It bypasses the operating system kernel, which is the core of the operating system. NCCL talks to the EFA device directly through Libfabric. Without EFA, traffic goes through the operating system's TCP/IP stack, its normal network software, and the ENA driver (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+<li><strong>SRD.</strong> <mark class="kw">SRD</mark> is Scalable Reliable Datagram, the AWS network protocol that EFA uses (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>). On the P6, EFAv4 uses it to route data over several network paths (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>, <a href="https://aws.amazon.com/ec2/instance-types/p6/">AWS P6</a>).</li>
+<li><strong>ENI.</strong> <mark class="kw">ENI</mark> is the Elastic Network Interface. AWS documentation calls it a "network interface": a logical networking component in a VPC that represents a virtual network card (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-eni.html">AWS ENI</a>).</li>
+<li><strong>What an ENI carries.</strong> An ENI carries a private IP address, security groups (AWS firewall rules) and a MAC address (the hardware address of a network card). It attaches to instances in the same Availability Zone (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-eni.html">AWS ENI</a>).</li>
+<li><strong>Network card (AWS).</strong> A network card is AWS's unit of network capacity on an instance. A network interface (ENI) attaches to one network card. An instance can have only one EFA or EFA-only interface per network card. Instances with several network cards get more bandwidth, above 100 Gbps (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-eni.html">AWS ENI</a>).</li>
+<li><strong>Network card and NIC.</strong> A network card is not always one physical NIC. On the P6e-GB200, two network cards share one physical NIC. This page writes NIC for the physical device and network card for AWS's unit (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-acc-inst-types.html">AWS EFA bandwidth</a>).</li>
+<li><strong>Interface kind <code>interface</code>.</strong> <code>interface</code> is one of the three kinds of network interface on an instance. It is ENA only (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+<li><strong>Interface kind <code>efa</code>.</strong> <code>efa</code> is ENA and EFA together on one network interface (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+<li><strong>Interface kind <code>efa-only</code>.</strong> <code>efa-only</code> is EFA without an IP address (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+<li><strong>The interface limit.</strong> All three kinds count toward the instance's limit of network interfaces (<a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa.html">AWS EFA</a>).</li>
+</ul></div>
+    </div>
+    <aside class="companion" aria-label="Reading progress and key terms"></aside>
+  </div>
+  <nav class="pager" aria-label="Steps"><a class="prev" href="deep-dives/d15-ai-hardware-network-step-4.html">← Step 4: Leaving the server: what an EFA…</a><a class="next" href="deep-dives/d15-ai-hardware-network-path.html">Done. Back to the path →</a></nav>
+</article>
+    <footer>
+      <p>Facts about Kubernetes, Kueue and AWS reflect public documentation at the time of writing.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt">
+  <div class="vbar">
+    <span class="vt" id="vt"></span>
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zfit">Fit</button>
+    <button type="button" id="z100">100%</button>
+    <a id="vraw" href="#" target="_blank" rel="noopener">Open SVG</a>
+    <button type="button" id="vclose">Close (Esc)</button>
+  </div>
+  <div class="stage" id="stage"><img id="vimg" alt=""></div>
+  <div class="vhelp">Scroll or pinch to zoom · drag to pan · double-click to zoom in</div>
+</div>
+
+<script>
+// Accordions: expand / collapse all, and open the right item when a link points inside one.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".acc-tools button");
+  if (!b) return;
+  var open = b.getAttribute("data-acc") === "open";
+  b.closest(".acc-region").querySelectorAll("details.acc").forEach(function (d) { d.open = open; });
+});
+function openToHash() {
+  if (!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!el) return;
+  var d = el.closest("details.acc"), changed = false;
+  while (d) { if (!d.open) { d.open = true; changed = true; } d = d.parentElement && d.parentElement.closest("details.acc"); }
+  if (changed) setTimeout(function () { el.scrollIntoView({block: "start"}); }, 0);
+}
+window.addEventListener("hashchange", openToHash);
+window.addEventListener("load", openToHash);
+
+(function () {
+  var viewer = document.getElementById('viewer'), stage = document.getElementById('stage'),
+      img = document.getElementById('vimg'), vt = document.getElementById('vt'), raw = document.getElementById('vraw');
+  var s = 1, x = 0, y = 0, lastFocus = null, pts = new Map(), pinch = null;
+
+  function apply() {
+    var n = natural();
+    img.style.width = (n.w * s) + 'px'; img.style.height = (n.h * s) + 'px';
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+  }
+  var nat = null;
+  function natural() { return nat || { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 }; }
+  function fit() {
+    var n = natural(), r = stage.getBoundingClientRect();
+    s = Math.min(r.width / n.w, r.height / n.h) * 0.98;
+    x = (r.width - n.w * s) / 2; y = (r.height - n.h * s) / 2; apply();
+  }
+  function zoomAt(f, cx, cy) {
+    var ns = Math.min(12, Math.max(0.05, s * f));
+    x = cx - (cx - x) * (ns / s); y = cy - (cy - y) * (ns / s); s = ns; apply();
+  }
+  function center(f) { var r = stage.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); }
+
+  function open(src, title, btn) {
+    lastFocus = btn; vt.textContent = title; raw.href = src;
+    viewer.classList.add('on'); document.body.style.overflow = 'hidden';
+    nat = null; img.style.width = ''; img.style.height = '';
+    img.onload = function () {
+      nat = { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 };
+      fit();
+      if (s < 1) { var r = stage.getBoundingClientRect(); s = 1; x = 16; y = Math.max(16, (r.height - nat.h) / 2); apply(); }
+    };
+    img.src = src; if (img.complete && img.naturalWidth) img.onload();
+    document.getElementById('vclose').focus();
+  }
+  function close() {
+    viewer.classList.remove('on'); document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+
+  document.querySelectorAll('.diagram .open').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.dataset.src, b.dataset.title, b); });
+  });
+  document.getElementById('vclose').addEventListener('click', close);
+  document.getElementById('zin').addEventListener('click', function () { center(1.4); });
+  document.getElementById('zout').addEventListener('click', function () { center(1 / 1.4); });
+  document.getElementById('zfit').addEventListener('click', fit);
+  document.getElementById('z100').addEventListener('click', function () {
+    var r = stage.getBoundingClientRect(); zoomAt(1 / s, r.width / 2, r.height / 2);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('on')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') center(1.25);
+    else if (e.key === '-') center(0.8);
+    else if (e.key === '0') fit();
+  });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault(); var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect(); zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+  });
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('drag');
+    if (pts.size === 2) { var a = Array.from(pts.values()); pinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts.has(e.pointerId)) return;
+    var p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), r = stage.getBoundingClientRect();
+      zoomAt(d / pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); pinch = d;
+    } else if (pts.size === 1) { x += dx; y += dy; apply(); }
+  });
+  function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  window.addEventListener('resize', function () { if (viewer.classList.contains('on')) fit(); });
+
+
+  // Inline diagrams: real size (readable 12px text) unless the diagram is narrower than the column.
+  function sizeInline(im) {
+    var w = im.naturalWidth, box = im.parentElement.clientWidth - 28;
+    if (!w) return;
+    im.style.width = (w > box ? w : Math.min(w * 1.25, box)) + 'px';
+    var note = im.parentElement.parentElement.querySelector('.scrollnote');
+    if (w > box && !note) {
+      note = document.createElement('span'); note.className = 'scrollnote';
+      note.textContent = 'Wide diagram: scroll sideways, or open full screen to zoom.';
+      im.parentElement.parentElement.appendChild(note);
+    }
+  }
+  document.querySelectorAll('.diagram img').forEach(function (im) {
+    if (im.complete) sizeInline(im); else im.addEventListener('load', function () { sizeInline(im); });
+  });
+  // Pictures change the page height as they load; land on the linked section again once they're in.
+  window.addEventListener('load', function () {
+    if (!location.hash) return;
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+
+  // Keep the current page visible in the index rail.
+  var cur = document.querySelector('.rail a.current');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block: 'center'});
+})();
+</script>
+<script>
+// Reading companion: builds itself from the page. Sections light up as you reach them, and every key term
+// you read past flies from the text into the "Picked up" list.
+(function () {
+  var aside = document.querySelector('.companion'), prose = document.querySelector('.read-main .prose');
+  if (!aside || !prose) return;
+  var wide = window.matchMedia('(min-width: 1360px)'), still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var heads = [].slice.call(prose.querySelectorAll('h3[id], h4[id]'));
+  var marks = [].slice.call(prose.querySelectorAll('mark.kw, mark.kw-act, mark.kw-tool'));
+  if (heads.length < 3 && marks.length < 6) { aside.remove(); return; }
+  var page = location.href.split('#')[0];
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function go(target, e) {
+    if (e) e.preventDefault();
+    var d = target.closest('details.acc');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details.acc'); }
+    target.scrollIntoView({ block: target.matches('mark') ? 'center' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (target.id) history.replaceState(null, '', page + '#' + target.id);
+    return target;
+  }
+
+  // sections: every h3 with the h4s under it
+  var secs = [];
+  heads.forEach(function (h) {
+    if (h.tagName === 'H3' || !secs.length) secs.push({ h: h, subs: [] });
+    else secs[secs.length - 1].subs.push(h);
+  });
+
+  // key terms: one per word family, in reading order (same grouping as the build's highlighter)
+  function norm(w) { w = w.toLowerCase().trim(); return w.length > 4 ? w.replace(/(?:ations?|ions?|ings?|e[sd]|s|e)$/, '') : w; }
+  var terms = [], byKey = {};
+  marks.forEach(function (m) {
+    var k = norm(m.textContent);
+    if (!byKey[k]) {
+      byKey[k] = { text: m.textContent.trim(), marks: [], got: false,
+                   kind: m.classList.contains('kw-act') ? 'act' : m.classList.contains('kw-tool') ? 'tool' : 'idea' };
+      terms.push(byKey[k]);
+    }
+    byKey[k].marks.push(m);
+  });
+
+  // panel
+  var box = el('div', 'cmp');
+  var head = el('div', 'cmp-card cmp-reveal'); head.style.setProperty('--k', 0);
+  head.appendChild(el('p', 'cmp-label', 'Your progress'));
+  var meter = el('div', 'cmp-meter'), fill = el('span'); meter.appendChild(fill); head.appendChild(meter);
+  var stats = el('p', 'cmp-stats'), pctEl = el('b', null, '0%'), leftEl = el('span');
+  stats.appendChild(pctEl); stats.appendChild(document.createTextNode(' read · ')); stats.appendChild(leftEl);
+  head.appendChild(stats); box.appendChild(head);
+
+  if (secs.length > 1) {
+    var map = el('nav', 'cmp-card cmp-map cmp-reveal'); map.style.setProperty('--k', 1);
+    map.setAttribute('aria-label', 'Sections');
+    map.appendChild(el('p', 'cmp-label', 'Sections'));
+    var ol = el('ol');
+    secs.forEach(function (s) {
+      s.li = el('li', 'cmp-sec');
+      var a = el('a', null, s.h.textContent); a.href = page + '#' + s.h.id;
+      a.addEventListener('click', function (e) { go(s.h, e); });
+      s.li.appendChild(a);
+      if (s.subs.length) {
+        var wrap = el('div', 'cmp-subwrap'), sub = el('ol', 'cmp-sub');
+        s.subEl = sub; s.links = [];
+        s.subs.forEach(function (h, k) {
+          var li = el('li'), b = el('a', null, h.textContent); li.style.setProperty('--k', k);
+          b.href = page + '#' + h.id; b.addEventListener('click', function (e) { go(h, e); });
+          li.appendChild(b); sub.appendChild(li); s.links.push(b);
+        });
+        wrap.appendChild(sub); s.li.appendChild(wrap);
+      }
+      ol.appendChild(s.li);
+    });
+    map.appendChild(ol); box.appendChild(map);
+  }
+
+  var chips = null, countEl = null, empty = null, got = 0;
+  if (terms.length) {
+    var tb = el('section', 'cmp-card cmp-terms cmp-reveal'); tb.style.setProperty('--k', 2);
+    tb.setAttribute('aria-label', 'Key terms picked up');
+    var lab = el('p', 'cmp-label', 'Picked up'); countEl = el('span', 'cmp-count'); lab.appendChild(countEl); tb.appendChild(lab);
+    empty = el('p', 'cmp-empty', 'Key terms collect here as you read past them. Click one to jump back to it.');
+    tb.appendChild(empty);
+    chips = el('ul', 'cmp-chips'); chips.setAttribute('aria-live', 'polite'); tb.appendChild(chips);
+    var leg = el('p', 'cmp-legend');
+    [['act', 'actions'], ['', 'ideas'], ['tool', 'tools']].forEach(function (x) {
+      var s = el('span'); s.appendChild(el('i', x[0])); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    });
+    tb.appendChild(leg); box.appendChild(tb);
+    countEl.textContent = '0 of ' + terms.length;
+  }
+  aside.appendChild(box);
+
+  var words = (prose.textContent.match(/\S+/g) || []).length;
+
+  function shown(n) { return n.getClientRects().length > 0; }
+  function collect(line, vh) {
+    if (!chips) return;
+    var batch = [];
+    terms.forEach(function (t) {
+      if (t.got) return;
+      for (var i = 0; i < t.marks.length; i++) {
+        var m = t.marks[i];
+        if (!shown(m)) continue;
+        var r = m.getBoundingClientRect();
+        if (r.top < line) { t.got = true; t.from = m; t.rect = r; batch.push(t); return; }
+      }
+    });
+    if (!batch.length) return;
+    got += batch.length;
+    countEl.textContent = got + ' of ' + terms.length;
+    if (empty) { empty.remove(); empty = null; }
+    var flights = 0;
+    batch.forEach(function (t, k) {
+      var li = el('li'), c = el('button', 'cmp-chip ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      c.type = 'button'; c.title = 'Jump to "' + t.text + '"';
+      c.addEventListener('click', function () {
+        var m = go(t.from); m.classList.remove('cmp-flash'); void m.offsetWidth; m.classList.add('cmp-flash');
+      });
+      li.appendChild(c); chips.appendChild(li);
+      var visible = t.rect.bottom > 0 && t.rect.top < vh;
+      if (still.matches || !visible || flights >= 6 || !wide.matches) { li.classList.add('pop'); return; }
+      flights++; li.classList.add('wait'); t.li = li; t.delay = flights * 90;
+    });
+    chips.scrollTop = chips.scrollHeight;
+    batch.forEach(function (t) {
+      if (!t.li) return;
+      var li = t.li, m = t.from, to = li.firstChild.getBoundingClientRect(), from = m.getBoundingClientRect();
+      var g = el('span', 'cmp-ghost ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      g.style.left = to.left + 'px'; g.style.top = to.top + 'px';
+      document.body.appendChild(g);
+      var dx = from.left - to.left, dy = from.top - to.top, mx = dx * 0.45, my = dy * 0.45 - 60;
+      m.classList.remove('cmp-absorb'); void m.offsetWidth; m.classList.add('cmp-absorb');
+      var anim = g.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + dx + 'px,' + (dy - 6) + 'px) scale(1.08)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1.15)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1 }
+      ], { duration: 900, delay: t.delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' });
+      function land() { g.remove(); li.classList.remove('wait'); li.classList.add('pop'); }
+      anim.onfinish = land; anim.oncancel = land;
+      delete t.li;
+    });
+  }
+
+  var lastCur = null;
+  function showCurrent(cur) {
+    if (!map || cur === lastCur) return;
+    lastCur = cur;
+    function fit() {
+      var li = secs[Math.max(cur, 0)].li, top = li.offsetTop, h = map.clientHeight;
+      if (map.scrollHeight <= h) return;
+      var a = li.firstChild, end = top + a.offsetHeight + 24;
+      if (top < map.scrollTop + 28 || end > map.scrollTop + h)
+        map.scrollTo({ top: Math.max(0, top - h / 4), behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    fit(); setTimeout(fit, 550);  // again once the opening sub-list has settled
+  }
+  var queued = false, awake = false;
+  var ready = false;  // terms start flying once the panel has faded in
+  function wake() {
+    if (awake) return;
+    awake = true; aside.classList.add('awake');
+    setTimeout(function () { ready = true; soon(); }, still.matches ? 0 : 650);
+  }
+  function update() {
+    queued = false;
+    if (!wide.matches) return;
+    var vh = window.innerHeight, line = vh * 0.32;
+    var pr = prose.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (line - pr.top) / Math.max(1, pr.height)));
+    if (window.scrollY + vh >= document.documentElement.scrollHeight - 4) p = 1;
+    fill.style.transform = 'scaleX(' + p + ')';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    var mins = Math.ceil(words * (1 - p) / 230);
+    leftEl.textContent = p >= 1 ? 'finished' : (mins <= 1 ? 'about a minute left' : 'about ' + mins + ' min left');
+
+    if (secs.length > 1) {
+      var tops = secs.map(function (s) { return s.h.getBoundingClientRect().top; });
+      var cur = -1;
+      tops.forEach(function (t, i) { if (t < line) cur = i; });
+      showCurrent(cur);
+      secs.forEach(function (s, i) {
+        var end = i + 1 < secs.length ? tops[i + 1] : pr.bottom;
+        var sp = i < cur ? 1 : i > cur ? 0 : Math.min(1, Math.max(0, (line - tops[i]) / Math.max(1, end - tops[i])));
+        s.li.style.setProperty('--p', sp.toFixed(3));
+        s.li.classList.toggle('done', i < cur);
+        s.li.classList.toggle('current', i === cur);
+        s.li.classList.toggle('seen', i <= cur + 1);
+        if (!s.links) return;
+        var here = -1;
+        s.subs.forEach(function (h, k) { if (shown(h) && h.getBoundingClientRect().top < line) here = k; });
+        s.links.forEach(function (a, k) { a.classList.toggle('done', k < here); a.classList.toggle('here', k === here); });
+        if (i === cur && here >= 0 && s.here !== here) {
+          s.here = here;
+          var a = s.links[here], sub = s.subEl;
+          if (a.offsetTop < sub.scrollTop || a.offsetTop + a.offsetHeight > sub.scrollTop + sub.clientHeight)
+            sub.scrollTo({ top: a.offsetTop - sub.clientHeight / 3, behavior: still.matches ? 'auto' : 'smooth' });
+        }
+      });
+    }
+    if (ready) collect(vh * 0.62, vh);
+  }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', function () { wake(); soon(); }, { passive: true });
+  window.addEventListener('resize', soon);
+  document.addEventListener('toggle', soon, true);
+  if (wide.addEventListener) wide.addEventListener('change', soon);
+  // the panel arrives on the first scroll; if the reader lands mid-page or just waits, it arrives anyway
+  if (window.scrollY > 40 || location.hash) setTimeout(function () { wake(); soon(); }, 300);
+  setTimeout(function () { wake(); soon(); }, 2500);
+  soon();
+})();
+</script>
+
+</body>
+</html>

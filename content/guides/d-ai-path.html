@@ -1,0 +1,405 @@
+<!-- The roadmap page for deep dive 15: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>A training job runs well on one 8-GPU server and gets slower on four. Data between GPUs travels a path with several rungs, from the memory inside one GPU out to other servers, zones and regions. Each rung farther out is slower, and Kubernetes can see only some of them. The page walks the path outward: the whole ladder, what a training job asks of it, the inside of one server, and the way out to the network. The numbers and the full details close the page.</p>
+</section>
+<section class="ill-sec" id="ill-ladder">
+  <h2 class="ill-h">Seven rungs, and the nearest one is the fastest</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 694" role="img" aria-labelledby="s1t">
+      <title id="s1t">The distance ladder for one H100 server (AWS P5). Rung 1, inside the GPU (HBM): 3.35 TB/s; Kubernetes sees a GPU count, and a pod asks for whole GPUs or MIG slices. Rung 2, GPU to GPU (NVLink): 900 GB/s; Kubernetes sees only the count, not the links, so keep chatty pods on one node. Rung 3, GPU to CPU (PCIe Gen5): 128 GB/s; a device plugin can report each device's NUMA node, a DRA driver its PCIe root, and the Topology Manager aligns them. Rung 4, server to server: 3,200 Gbps, or 50 GB/s per GPU (derived); the pod asks for the fast device, EFA or an RDMA pool. Rung 5, same rack or network block: no figure found; EKS network labels on supported instance types only. Rung 6, another zone: no figure found, and data between zones costs $0.01/GB in each direction; the label topology.kubernetes.io/zone, and EFA cannot cross zones. Rung 7, another region over the WAN: no figure found; the label topology.kubernetes.io/region. The rule: keep chatty traffic on the nearest rung, one node first, then one network block, then one zone.</title>
+      <g class="ink">
+        <text x="175" y="44" class="t c">Rung (one H100 server)</text>
+        <text x="450" y="44" class="t c">Speed</text>
+        <text x="775" y="44" class="t c">What Kubernetes sees or sets</text>
+        <rect x="20" y="64" width="310" height="66" rx="8" class="f-blue"/>
+        <text x="36" y="104" class="s">1 · inside the GPU (HBM)</text>
+        <rect x="340" y="64" width="220" height="66" rx="8" class="f-paper"/>
+        <text x="352" y="90" class="s">3.35 TB/s</text>
+        <rect x="352" y="104" width="190" height="14" rx="3" class="f-blue"/>
+        <rect x="570" y="64" width="410" height="66" rx="8" class="f-paper"/>
+        <text x="586" y="90" class="s">a GPU count: a pod asks for</text>
+        <text x="586" y="116" class="s">whole GPUs or MIG slices</text>
+        <rect x="20" y="138" width="310" height="66" rx="8" class="f-blue"/>
+        <text x="36" y="178" class="s">2 · GPU to GPU (NVLink)</text>
+        <rect x="340" y="138" width="220" height="66" rx="8" class="f-paper"/>
+        <text x="352" y="164" class="s">900 GB/s</text>
+        <rect x="352" y="178" width="159" height="14" rx="3" class="f-blue"/>
+        <rect x="570" y="138" width="410" height="66" rx="8" class="f-paper"/>
+        <text x="586" y="164" class="s">only the count, not the links:</text>
+        <text x="586" y="190" class="s">keep chatty pods on one node</text>
+        <rect x="20" y="212" width="310" height="66" rx="8" class="f-blue"/>
+        <text x="36" y="252" class="s">3 · GPU to CPU (PCIe Gen5)</text>
+        <rect x="340" y="212" width="220" height="66" rx="8" class="f-paper"/>
+        <text x="352" y="238" class="s">128 GB/s</text>
+        <rect x="352" y="252" width="114" height="14" rx="3" class="f-blue"/>
+        <rect x="570" y="212" width="410" height="66" rx="8" class="f-paper"/>
+        <text x="586" y="238" class="s">each device's NUMA node, PCIe root;</text>
+        <text x="586" y="264" class="s">the Topology Manager aligns them</text>
+        <rect x="20" y="286" width="310" height="66" rx="8" class="f-green"/>
+        <text x="36" y="326" class="s">4 · server to server</text>
+        <rect x="340" y="286" width="220" height="66" rx="8" class="f-paper"/>
+        <text x="352" y="312" class="s">50 GB/s per GPU</text>
+        <rect x="352" y="326" width="92" height="14" rx="3" class="f-green"/>
+        <rect x="570" y="286" width="410" height="66" rx="8" class="f-paper"/>
+        <text x="586" y="312" class="s">the pod asks for the fast device:</text>
+        <text x="586" y="338" class="s">EFA, or an RDMA pool</text>
+        <rect x="20" y="360" width="310" height="66" rx="8" class="f-yellow"/>
+        <text x="36" y="400" class="s">5 · same rack or network block</text>
+        <rect x="340" y="360" width="220" height="66" rx="8" class="f-paper"/>
+        <text x="352" y="400" class="s red">no figure found</text>
+        <rect x="570" y="360" width="410" height="66" rx="8" class="f-paper"/>
+        <text x="586" y="386" class="s">EKS network-position labels,</text>
+        <text x="586" y="412" class="s">on supported instance types only</text>
+        <rect x="20" y="434" width="310" height="66" rx="8" class="f-orange"/>
+        <text x="36" y="474" class="s">6 · another zone</text>
+        <rect x="340" y="434" width="220" height="66" rx="8" class="f-paper"/>
+        <text x="352" y="460" class="s red">no figure found</text>
+        <text x="352" y="486" class="s">$0.01/GB each way</text>
+        <rect x="570" y="434" width="410" height="66" rx="8" class="f-paper"/>
+        <text x="586" y="460" class="s">label topology.kubernetes.io/zone;</text>
+        <text x="586" y="486" class="s">EFA traffic can't cross zones</text>
+        <rect x="20" y="508" width="310" height="66" rx="8" class="f-pink"/>
+        <text x="36" y="548" class="s">7 · another region (the WAN)</text>
+        <rect x="340" y="508" width="220" height="66" rx="8" class="f-paper"/>
+        <text x="352" y="548" class="s red">no figure found</text>
+        <rect x="570" y="508" width="410" height="66" rx="8" class="f-paper"/>
+        <text x="586" y="548" class="s">label topology.kubernetes.io/region</text>
+        <rect x="20" y="594" width="960" height="80" rx="10" class="f-yellow"/>
+        <text x="500" y="626" class="t c">Keep chatty traffic on the nearest rung</text>
+        <text x="500" y="656" class="s c">one node first, then one network block, then one zone</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The path from one GPU to another has seven rungs. On an H100 server, memory inside the GPU moves 3.35 TB/s, NVLink between GPUs 900 GB/s and PCIe to the CPU 128 GB/s. The server's network gives 3,200 Gbps, which is 50 GB/s per GPU. No source gave a speed for the rack, the zone or the region. Crossing zones costs $0.01/GB in each direction.</p>
+  <p>Kubernetes sees only part of this. It counts GPUs but not the links between them. A device plugin can report each device's NUMA node, and node labels give the zone and the region. So the rule is to keep chatty traffic on the nearest rung: one node first, then one network block, then one zone.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-job">
+  <h2 class="ill-h">How a training job splits decides where its pods sit</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 664" role="img" aria-labelledby="s2t">
+      <title id="s2t">A job needs 32 GPUs: 4 servers with 8 GPUs each, one pod on each server. Three pods share a network block and the scheduler puts the fourth in another block, so every step is as slow as the path to that one pod. Each way to split the work sends something different. DDP: an all-reduce of the gradients once per batch, so all pods need the same fast network. FSDP: an all-gather before each layer and a reduce-scatter in backward, many times per step, so all pods sit on the fast network. Hybrid sharding: FSDP within a host and DDP across hosts, so each shard group goes on one server (this page's reading). Tensor parallelism: an all-reduce for every microbatch, so it stays within one server. Pipeline parallelism: tensors flow stage to stage, point to point, so its stages sit on different servers. To ask for this: gang-schedule the whole job, use kubernetes.io/hostname for the same server, and the EKS network label for the same block.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="690" height="110" rx="10" class="f-paper"/>
+        <text x="40" y="44" class="s">one network block</text>
+        <rect x="40" y="58" width="200" height="54" rx="8" class="f-blue"/>
+        <text x="140" y="92" class="s c">pod 1 · 8 GPUs</text>
+        <rect x="260" y="58" width="200" height="54" rx="8" class="f-blue"/>
+        <text x="360" y="92" class="s c">pod 2 · 8 GPUs</text>
+        <rect x="480" y="58" width="200" height="54" rx="8" class="f-blue"/>
+        <text x="580" y="92" class="s c">pod 3 · 8 GPUs</text>
+        <rect x="760" y="20" width="220" height="110" rx="10" class="f-paper"/>
+        <text x="780" y="44" class="s">another block</text>
+        <rect x="770" y="58" width="200" height="54" rx="8" class="f-pink"/>
+        <text x="870" y="92" class="s c">pod 4 · 8 GPUs</text>
+        <path d="M712 85 L756 85" class="rule"/>
+        <text x="500" y="164" class="s c red">every step is as slow as the path to that one pod</text>
+        <text x="120" y="210" class="t c">The split</text>
+        <text x="445" y="210" class="t c">What it sends, how often</text>
+        <text x="825" y="210" class="t c">Where its pods sit</text>
+        <rect x="20" y="226" width="200" height="62" rx="8" class="f-yellow"/>
+        <text x="120" y="264" class="t c">DDP</text>
+        <rect x="230" y="226" width="430" height="62" rx="8" class="f-paper"/>
+        <text x="246" y="252" class="s">an all-reduce of the gradients,</text>
+        <text x="246" y="276" class="s">once per batch</text>
+        <rect x="670" y="226" width="310" height="62" rx="8" class="f-green"/>
+        <text x="686" y="252" class="s">all pods on the same</text>
+        <text x="686" y="276" class="s">fast network</text>
+        <rect x="20" y="296" width="200" height="62" rx="8" class="f-yellow"/>
+        <text x="120" y="334" class="t c">FSDP</text>
+        <rect x="230" y="296" width="430" height="62" rx="8" class="f-paper"/>
+        <text x="246" y="322" class="s">an all-gather before each layer, a reduce-</text>
+        <text x="246" y="346" class="s">scatter in backward: many times per step</text>
+        <rect x="670" y="296" width="310" height="62" rx="8" class="f-green"/>
+        <text x="686" y="322" class="s">all pods on the</text>
+        <text x="686" y="346" class="s">fast network</text>
+        <rect x="20" y="366" width="200" height="62" rx="8" class="f-yellow"/>
+        <text x="120" y="404" class="t c">Hybrid (HSDP)</text>
+        <rect x="230" y="366" width="430" height="62" rx="8" class="f-paper"/>
+        <text x="246" y="392" class="s">FSDP within a host,</text>
+        <text x="246" y="416" class="s">DDP across hosts</text>
+        <rect x="670" y="366" width="310" height="62" rx="8" class="f-blue"/>
+        <text x="686" y="392" class="s">each shard group on one</text>
+        <text x="686" y="416" class="s">server (this page's reading)</text>
+        <rect x="20" y="436" width="200" height="62" rx="8" class="f-yellow"/>
+        <text x="120" y="474" class="t c">Tensor</text>
+        <rect x="230" y="436" width="430" height="62" rx="8" class="f-paper"/>
+        <text x="246" y="462" class="s">an all-reduce for every microbatch</text>
+        <text x="246" y="486" class="s">combines the results</text>
+        <rect x="670" y="436" width="310" height="62" rx="8" class="f-blue"/>
+        <text x="686" y="462" class="s">one server: up to the GPUs</text>
+        <text x="686" y="486" class="s">in one server</text>
+        <rect x="20" y="506" width="200" height="62" rx="8" class="f-yellow"/>
+        <text x="120" y="544" class="t c">Pipeline</text>
+        <rect x="230" y="506" width="430" height="62" rx="8" class="f-paper"/>
+        <text x="246" y="532" class="s">tensors flow stage to stage, point</text>
+        <text x="246" y="556" class="s">to point, for every microbatch</text>
+        <rect x="670" y="506" width="310" height="62" rx="8" class="f-orange"/>
+        <text x="686" y="532" class="s">stages on different</text>
+        <text x="686" y="556" class="s">servers</text>
+        <rect x="20" y="586" width="960" height="60" rx="10" class="f-paper"/>
+        <text x="500" y="623" class="s c">Ask: gang-schedule the whole job · kubernetes.io/hostname · EKS network label</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A job needs 32 GPUs, so it runs as 4 pods on 4 servers with 8 GPUs each. The scheduler puts one of the pods in a different network block, and every step is now as slow as the path to that pod. Where the pods may sit depends on how the job splits its work.</p>
+  <p>In DDP every GPU holds the whole model, and an all-reduce syncs the gradients once per batch. FSDP holds only a shard on each GPU and sends pieces many times per step. Both need every pod on the same fast network, so gang-schedule the job. Tensor parallelism stays inside one server, and pipeline parallelism can spread its stages across servers.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-server">
+  <h2 class="ill-h">Inside one server, a GPU and a NIC can sit far apart</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 690" role="img" aria-labelledby="s3t">
+      <title id="s3t">An illustrative 8-GPU server with 2 CPUs, 4 PCIe switches, 8 NICs and an NVSwitch; real servers differ, so run nvidia-smi topo -m on yours. A pod asked for 1 GPU and 1 NIC and got GPU 0 and NIC 4, which sit under different CPUs. NVIDIA's path codes: GPU 0 to NIC 0 is PIX, under one PCIe switch, the one to aim for. GPU 0 to NIC 2 is PHB, up through the CPU's host bridge, acceptable if both share a host bridge and a NUMA node. GPU 0 to NIC 4 is SYS, across the link between the CPUs (QPI or UPI), to avoid. GPU 0 to GPU 1 is NV#, NVLink. On Kubernetes: a device plugin gives only a count; the Topology Manager aligns CPUs and devices on one NUMA node, and its default policy is none; a DRA claim with matchAttribute on pcieRoot keeps devices under one PCIe root.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="380" height="60" rx="8" class="f-orange"/>
+        <text x="210" y="57" class="t c">CPU 0</text>
+        <rect x="600" y="20" width="380" height="60" rx="8" class="f-orange"/>
+        <text x="790" y="57" class="t c">CPU 1</text>
+        <path d="M404 50 L596 50" class="arrow"/>
+        <text x="500" y="40" class="s c">QPI / UPI link</text>
+        <path d="M110 80 L110 120 M310 80 L310 120 M690 80 L690 120 M890 80 L890 120" class="arrow"/>
+        <rect x="20" y="120" width="180" height="170" rx="8" class="f-paper"/>
+        <text x="110" y="146" class="s c">PCIe switch</text>
+        <rect x="30" y="160" width="76" height="46" rx="6" class="f-pink"/>
+        <text x="68" y="190" class="s c">GPU 0</text>
+        <rect x="114" y="160" width="76" height="46" rx="6" class="f-blue"/>
+        <text x="152" y="190" class="s c">GPU 1</text>
+        <rect x="30" y="226" width="76" height="46" rx="6" class="f-green"/>
+        <text x="68" y="256" class="s c">NIC 0</text>
+        <rect x="114" y="226" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="152" y="256" class="s c">NIC 1</text>
+        <rect x="220" y="120" width="180" height="170" rx="8" class="f-paper"/>
+        <text x="310" y="146" class="s c">PCIe switch</text>
+        <rect x="230" y="160" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="268" y="190" class="s c">GPU 2</text>
+        <rect x="314" y="160" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="352" y="190" class="s c">GPU 3</text>
+        <rect x="230" y="226" width="76" height="46" rx="6" class="f-yellow"/>
+        <text x="268" y="256" class="s c">NIC 2</text>
+        <rect x="314" y="226" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="352" y="256" class="s c">NIC 3</text>
+        <rect x="600" y="120" width="180" height="170" rx="8" class="f-paper"/>
+        <text x="690" y="146" class="s c">PCIe switch</text>
+        <rect x="610" y="160" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="648" y="190" class="s c">GPU 4</text>
+        <rect x="694" y="160" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="732" y="190" class="s c">GPU 5</text>
+        <rect x="610" y="226" width="76" height="46" rx="6" class="f-pink"/>
+        <text x="648" y="256" class="s c">NIC 4</text>
+        <rect x="694" y="226" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="732" y="256" class="s c">NIC 5</text>
+        <rect x="800" y="120" width="180" height="170" rx="8" class="f-paper"/>
+        <text x="890" y="146" class="s c">PCIe switch</text>
+        <rect x="810" y="160" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="848" y="190" class="s c">GPU 6</text>
+        <rect x="894" y="160" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="932" y="190" class="s c">GPU 7</text>
+        <rect x="810" y="226" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="848" y="256" class="s c">NIC 6</text>
+        <rect x="894" y="226" width="76" height="46" rx="6" class="f-paper"/>
+        <text x="932" y="256" class="s c">NIC 7</text>
+        <rect x="20" y="306" width="960" height="54" rx="8" class="f-blue"/>
+        <text x="500" y="340" class="s c">NVSwitch: every GPU reaches every other GPU over NVLink</text>
+        <text x="500" y="392" class="s c">The layout is illustrative. Real servers differ, so run nvidia-smi topo -m on yours.</text>
+        <rect x="20" y="410" width="470" height="76" rx="8" class="f-green"/>
+        <text x="36" y="440" class="t">GPU 0 → NIC 0 · PIX</text>
+        <text x="36" y="468" class="s">one PCIe switch: aim for this</text>
+        <rect x="510" y="410" width="470" height="76" rx="8" class="f-yellow"/>
+        <text x="526" y="440" class="t">GPU 0 → NIC 2 · PHB</text>
+        <text x="526" y="468" class="s">up through CPU 0: acceptable</text>
+        <rect x="20" y="496" width="470" height="76" rx="8" class="f-pink"/>
+        <text x="36" y="526" class="t">GPU 0 → NIC 4 · SYS</text>
+        <text x="36" y="554" class="s red">across the link between CPUs: avoid</text>
+        <rect x="510" y="496" width="470" height="76" rx="8" class="f-blue"/>
+        <text x="526" y="526" class="t">GPU 0 → GPU 1 · NV#</text>
+        <text x="526" y="554" class="s">a bonded set of NVLinks</text>
+        <rect x="20" y="590" width="960" height="80" rx="10" class="f-paper"/>
+        <text x="500" y="620" class="t c">On Kubernetes</text>
+        <text x="500" y="652" class="s c">device plugin: a count · Topology Manager: one NUMA node · DRA: matchAttribute on pcieRoot</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A pod asks for 1 GPU and 1 NIC and gets GPU 0 and NIC 4. They sit under different CPUs, so the data between them crosses the link between the CPU sockets. NVIDIA names each path with a code. <code>PIX</code> means one PCIe switch and is the one to aim for. <code>PHB</code> goes up through the CPU and is acceptable. <code>SYS</code> crosses between CPUs and should be avoided. Run <code>nvidia-smi topo -m</code> on the node to see the codes for your own server.</p>
+  <p>From a device plugin the scheduler sees only a count, so it doesn't know where the devices sit. The kubelet's Topology Manager can align a pod's CPUs and devices on one NUMA node, but its default policy is <code>none</code>. A DRA claim that matches on <code>pcieRoot</code> keeps devices under one PCIe root. On AWS, the EFA device plugin and the EFA DRA driver can both pair EFA devices with their nearby GPUs.</p>
+  {{step3}}
+</section>
+<section class="ill-sec" id="ill-leave">
+  <h2 class="ill-h">Leaving the server: ask for the fast NIC, or get plain TCP</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 664" role="img" aria-labelledby="s4t">
+      <title id="s4t">Data leaves GPU 0 of server A through NIC 0 and arrives at NIC 0 of server B. Four paths. EFA on AWS: NCCL reaches it through the aws-ofi-nccl plug-in and Libfabric; it uses SRD and stays in one zone and one VPC; the pod asks for vpc.amazonaws.com/efa plus hugepages-2Mi. InfiniBand: NCCL's InfiniBand Verbs transport, NCCL_IB_HCA picks the NIC; the pod asks for one unit of an RDMA pool, with IPC_LOCK in NVIDIA's example. RoCE: the same transport and variable as InfiniBand; the pod asks for an RDMA pool too. The fallback, IP sockets: the operating system's TCP/IP stack, NCCL_SOCKET_IFNAME picks the interface; you get it when the pod lacks the fast device. To check which one NCCL used, run with NCCL_DEBUG=INFO and look for NET/OFI Selected Provider is efa. For GPUDirect RDMA the node needs DMA-BUF, NVIDIA's recommended method, and the IOMMU disabled or set to pass-through.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="300" height="110" rx="10" class="f-paper"/>
+        <text x="170" y="46" class="t c">Server A</text>
+        <rect x="40" y="62" width="120" height="50" rx="6" class="f-blue"/>
+        <text x="100" y="94" class="s c">GPU 0</text>
+        <rect x="180" y="62" width="120" height="50" rx="6" class="f-green"/>
+        <text x="240" y="94" class="s c">NIC 0</text>
+        <rect x="680" y="20" width="300" height="110" rx="10" class="f-paper"/>
+        <text x="830" y="46" class="t c">Server B</text>
+        <rect x="700" y="62" width="120" height="50" rx="6" class="f-green"/>
+        <text x="760" y="94" class="s c">NIC 0</text>
+        <rect x="840" y="62" width="120" height="50" rx="6" class="f-blue"/>
+        <text x="900" y="94" class="s c">GPU 0</text>
+        <path d="M326 87 L674 87 M664 79 L675 87 L664 95" class="arrow"/>
+        <text x="500" y="74" class="s c">the network</text>
+        <text x="125" y="176" class="t c">Path</text>
+        <text x="425" y="176" class="t c">How NCCL reaches it</text>
+        <text x="800" y="176" class="t c">What the pod asks for</text>
+        <rect x="20" y="192" width="210" height="66" rx="8" class="f-green"/>
+        <text x="125" y="232" class="t c">EFA on AWS</text>
+        <rect x="240" y="192" width="370" height="66" rx="8" class="f-paper"/>
+        <text x="256" y="218" class="s">aws-ofi-nccl plug-in, Libfabric</text>
+        <text x="256" y="244" class="s">SRD: one zone, one VPC</text>
+        <rect x="620" y="192" width="360" height="66" rx="8" class="f-paper"/>
+        <text x="636" y="218" class="s">vpc.amazonaws.com/efa</text>
+        <text x="636" y="244" class="s">plus hugepages-2Mi</text>
+        <rect x="20" y="266" width="210" height="66" rx="8" class="f-blue"/>
+        <text x="125" y="306" class="t c">InfiniBand</text>
+        <rect x="240" y="266" width="370" height="66" rx="8" class="f-paper"/>
+        <text x="256" y="292" class="s">NCCL's InfiniBand Verbs transport</text>
+        <text x="256" y="318" class="s">NCCL_IB_HCA picks the NIC</text>
+        <rect x="620" y="266" width="360" height="66" rx="8" class="f-paper"/>
+        <text x="636" y="292" class="s">one unit of an RDMA pool</text>
+        <text x="636" y="318" class="s">IPC_LOCK in NVIDIA's example</text>
+        <rect x="20" y="340" width="210" height="66" rx="8" class="f-blue"/>
+        <text x="125" y="380" class="t c">RoCE</text>
+        <rect x="240" y="340" width="370" height="66" rx="8" class="f-paper"/>
+        <text x="256" y="366" class="s">the same transport and variable</text>
+        <text x="256" y="392" class="s">as InfiniBand</text>
+        <rect x="620" y="340" width="360" height="66" rx="8" class="f-paper"/>
+        <text x="636" y="366" class="s">an RDMA pool too</text>
+        <text x="636" y="392" class="s">from the NVIDIA Network Operator</text>
+        <rect x="20" y="414" width="210" height="66" rx="8" class="f-pink"/>
+        <text x="125" y="454" class="t c">IP sockets</text>
+        <rect x="240" y="414" width="370" height="66" rx="8" class="f-paper"/>
+        <text x="256" y="440" class="s">the operating system's TCP/IP stack</text>
+        <text x="256" y="466" class="s">NCCL_SOCKET_IFNAME: the interface</text>
+        <rect x="620" y="414" width="360" height="66" rx="8" class="f-paper"/>
+        <text x="636" y="440" class="s red">the fallback, when the pod</text>
+        <text x="636" y="466" class="s red">lacks the fast device</text>
+        <rect x="20" y="500" width="470" height="144" rx="10" class="f-yellow"/>
+        <text x="255" y="534" class="t c">Check which one NCCL used</text>
+        <text x="255" y="570" class="s c">run with NCCL_DEBUG=INFO</text>
+        <text x="255" y="596" class="s c">and look for the log line</text>
+        <text x="255" y="622" class="s c">NET/OFI Selected Provider is efa</text>
+        <rect x="510" y="500" width="470" height="144" rx="10" class="f-orange"/>
+        <text x="745" y="534" class="t c">GPUDirect RDMA on the node</text>
+        <text x="745" y="570" class="s c">DMA-BUF, NVIDIA's recommended</text>
+        <text x="745" y="596" class="s c">memory-sharing method</text>
+        <text x="745" y="622" class="s c">IOMMU disabled or set to pass-through</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A job runs well on one server and slows down on two. The logs show that NCCL didn't use the fast NIC and fell back to ordinary TCP through the operating system. That happens when the pod lacks the fast device. On AWS the pod asks for <code>vpc.amazonaws.com/efa</code> and <code>hugepages-2Mi</code>, and NCCL reaches EFA through the <code>aws-ofi-nccl</code> plug-in. A pod that asks for huge pages on a node with none stays <code>Pending</code>.</p>
+  <p>With InfiniBand or RoCE, the pod asks for one unit of an RDMA pool, which the NVIDIA Network Operator sets up. Either way, run with <code>NCCL_DEBUG=INFO</code> to see which network NCCL picked. Variables that NCCL files under "Debugging", such as <code>NCCL_IB_DISABLE</code>, are for testing a theory and should not stay in scripts.</p>
+  {{step4}}
+</section>
+<section class="ill-sec" id="ill-numbers">
+  <h2 class="ill-h">The numbers behind the rungs</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 640" role="img" aria-labelledby="s5t">
+      <title id="s5t">Hardware numbers by GPU and AWS instance. A100 (P4d, P4de): HBM 2,039 GB/s for the 80 GB part, NVLink 600 GB/s, PCIe Gen4 64 GB/s, network 400 Gbps. H100 (P5): 3.35 TB/s, 900 GB/s, Gen5 128 GB/s, 3,200 Gbps. H200 (P5e, P5en): 4.8 TB/s, 900 GB/s, Gen5 128 GB/s, 3,200 Gbps. B200 (P6-B200): about 8 TB/s (derived), 1,800 GB/s, PCIe not read, 3,200 Gbps. GB200 NVL72 (P6e-GB200 UltraServers): 16 TB/s per superchip of 2 GPUs, 1,800 GB/s, PCIe not read, up to 400 Gbps of EFA per GPU. One all-reduce at best takes t = (S / B) x 2(n-1)/n; the factor is 1 at 2 ranks and grows toward 2, and the slowest rung the data crosses sets B (this page's reading). GB/s counts bytes and Gbps counts bits, and 8 bits make 1 byte.</title>
+      <g class="ink">
+        <text x="135" y="44" class="t c">GPU (AWS)</text>
+        <text x="350" y="44" class="t c">HBM</text>
+        <text x="535" y="44" class="t c">NVLink</text>
+        <text x="710" y="44" class="t c">PCIe</text>
+        <text x="890" y="44" class="t c">Network</text>
+        <rect x="20" y="60" width="230" height="60" rx="8" class="f-blue"/>
+        <text x="36" y="96" class="s">A100 (P4d, P4de)</text>
+        <rect x="260" y="60" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="350" y="84" class="s c">2,039 GB/s</text>
+        <text x="350" y="108" class="s c">(80 GB part)</text>
+        <rect x="450" y="60" width="170" height="60" rx="8" class="f-paper"/>
+        <text x="535" y="96" class="s c">600 GB/s</text>
+        <rect x="630" y="60" width="160" height="60" rx="8" class="f-paper"/>
+        <text x="710" y="96" class="s c">Gen4, 64 GB/s</text>
+        <rect x="800" y="60" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="890" y="96" class="s c">400 Gbps</text>
+        <rect x="20" y="128" width="230" height="60" rx="8" class="f-blue"/>
+        <text x="36" y="164" class="s">H100 (P5)</text>
+        <rect x="260" y="128" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="350" y="164" class="s c">3.35 TB/s</text>
+        <rect x="450" y="128" width="170" height="60" rx="8" class="f-paper"/>
+        <text x="535" y="164" class="s c">900 GB/s</text>
+        <rect x="630" y="128" width="160" height="60" rx="8" class="f-paper"/>
+        <text x="710" y="164" class="s c">Gen5, 128 GB/s</text>
+        <rect x="800" y="128" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="890" y="164" class="s c">3,200 Gbps</text>
+        <rect x="20" y="196" width="230" height="60" rx="8" class="f-blue"/>
+        <text x="36" y="232" class="s">H200 (P5e, P5en)</text>
+        <rect x="260" y="196" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="350" y="232" class="s c">4.8 TB/s</text>
+        <rect x="450" y="196" width="170" height="60" rx="8" class="f-paper"/>
+        <text x="535" y="232" class="s c">900 GB/s</text>
+        <rect x="630" y="196" width="160" height="60" rx="8" class="f-paper"/>
+        <text x="710" y="232" class="s c">Gen5, 128 GB/s</text>
+        <rect x="800" y="196" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="890" y="232" class="s c">3,200 Gbps</text>
+        <rect x="20" y="264" width="230" height="60" rx="8" class="f-green"/>
+        <text x="36" y="300" class="s">B200 (P6-B200)</text>
+        <rect x="260" y="264" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="350" y="288" class="s c">about 8 TB/s</text>
+        <text x="350" y="312" class="s c">(derived)</text>
+        <rect x="450" y="264" width="170" height="60" rx="8" class="f-paper"/>
+        <text x="535" y="300" class="s c">1,800 GB/s</text>
+        <rect x="630" y="264" width="160" height="60" rx="8" class="f-paper"/>
+        <text x="710" y="300" class="s c red">not read</text>
+        <rect x="800" y="264" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="890" y="300" class="s c">3,200 Gbps</text>
+        <rect x="20" y="332" width="230" height="60" rx="8" class="f-green"/>
+        <text x="36" y="358" class="s">GB200 NVL72</text>
+        <text x="36" y="382" class="s">(P6e-GB200)</text>
+        <rect x="260" y="332" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="350" y="356" class="s c">16 TB/s per</text>
+        <text x="350" y="380" class="s c">superchip (2 GPUs)</text>
+        <rect x="450" y="332" width="170" height="60" rx="8" class="f-paper"/>
+        <text x="535" y="368" class="s c">1,800 GB/s</text>
+        <rect x="630" y="332" width="160" height="60" rx="8" class="f-paper"/>
+        <text x="710" y="368" class="s c red">not read</text>
+        <rect x="800" y="332" width="180" height="60" rx="8" class="f-paper"/>
+        <text x="890" y="356" class="s c">400 Gbps EFA</text>
+        <text x="890" y="380" class="s c">per GPU</text>
+        <rect x="20" y="412" width="960" height="120" rx="10" class="f-yellow"/>
+        <text x="500" y="446" class="t c">One all-reduce, best case: t = (S / B) × 2(n−1) / n</text>
+        <text x="500" y="482" class="s c">the factor is 1 at 2 ranks and grows toward 2 as ranks are added</text>
+        <text x="500" y="510" class="s c">the slowest rung the data crosses sets B (this page's reading)</text>
+        <rect x="20" y="548" width="960" height="76" rx="10" class="f-paper"/>
+        <text x="500" y="578" class="s c">GB/s counts bytes, Gbps counts bits, and 8 bits make 1 byte</text>
+        <text x="500" y="606" class="s c">3,200 Gbps ÷ 8 GPUs ÷ 8 bits = 50 GB/s per GPU (derived)</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The appendices hold the details that don't change what you do on Kubernetes: the speeds of each GPU generation and its AWS instance, the all-reduce arithmetic, all seven topology codes, the NCCL variables, and notes on AMD Instinct, Google TPU and AWS Trainium. NVLink per GPU goes from 600 GB/s on the A100 to 900 GB/s on the H100 and H200, and 1,800 GB/s on the B200 and GB200.</p>
+  <p>The all-reduce formula explains why the slowest rung matters. Adding ranks at most doubles the factor, but if the bandwidth falls 10 times, the time grows 10 times. Watch the units too. Memory and NVLink figures count bytes, and network figures count bits.</p>
+  {{step5}}
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>HBM</dt><dd>High-bandwidth memory, the memory on the GPU chip and the fastest rung.</dd>
+    <dt>NVLink and NVSwitch</dt><dd>NVIDIA's own link between GPUs, and the switch chip that lets every GPU in a server reach every other one.</dd>
+    <dt>NUMA node</dt><dd>A group of CPU cores with the memory closest to them.</dd>
+    <dt>PCIe root</dt><dd>The top of one PCIe tree, where the CPU and memory meet the devices.</dd>
+    <dt>EFA</dt><dd>Elastic Fabric Adapter, AWS's NIC for AI work. Its traffic stays in one zone and one VPC.</dd>
+    <dt>RDMA</dt><dd>Remote Direct Memory Access, which moves data straight into another machine's memory. InfiniBand and RoCE carry it.</dd>
+    <dt>Rank</dt><dd>One GPU taking part in the job. NCCL numbers them from 0 to n-1.</dd>
+    <dt>All-reduce</dt><dd>A collective that adds the values of all ranks and gives every rank the same sum.</dd>
+    <dt>DDP and FSDP</dt><dd>Two kinds of data parallelism. DDP keeps a full copy of the model on every rank, and FSDP keeps only a shard.</dd>
+    <dt>Topology Manager</dt><dd>The kubelet part that can align a pod's CPUs and devices on one NUMA node.</dd>
+    <dt>GPUDirect RDMA</dt><dd>A direct path for data between a GPU and a peer device such as a NIC.</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Data between GPUs crosses up to seven rungs, and each rung farther out is slower. Kubernetes sees only some of them.</li>
+    <li>Keep chatty traffic on the nearest rung: one node first, then one network block, then one zone.</li>
+    <li>DDP and FSDP need every pod on the same fast network. Tensor parallelism stays in one server, and pipeline stages can sit on different servers.</li>
+    <li>Inside a server, keep a GPU and its NIC under one PCIe switch. Check with <code>nvidia-smi topo -m</code>, and use the Topology Manager or a DRA claim on <code>pcieRoot</code>.</li>
+    <li>A pod must ask for EFA or an RDMA pool, or NCCL falls back to TCP. Check the choice with <code>NCCL_DEBUG=INFO</code>.</li>
+  </ul>
+</section>
