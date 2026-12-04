@@ -556,6 +556,13 @@ GUIDES = {
         ("How does a request reach a healthy pod, and what blocks the paths that must fail?", 2),
         ("How do names resolve everywhere, what does traffic cost, and how is it rolled out?", 4),
     ],
+    "design-scaling-rl": [
+        ("What changes when a small RL run gets big, and what does each axis break first?", 2),
+        ("How do you pick the recipe and climb to the big run without wasting the budget?", 2),
+        ("Where does a step's time go, and how do you stop the slowest answers holding it up?", 2),
+        ("How do weights, probabilities and rewards keep up with a much larger model?", 3),
+        ("How does a run stay healthy for thousands of steps, survive failures, and get rolled out?", 3),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
