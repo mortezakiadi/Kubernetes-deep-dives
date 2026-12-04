@@ -204,14 +204,14 @@
   <h2 class="ill-h">Read the result at the SLO, and inside the noise</h2>
   <figure class="ill-fig">
     <svg viewBox="0 0 1000 1050" role="img" aria-labelledby="r4t">
-      <title id="r4t">Read the result at the SLO, not at the peak. One engine had the highest peak throughput and the worst p95 TTFT above 60% load, and the comparison table reported peak throughput, so it won. Goodput is the highest request rate at which p95 TTFT and p95 TPOT both meet the SLO, per GPU. In the page's example sweep, 2 req/s gives TTFT 610 ms and TPOT 31 ms, 4 req/s 820 and 38, 6 req/s 970 and 46, and 8 req/s 2,400 and 61. With an SLO of 1,000 ms TTFT and 50 ms TPOT, goodput is 6 req/s, not 8. Cost per million tokens is the GPU-hour price divided by the tokens served per hour at that rate, the number the product team pays. Weighted by the traffic mix, engine B has the lowest cost per request, helped by a 19% lead on the agentic workload from prefix reuse; engine A, ahead on chat and RAG by a few percent, is 2.7% higher, inside the noise; engine C is about 10% higher. Repeat, interleave, and call small gaps a tie. Engine B won on Monday and engine A on Tuesday, because each had run once, on different nodes, one after the other, while another team's job shared the network. Repeats run in rotated order: A B C, B C A, C A B. All engines run on the same reserved nodes, one at a time, with clocks, temperature and power recorded. Each run starts a fresh pod with a fixed warm-up. Five repeats per engine and workload; run-to-run noise is about ±3%, so anything inside that is a tie. Engine A's chat goodput was 3.1% above engine B's with an interval from 0 to 5.5%, reported as a tie.</title>
+      <title id="r4t">Read the result at the SLO, not at the peak. One engine had the highest peak throughput and the worst p95 TTFT above 60% load, and the comparison table reported peak throughput, so it won. Goodput is the highest request rate at which p95 TTFT and p95 TPOT both meet the SLO, per GPU. In the page's example sweep on 2 GPUs, 2 req/s gives TTFT 610 ms and TPOT 31 ms, 4 req/s 820 and 38, 6 req/s 970 and 46, and 8 req/s 2,400 and 61. With an SLO of 1,000 ms TTFT and 50 ms TPOT, goodput is 6 req/s on 2 GPUs, not 8. Cost per million tokens is the GPU-hour price divided by the tokens served per hour at that rate, the number the product team pays. Weighted by the traffic mix, engine B has the lowest cost per request, helped by a 19% lead on the agentic workload from prefix reuse; engine A, ahead on chat and RAG by a few percent, is 2.7% higher, inside the noise; engine C is about 10% higher. Repeat, interleave, and call small gaps a tie. Engine B won on Monday and engine A on Tuesday, because each had run once, on different nodes, one after the other, while another team's job shared the network. Repeats run in rotated order: A B C, B C A, C A B. All engines run on the same reserved nodes, one at a time, with clocks, temperature and power recorded. Each run starts a fresh pod with a fixed warm-up. Five repeats per engine and workload; run-to-run noise is about ±3%, so anything inside that is a tie. Engine A's chat goodput was 3.1% above engine B's with an interval from 0 to 5.5%, reported as a tie.</title>
       <g class="ink">
         <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
         <text x="500" y="56" class="t c">Read the result at the SLO, not at the peak</text>
         <text x="500" y="106" class="s c red">one engine had the highest peak throughput and the worst p95 TTFT above 60% load;</text>
         <text x="500" y="132" class="s c red">the table reported peak throughput, so it won</text>
         <text x="500" y="180" class="t c">Goodput: the highest rate that still meets the SLO</text>
-        <text x="500" y="208" class="s c">p95 TTFT and p95 TPOT both inside their limits, per GPU (the page's example sweep)</text>
+        <text x="500" y="208" class="s c">p95 TTFT and p95 TPOT both inside their limits (the page's example sweep on 2 GPUs)</text>
         <rect x="20" y="228" width="225" height="110" rx="10" class="f-green"/>
         <text x="36" y="258" class="t">2 req/s</text>
         <text x="36" y="288" class="s">TTFT 610 ms</text>
@@ -228,7 +228,7 @@
         <text x="771" y="258" class="t">8 req/s</text>
         <text x="771" y="288" class="s">TTFT 2,400 ms</text>
         <text x="771" y="312" class="s">TPOT 61 ms</text>
-        <text x="500" y="374" class="s c">SLO: TTFT p95 ≤ 1,000 ms and TPOT p95 ≤ 50 ms, so goodput is 6 req/s, not 8</text>
+        <text x="500" y="374" class="s c">SLO: TTFT p95 ≤ 1,000 ms and TPOT p95 ≤ 50 ms, so goodput is 6 req/s on 2 GPUs, not 8</text>
         <rect x="20" y="394" width="960" height="100" rx="10" class="f-yellow"/>
         <text x="36" y="424" class="t">Cost per million tokens</text>
         <text x="36" y="452" class="s">the GPU-hour price divided by the tokens served per hour at that rate:</text>
