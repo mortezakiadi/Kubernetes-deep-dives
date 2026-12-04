@@ -1,0 +1,183 @@
+<!-- The roadmap page for deep dive 14: the whole story in pictures. Every fact comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>A pod's disk comes from three objects. The StorageClass is the catalogue of what can be built. The PVC is the order. The PV is the real EBS volume built for that order. The pod then names its PVC under <code>volumes</code> and says where the disk goes under <code>volumeMounts</code>. A library that builds desks to order makes the chain easy to remember.</p>
+</section>
+
+<section class="ill-sec" id="ill-objects">
+  <h2 class="ill-h">Three objects, one library</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 410" role="img" aria-labelledby="s1t">
+      <title id="s1t">The library analogy. The StorageClass is the catalogue of desk designs: what the library offers, such as a wooden desk or a glass desk. In Kubernetes these are storage tiers like gp3 or io2. The PVC is the order slip: a reservation for the kind of desk you want. It binds to the desk that gets built and reserves it for you. The PV is the actual desk built for you: the real EBS volume. Below, the Mountpoint for S3 CSI driver is a different kind of desk. It mounts S3 as a file system, not a block device.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="300" height="230" rx="10" class="f-yellow"/>
+        <text x="170" y="54" class="t c">StorageClass</text>
+        <text x="170" y="84" class="s c">the catalogue of desk designs</text>
+        <text x="170" y="128" class="s c">what the library offers:</text>
+        <text x="170" y="154" class="s c">a wooden desk, a glass desk</text>
+        <text x="170" y="206" class="s c">in Kubernetes: storage</text>
+        <text x="170" y="230" class="s c">tiers like gp3 or io2</text>
+
+        <rect x="350" y="20" width="300" height="230" rx="10" class="f-orange"/>
+        <text x="500" y="54" class="t c">PVC</text>
+        <text x="500" y="84" class="s c">the order slip</text>
+        <text x="500" y="128" class="s c">a reservation for the</text>
+        <text x="500" y="154" class="s c">kind of desk you want</text>
+        <text x="500" y="206" class="s c">it binds to the desk that</text>
+        <text x="500" y="230" class="s c">gets built and reserves it</text>
+
+        <rect x="680" y="20" width="300" height="230" rx="10" class="f-green"/>
+        <text x="830" y="54" class="t c">PV</text>
+        <text x="830" y="84" class="s c">the actual desk built for you</text>
+        <text x="830" y="128" class="s c">the real EBS volume</text>
+
+        <rect x="20" y="280" width="960" height="110" rx="10" class="f-blue"/>
+        <text x="500" y="320" class="t c">Mountpoint for S3 CSI driver: a different kind of desk</text>
+        <text x="500" y="356" class="s c">It mounts S3 as a file system, not a block device.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The <strong>StorageClass</strong> is the catalogue of desk designs. It lists what the library offers, like a wooden desk or a glass desk. In Kubernetes those are storage tiers such as gp3 or io2. The <strong>PVC</strong> is the order slip: you fill in the kind of desk you want.</p>
+  <p>The <strong>PV</strong> is the desk that actually gets built for you, the real EBS volume. Your slip binds to it and reserves it. The Mountpoint for S3 CSI driver is a different kind of desk. It mounts S3 as a file system, not as a block device.</p>
+  <p class="ill-more"><a href="#d14-1">The details are in the deep dive: The furniture-shop analogy →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-provisioning">
+  <h2 class="ill-h">An order comes in, a desk gets built</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 350" role="img" aria-labelledby="s2t">
+      <title id="s2t">Dynamic provisioning in three steps. 1, an order slip comes in: a PVC asks for the kind of desk you want. 2, the library builds the desk automatically from the chosen design, the StorageClass. 3, the desk is ready: a PV, the real EBS volume. Below: the slip binds to the desk and reserves it for you. That automatic build is dynamic provisioning.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="280" height="170" rx="10" class="f-orange"/>
+        <text x="160" y="54" class="t c">1. An order slip</text>
+        <text x="160" y="84" class="t c">comes in</text>
+        <text x="160" y="128" class="s c">a PVC asks for the</text>
+        <text x="160" y="154" class="s c">kind of desk you want</text>
+        <path d="M304 105 L350 105 M342 98 L351 105 L342 112" class="arrow"/>
+        <rect x="360" y="20" width="280" height="170" rx="10" class="f-yellow"/>
+        <text x="500" y="54" class="t c">2. The library</text>
+        <text x="500" y="84" class="t c">builds the desk</text>
+        <text x="500" y="128" class="s c">automatically, from the</text>
+        <text x="500" y="154" class="s c">chosen StorageClass</text>
+        <path d="M644 105 L690 105 M682 98 L691 105 L682 112" class="arrow"/>
+        <rect x="700" y="20" width="280" height="170" rx="10" class="f-green"/>
+        <text x="840" y="54" class="t c">3. The desk</text>
+        <text x="840" y="84" class="t c">is ready</text>
+        <text x="840" y="128" class="s c">a PV: the real</text>
+        <text x="840" y="154" class="s c">EBS volume</text>
+
+        <rect x="20" y="220" width="960" height="110" rx="10" class="f-pink"/>
+        <text x="500" y="260" class="t c">The slip binds to the desk and reserves it for you</text>
+        <text x="500" y="296" class="s c">That automatic build is called dynamic provisioning.</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Nobody builds the desk by hand. When an order slip comes in, the library builds the desk on its own, from the design named on the slip. In Kubernetes terms, a new PVC makes a PV appear, built from the chosen StorageClass. This is <strong>dynamic provisioning</strong>.</p>
+  <p>Once the desk exists, the slip binds to it. From then on that desk is reserved for you.</p>
+  <p class="ill-more"><a href="#d14-1">The details are in the deep dive: The furniture-shop analogy →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-pod">
+  <h2 class="ill-h">Why the pod needs both volumes and volumeMounts</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 440" role="img" aria-labelledby="s3t">
+      <title id="s3t">The pod spec has two parts. volumes has name data and persistentVolumeClaim with claimName data: it names the PVC, the order slip. volumeMounts has name data and mountPath /var/lib/data: where the desk appears in the container. On the right, the student at the library: 1, show the slip to the librarian, which is what volumes does by naming the PVC. 2, get directed to the desk. 3, set up there, which is what volumeMounts does by saying where in the container the disk appears.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="460" height="400" rx="10" class="f-paper"/>
+        <text x="250" y="54" class="t c">The pod spec</text>
+        <rect x="40" y="76" width="420" height="150" rx="8" class="f-blue"/>
+        <text x="60" y="108" class="t">volumes</text>
+        <text x="60" y="138" class="s">name: data</text>
+        <text x="60" y="164" class="s">persistentVolumeClaim → claimName: data</text>
+        <text x="60" y="204" class="s red">names the PVC: the order slip</text>
+        <rect x="40" y="246" width="420" height="160" rx="8" class="f-green"/>
+        <text x="60" y="278" class="t">volumeMounts</text>
+        <text x="60" y="308" class="s">name: data</text>
+        <text x="60" y="334" class="s">mountPath: /var/lib/data</text>
+        <text x="60" y="374" class="s red">where the desk appears</text>
+        <text x="60" y="394" class="s red">in the container</text>
+
+        <rect x="520" y="20" width="460" height="120" rx="10" class="f-yellow"/>
+        <text x="750" y="56" class="t c">1. Show the slip to the librarian</text>
+        <text x="750" y="92" class="s c">this is volumes:</text>
+        <text x="750" y="118" class="s c">it names the PVC</text>
+        <path d="M750 142 L750 166 M743 158 L750 167 L757 158" class="arrow"/>
+        <rect x="520" y="170" width="460" height="100" rx="10" class="f-orange"/>
+        <text x="750" y="206" class="t c">2. Get directed to the desk</text>
+        <text x="750" y="242" class="s c">the one the slip reserved</text>
+        <path d="M750 272 L750 296 M743 288 L750 297 L757 288" class="arrow"/>
+        <rect x="520" y="300" width="460" height="120" rx="10" class="f-green"/>
+        <text x="750" y="336" class="t c">3. Set up there</text>
+        <text x="750" y="372" class="s c">this is volumeMounts: where in the</text>
+        <text x="750" y="398" class="s c">container the disk appears</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The desk is reserved, and now the pod wants to use it. That takes two parts of the pod spec. Under <code>volumes</code>, the pod names its PVC, here <code>claimName: data</code>. That is the student showing the reservation slip to the librarian.</p>
+  <p>The librarian points to the desk, and the student sets up there. That is <code>volumeMounts</code>. It says where in the container the disk appears, here <code>/var/lib/data</code>. One part says which disk, the other says where it goes.</p>
+  <p class="ill-more"><a href="#d14-1">The details are in the deep dive: The furniture-shop analogy →</a></p>
+</section>
+
+<section class="ill-sec" id="ill-weights">
+  <h2 class="ill-h">One shared desk for model weights</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 430" role="img" aria-labelledby="s4t">
+      <title id="s4t">The same objects serve model weights. One PersistentVolume on NFS or EFS with ReadOnlyMany access stores the model once, and the OS caches it aggressively. Several replicas each mount it with readOnly: true. With tens of replicas this works well. At hundreds, the shared backend becomes the bottleneck.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="110" rx="10" class="f-yellow"/>
+        <text x="500" y="58" class="t c">One PV on NFS or EFS, ReadOnlyMany access</text>
+        <text x="500" y="96" class="s c">It stores the model once, and the OS caches it aggressively.</text>
+        <path d="M140 172 L140 134 M133 142 L140 133 L147 142" class="arrow"/>
+        <path d="M380 172 L380 134 M373 142 L380 133 L387 142" class="arrow"/>
+        <path d="M620 172 L620 134 M613 142 L620 133 L627 142" class="arrow"/>
+        <path d="M860 172 L860 134 M853 142 L860 133 L867 142" class="arrow"/>
+        <rect x="40" y="176" width="200" height="74" rx="8" class="f-blue"/>
+        <text x="140" y="206" class="t c">replica</text>
+        <text x="140" y="234" class="s c">readOnly: true</text>
+        <rect x="280" y="176" width="200" height="74" rx="8" class="f-blue"/>
+        <text x="380" y="206" class="t c">replica</text>
+        <text x="380" y="234" class="s c">readOnly: true</text>
+        <rect x="520" y="176" width="200" height="74" rx="8" class="f-blue"/>
+        <text x="620" y="206" class="t c">replica</text>
+        <text x="620" y="234" class="s c">readOnly: true</text>
+        <rect x="760" y="176" width="200" height="74" rx="8" class="f-blue"/>
+        <text x="860" y="206" class="t c">replica</text>
+        <text x="860" y="234" class="s c">readOnly: true</text>
+
+        <rect x="20" y="290" width="470" height="120" rx="10" class="f-green"/>
+        <text x="255" y="330" class="t c">Tens of replicas</text>
+        <text x="255" y="366" class="s c">works well</text>
+        <rect x="510" y="290" width="470" height="120" rx="10" class="f-pink"/>
+        <text x="745" y="330" class="t c">Hundreds of replicas</text>
+        <text x="745" y="366" class="s c red">the shared backend</text>
+        <text x="745" y="392" class="s c red">becomes the bottleneck</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The same three objects also serve model weights. One PV on NFS or EFS with <code>ReadOnlyMany</code> access holds the model. Every replica mounts it with <code>readOnly: true</code>. The model is stored once, and the OS can cache it aggressively.</p>
+  <p>This works well for tens of replicas. At hundreds of replicas, the shared backend becomes the bottleneck.</p>
+  <p class="ill-more"><a href="#d14-1">The details are in the deep dive: The furniture-shop analogy →</a></p>
+</section>
+
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>StorageClass</dt><dd>The catalogue of desk designs: the storage tiers on offer, such as gp3 or io2.</dd>
+    <dt>PVC</dt><dd>PersistentVolumeClaim, the order slip. It asks for a kind of disk, then binds to the one that gets built.</dd>
+    <dt>PV</dt><dd>PersistentVolume, the actual desk built for you. Here it is the real EBS volume.</dd>
+    <dt>Dynamic provisioning</dt><dd>Building the PV automatically from the StorageClass when a PVC comes in.</dd>
+    <dt><code>volumes</code> and <code>volumeMounts</code></dt><dd>The two parts of a pod spec. <code>volumes</code> names the PVC. <code>volumeMounts</code> says where in the container the disk appears.</dd>
+    <dt>ReadOnlyMany</dt><dd>An access mode that lets many replicas mount the same volume read-only, as with model weights on NFS or EFS.</dd>
+  </dl>
+</section>
+
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>The StorageClass is the catalogue, the PVC is the order slip, and the PV is the real EBS volume built for it.</li>
+    <li>With dynamic provisioning, a new PVC makes a PV get built from the chosen StorageClass, and the PVC binds to it.</li>
+    <li>A pod needs both parts: <code>volumes</code> names the PVC, and <code>volumeMounts</code> says where the disk appears.</li>
+    <li>The Mountpoint for S3 CSI driver mounts S3 as a file system, not a block device.</li>
+    <li>One read-only PV on NFS or EFS can serve model weights to tens of replicas. At hundreds, the shared backend becomes the bottleneck.</li>
+  </ul>
+</section>
