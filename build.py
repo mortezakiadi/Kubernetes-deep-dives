@@ -522,6 +522,12 @@ GUIDES = {
         "Why is a new pod that serves a heavy model slow to become ready?",
         ("Where are the storage numbers, the measured loads and the arithmetic?", 7, "Appendices: numbers and details"),
     ],
+    "d-ai-recipes": [
+        "How big is a fine-tuning job, and how do you run it on Kubernetes?",
+        "What do four real jobs look like as manifests, and where is each field explained?",
+        "When a job is slow, stuck or costly, where do you look first?",
+        ("Where are the fine-tuning figures, the Trainer fields and the extra symptoms?", 3, "Appendices: figures and details"),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}

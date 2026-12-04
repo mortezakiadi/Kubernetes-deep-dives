@@ -1,0 +1,321 @@
+<!-- The roadmap page for deep dive 17: the whole story in pictures. Every number comes from the deep dive itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Fine-tuning trains an existing model a little more, on your own data. On Kubernetes, the first question is how big the job is. A job on one GPU needs none of the network rules of Deep dives 10, 15 and 16, and a job on several servers needs all of them. The page then puts those rules together in four worked manifests, and ends with a table that points from a symptom to the place to check first. AWS is the worked example, but the Kubernetes fields are the same on any cloud.</p>
+</section>
+<section class="ill-sec" id="ill-sizes">
+  <h2 class="ill-h">Three sizes of fine-tuning job</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 620" role="img" aria-labelledby="s1t">
+      <title id="s1t">An illustrative team has a base model and a few hundred labelled examples, and does not know whether the job needs one GPU, one server or several. Three sizes. Row 1, one GPU: the pod asks for one GPU; the QLoRA paper fine-tunes a 65-billion-parameter model on one 48 GB GPU; with one pod on one server, no rule about the network between servers applies. Row 2, one server: the pod asks for several GPUs on one node; the LoRA paper gives 350 GB of training memory for GPT-3 175B; which GPUs it gets and how they are linked still matter, as in Inside the server. Row 3, several servers: the job runs on more than one node, and a sharded job such as FSDP moves data between servers on every step; this page's reading is that it needs a fast network device, one network block, one zone, and all pods starting together. What moves, in every row: the base weights go in, the dataset goes in, and a small adapter comes out. No source gives a rule for the size, so check the memory your own model needs.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="76" rx="10" class="f-yellow"/>
+        <text x="500" y="52" class="t c">A base model and a few hundred labelled examples</text>
+        <text x="500" y="80" class="s c">one GPU, one server or several servers? (illustrative)</text>
+        <text x="150" y="134" class="t c">Size</text>
+        <text x="455" y="134" class="t c">The pod asks for</text>
+        <text x="805" y="134" class="t c">What applies</text>
+        <rect x="20" y="150" width="260" height="96" rx="8" class="f-blue"/>
+        <text x="36" y="188" class="t">1 · One GPU</text>
+        <text x="36" y="220" class="s">the smallest job</text>
+        <rect x="290" y="150" width="330" height="96" rx="8" class="f-paper"/>
+        <text x="306" y="178" class="s">one GPU; QLoRA fine-tunes a</text>
+        <text x="306" y="204" class="s">65-billion-parameter model</text>
+        <text x="306" y="230" class="s">on one 48 GB GPU</text>
+        <rect x="630" y="150" width="350" height="96" rx="8" class="f-paper"/>
+        <text x="646" y="178" class="s">one pod on one server:</text>
+        <text x="646" y="204" class="s">no rule about the network</text>
+        <text x="646" y="230" class="s">between servers applies</text>
+        <rect x="20" y="256" width="260" height="96" rx="8" class="f-green"/>
+        <text x="36" y="294" class="t">2 · One server</text>
+        <text x="36" y="326" class="s">several GPUs</text>
+        <rect x="290" y="256" width="330" height="96" rx="8" class="f-paper"/>
+        <text x="306" y="284" class="s">several GPUs on one node;</text>
+        <text x="306" y="310" class="s">LoRA needs 350 GB of training</text>
+        <text x="306" y="336" class="s">memory for GPT-3 175B</text>
+        <rect x="630" y="256" width="350" height="96" rx="8" class="f-paper"/>
+        <text x="646" y="284" class="s">which GPUs it gets and how</text>
+        <text x="646" y="310" class="s">they are linked still matter</text>
+        <text x="646" y="336" class="s">(Inside the server)</text>
+        <rect x="20" y="362" width="260" height="96" rx="8" class="f-orange"/>
+        <text x="36" y="400" class="t">3 · Several servers</text>
+        <text x="36" y="432" class="s">a sharded job, like FSDP</text>
+        <rect x="290" y="362" width="330" height="96" rx="8" class="f-paper"/>
+        <text x="306" y="390" class="s">more than one node; FSDP</text>
+        <text x="306" y="416" class="s">moves data between servers</text>
+        <text x="306" y="442" class="s">on every step</text>
+        <rect x="630" y="362" width="350" height="96" rx="8" class="f-paper"/>
+        <text x="646" y="390" class="s">a fast network device, one block,</text>
+        <text x="646" y="416" class="s">one zone, all pods start together</text>
+        <text x="646" y="442" class="s">(this page's reading)</text>
+        <rect x="20" y="478" width="960" height="122" rx="10" class="f-paper"/>
+        <text x="500" y="512" class="t c">What moves, in every row</text>
+        <text x="500" y="546" class="s c">the base weights go in, the dataset goes in, and a small adapter comes out</text>
+        <text x="500" y="580" class="s c red">no source gives a rule for the size: check the memory your model needs</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A team has a base model and a few hundred labelled examples. It doesn't know yet whether the job needs one GPU, one whole server or several servers. That choice decides how much of the network and placement work from Deep dives 10, 15 and 16 the job needs. On one GPU, none of it applies. The QLoRA paper fine-tunes a model of 65 billion parameters on a single 48 GB GPU.</p>
+  <p>On one server, the pod asks for several GPUs on one node, and which GPUs it gets still matters. On several servers, a sharded job such as FSDP moves data between servers on every step, so it needs what a pre-training job needs. In every case the base weights and the dataset go in, and a small adapter comes out. No source gives a general rule for the size, so check the memory your own model needs.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-run">
+  <h2 class="ill-h">Three ways to run it, and what happens on a failure</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 640" role="img" aria-labelledby="s2t">
+      <title id="s2t">Three ways to run a fine-tune. A TrainJob is one run of Kubeflow Trainer and names a runtime with runtimeRef; it is built on JobSet; its fields numNodes and resourcesPerNode set the training nodes and each node's GPUs, CPU and memory; its torch policy launches torchrun, which stops all workers on a failure and restarts them; the queue label is the only Kueue addition, and Kueue keeps it suspended until it is admitted. A JobSet runs a group of Jobs as one unit, API version v1alpha2; failurePolicy.maxRestarts says how many times it restarts; a restart recreates all child jobs, and with no policy the set fails when any job fails; a label names the queue. A Job runs pods until a set number of them finish; backoffLimit is 6 by default and activeDeadlineSeconds takes precedence over it; restartPolicy must be Never or OnFailure; a plain Job needs the queue label to go to a queue. Wherever it restarts, only saved progress is left: the script saves a checkpoint and loads it first, on storage that the restarted pod can read.</title>
+      <g class="ink">
+        <rect x="190" y="20" width="256" height="56" rx="8" class="f-blue"/>
+        <text x="318" y="56" class="t c">TrainJob</text>
+        <rect x="457" y="20" width="256" height="56" rx="8" class="f-green"/>
+        <text x="585" y="56" class="t c">JobSet</text>
+        <rect x="724" y="20" width="256" height="56" rx="8" class="f-orange"/>
+        <text x="852" y="56" class="t c">Job</text>
+        <rect x="20" y="86" width="160" height="96" rx="8" class="f-yellow"/>
+        <text x="36" y="142" class="s">What it is</text>
+        <rect x="190" y="86" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="206" y="114" class="s">one run of Kubeflow</text>
+        <text x="206" y="140" class="s">Trainer; names a runtime;</text>
+        <text x="206" y="166" class="s">built on JobSet</text>
+        <rect x="457" y="86" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="473" y="114" class="s">a group of Jobs run</text>
+        <text x="473" y="140" class="s">as one unit; API</text>
+        <text x="473" y="166" class="s">version v1alpha2</text>
+        <rect x="724" y="86" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="740" y="128" class="s">runs pods until a set</text>
+        <text x="740" y="154" class="s">number of them finish</text>
+        <rect x="20" y="190" width="160" height="96" rx="8" class="f-yellow"/>
+        <text x="36" y="232" class="s">The fields</text>
+        <text x="36" y="258" class="s">to know</text>
+        <rect x="190" y="190" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="206" y="218" class="s">numNodes and</text>
+        <text x="206" y="244" class="s">resourcesPerNode: GPUs,</text>
+        <text x="206" y="270" class="s">CPU, memory per node</text>
+        <rect x="457" y="190" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="473" y="232" class="s">failurePolicy.</text>
+        <text x="473" y="258" class="s">maxRestarts</text>
+        <rect x="724" y="190" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="740" y="218" class="s">backoffLimit: 6 by</text>
+        <text x="740" y="244" class="s">default; activeDeadline-</text>
+        <text x="740" y="270" class="s">Seconds wins over it</text>
+        <rect x="20" y="294" width="160" height="96" rx="8" class="f-yellow"/>
+        <text x="36" y="350" class="s">On a failure</text>
+        <rect x="190" y="294" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="206" y="322" class="s">the torch policy runs</text>
+        <text x="206" y="348" class="s">torchrun: it stops all</text>
+        <text x="206" y="374" class="s">workers, restarts them</text>
+        <rect x="457" y="294" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="473" y="322" class="s">a restart recreates all</text>
+        <text x="473" y="348" class="s">child jobs; no policy:</text>
+        <text x="473" y="374" class="s red">any failed job fails all</text>
+        <rect x="724" y="294" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="740" y="336" class="s">restartPolicy: Never</text>
+        <text x="740" y="362" class="s">or OnFailure</text>
+        <rect x="20" y="398" width="160" height="96" rx="8" class="f-yellow"/>
+        <text x="36" y="454" class="s">With Kueue</text>
+        <rect x="190" y="398" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="206" y="426" class="s">only the queue label;</text>
+        <text x="206" y="452" class="s">suspended until Kueue</text>
+        <text x="206" y="478" class="s">admits it</text>
+        <rect x="457" y="398" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="473" y="440" class="s">a label names the</text>
+        <text x="473" y="466" class="s">queue</text>
+        <rect x="724" y="398" width="256" height="96" rx="8" class="f-paper"/>
+        <text x="740" y="440" class="s">a plain Job needs the</text>
+        <text x="740" y="466" class="s">label to go to a queue</text>
+        <rect x="20" y="514" width="960" height="106" rx="10" class="f-paper"/>
+        <text x="500" y="546" class="t c">Wherever it restarts, only saved progress is left</text>
+        <text x="500" y="578" class="s c">the script saves a checkpoint and loads it first</text>
+        <text x="500" y="604" class="s c">on storage that the restarted pod can read</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A TrainJob is one run of Kubeflow Trainer. It names a runtime, a template that platform administrators manage, and it sets the number of nodes and the resources of each. Kueue needs only its queue label, and it keeps the TrainJob suspended until it is admitted. A JobSet runs a group of Jobs as one unit, and a plain Job runs pods until a set number of them finish.</p>
+  <p>Each one restarts in its own way. A JobSet with a failure policy recreates all its child jobs, and without one it fails when any job fails. A Job retries up to its <code>backoffLimit</code>, which is 6 by default. <code>torchrun</code> stops all workers when one fails and starts them again. Only saved progress survives, so the script must save a checkpoint and load it first, on storage the new pods can read.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-examples">
+  <h2 class="ill-h">Four jobs as manifests</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 630" role="img" aria-labelledby="s3t">
+      <title id="s3t">Four worked manifests. Example 1, training on 32 GPUs, is a JobSet: 4 pods of 8 GPUs make 32 GPUs (derived); it asks for 32 EFA devices and 5120Mi of 2 MiB hugepages, sits in one network block and one zone, writes checkpoints to FSx, and a sidecar copies them away. Example 2, serving a 140 GB model, is a Deployment: 140 GB is 130.4 GiB and one H100 has 80 GiB, so 2 GPUs is a lower bound; the weights come in an image volume, and the startup probe allows 90 times 10 seconds, 900 seconds. Example 3, a fine-tune on one GPU, is a Job: 1 GPU, the base model in an image volume, the dataset read from a bucket volume and the adapter written to a second bucket volume. Example 4, the second Region, is the changes to Example 1 after a Region failure: a new zone, registry host and checkpoint bucket, a new FSx file system that is rebuilt and not copied, and a read-only restore volume on the replica bucket. No manifest was applied to a cluster: each was parsed as YAML and each field name checked against its source page.</title>
+      <g class="ink">
+        <text x="145" y="44" class="t c">Example</text>
+        <text x="365" y="44" class="t c">Kind</text>
+        <text x="720" y="44" class="t c">What it sets</text>
+        <rect x="20" y="60" width="250" height="100" rx="8" class="f-blue"/>
+        <text x="36" y="102" class="t">1 · Training</text>
+        <text x="36" y="134" class="s">32 GPUs</text>
+        <rect x="280" y="60" width="170" height="100" rx="8" class="f-paper"/>
+        <text x="365" y="118" class="t c">JobSet</text>
+        <rect x="460" y="60" width="520" height="100" rx="8" class="f-paper"/>
+        <text x="476" y="88" class="s">4 pods × 8 GPUs = 32 GPUs (derived)</text>
+        <text x="476" y="114" class="s">EFA 32, hugepages 5120Mi, one block, one zone</text>
+        <text x="476" y="140" class="s">FSx checkpoints; a sidecar copies them away</text>
+        <rect x="20" y="170" width="250" height="100" rx="8" class="f-green"/>
+        <text x="36" y="212" class="t">2 · Serving</text>
+        <text x="36" y="244" class="s">a 140 GB model</text>
+        <rect x="280" y="170" width="170" height="100" rx="8" class="f-paper"/>
+        <text x="365" y="228" class="t c">Deployment</text>
+        <rect x="460" y="170" width="520" height="100" rx="8" class="f-paper"/>
+        <text x="476" y="198" class="s">140 GB = 130.4 GiB; one H100 has 80 GiB,</text>
+        <text x="476" y="224" class="s">so at least 2 GPUs (a lower bound, derived)</text>
+        <text x="476" y="250" class="s">weights in an image volume; probe 90 × 10 s = 900 s</text>
+        <rect x="20" y="280" width="250" height="100" rx="8" class="f-orange"/>
+        <text x="36" y="322" class="t">3 · Fine-tune</text>
+        <text x="36" y="354" class="s">on one GPU</text>
+        <rect x="280" y="280" width="170" height="100" rx="8" class="f-paper"/>
+        <text x="365" y="338" class="t c">Job</text>
+        <rect x="460" y="280" width="520" height="100" rx="8" class="f-paper"/>
+        <text x="476" y="308" class="s">1 GPU; the base model in an image volume</text>
+        <text x="476" y="334" class="s">the dataset read from a bucket volume</text>
+        <text x="476" y="360" class="s">the adapter written to a second bucket volume</text>
+        <rect x="20" y="390" width="250" height="100" rx="8" class="f-pink"/>
+        <text x="36" y="432" class="t">4 · Region 2</text>
+        <text x="36" y="464" class="s">after a Region failure</text>
+        <rect x="280" y="390" width="170" height="100" rx="8" class="f-paper"/>
+        <text x="365" y="434" class="s c">changes to</text>
+        <text x="365" y="460" class="s c">Example 1</text>
+        <rect x="460" y="390" width="520" height="100" rx="8" class="f-paper"/>
+        <text x="476" y="418" class="s">a new zone, registry host and checkpoint bucket</text>
+        <text x="476" y="444" class="s">a new FSx file system, rebuilt and not copied</text>
+        <text x="476" y="470" class="s">a read-only restore volume on the replica bucket</text>
+        <rect x="20" y="510" width="960" height="100" rx="10" class="f-yellow"/>
+        <text x="500" y="544" class="t c">Each field has a reason and a section that explains it</text>
+        <text x="500" y="580" class="s c red">no manifest was applied to a cluster: each was parsed as YAML, field names checked</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A platform team has read Deep dives 10, 15 and 16 and now has to write four manifests. The first is a JobSet that trains on 32 GPUs, as 4 pods of 8 GPUs each. Its pods start together, sit in one network block and one zone, and ask for EFA and hugepages. Checkpoints go to FSx, and a sidecar copies them to a bucket. The second is a Deployment that serves a model of 140 GB. That is 130.4 GiB, and one H100 holds 80 GiB, so the server needs at least 2 GPUs.</p>
+  <p>The third is a Job that fine-tunes on one GPU, reads the base model from an image volume and writes the adapter to a bucket. The fourth is Example 1 again, in a second Region after the first one fails. The zone, the registry host and the buckets change, and a new file system is built there. Every field in the four tables has a reason and a link to the section that explains it. None of the manifests was applied to a real cluster.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-ladder">
+  <h2 class="ill-h">From a symptom to the place to look first</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 720" role="img" aria-labelledby="s4t">
+      <title id="s4t">Symptoms next to the rung of the distance ladder to check first, and two places off the ladder. Rungs 2 to 4: step time rose when the job went from 1 to 4 servers; first check NCCL_DEBUG=INFO and nvbandwidth. Rung 3, inside the server: the GPU and the NIC sit under different CPUs; first check nvidia-smi topo -m. Rung 4, leaving the server: NET/Socket instead of EFA, a pod Pending after asking for hugepages, ContainerCreating when two pods share one EFA claim, and ibv_create_qp failed. Rung 5, the network block: a pod Pending because no node has the network label, a Kueue workload that waits, and pods of one job in different network groups. Rung 6, the zone: a job that works in one zone and fails or slows across zones, and a cross-zone bill at $0.01/GB in each direction. Rung 7, the Region: a high cross-Region bill and a restart from old state; copy once and read locally. Not a rung, the storage path: a new FSx claim Pending for 5 to 10 minutes is a wait and not a fault; a slow data loader, checkpoints that stall, and one copy stream near 5 Gbps. Not a rung, the image pull and weight load: a replica that takes many minutes to become ready; first check kubectl describe pod and its events. The table says where to look first. It is not a diagnosis.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="62" rx="10" class="f-yellow"/>
+        <text x="500" y="60" class="t c">The job is slow, stuck or costly: where do you look first?</text>
+        <rect x="20" y="96" width="260" height="64" rx="8" class="f-blue"/>
+        <text x="36" y="135" class="s">Rungs 2 to 4</text>
+        <rect x="290" y="96" width="690" height="64" rx="8" class="f-paper"/>
+        <text x="306" y="122" class="s">step time rose when the job went from 1 to 4 servers</text>
+        <text x="306" y="148" class="s">first: NCCL_DEBUG=INFO, and nvbandwidth inside one server</text>
+        <rect x="20" y="168" width="260" height="64" rx="8" class="f-blue"/>
+        <text x="36" y="207" class="s">Rung 3 · inside the server</text>
+        <rect x="290" y="168" width="690" height="64" rx="8" class="f-paper"/>
+        <text x="306" y="194" class="s">the GPU and the NIC sit under different CPUs</text>
+        <text x="306" y="220" class="s">first: nvidia-smi topo -m</text>
+        <rect x="20" y="240" width="260" height="64" rx="8" class="f-blue"/>
+        <text x="36" y="279" class="s">Rung 4 · leaving the server</text>
+        <rect x="290" y="240" width="690" height="64" rx="8" class="f-paper"/>
+        <text x="306" y="266" class="s">NET/Socket instead of EFA · Pending after asking for hugepages</text>
+        <text x="306" y="292" class="s">ContainerCreating on a shared EFA claim · ibv_create_qp failed</text>
+        <rect x="20" y="312" width="260" height="64" rx="8" class="f-green"/>
+        <text x="36" y="351" class="s">Rung 5 · network block</text>
+        <rect x="290" y="312" width="690" height="64" rx="8" class="f-paper"/>
+        <text x="306" y="338" class="s">Pending: no node has the network label · a Kueue workload waits</text>
+        <text x="306" y="364" class="s">the pods of one job sit in different network groups</text>
+        <rect x="20" y="384" width="260" height="64" rx="8" class="f-orange"/>
+        <text x="36" y="423" class="s">Rung 6 · zone</text>
+        <rect x="290" y="384" width="690" height="64" rx="8" class="f-paper"/>
+        <text x="306" y="410" class="s">works in one zone, fails or slows across zones</text>
+        <text x="306" y="436" class="s">a cross-zone bill: $0.01/GB in each direction</text>
+        <rect x="20" y="456" width="260" height="64" rx="8" class="f-pink"/>
+        <text x="36" y="495" class="s">Rung 7 · Region</text>
+        <rect x="290" y="456" width="690" height="64" rx="8" class="f-paper"/>
+        <text x="306" y="482" class="s">a high cross-Region bill · a restart from old state</text>
+        <text x="306" y="508" class="s">fix: copy once and read locally</text>
+        <rect x="20" y="540" width="260" height="64" rx="8" class="f-paper"/>
+        <text x="36" y="566" class="s">Not a rung:</text>
+        <text x="36" y="592" class="s">the storage path</text>
+        <rect x="290" y="540" width="690" height="64" rx="8" class="f-paper"/>
+        <text x="306" y="566" class="s">a new FSx claim Pending for 5 to 10 minutes: a wait, not a fault</text>
+        <text x="306" y="592" class="s">a slow data loader · checkpoints stall · one stream near 5 Gbps</text>
+        <rect x="20" y="612" width="260" height="64" rx="8" class="f-paper"/>
+        <text x="36" y="638" class="s">Not a rung: image</text>
+        <text x="36" y="664" class="s">pull and weight load</text>
+        <rect x="290" y="612" width="690" height="64" rx="8" class="f-paper"/>
+        <text x="306" y="638" class="s">a replica takes many minutes to become ready</text>
+        <text x="306" y="664" class="s">first: kubectl describe pod, and read its events</text>
+        <text x="500" y="704" class="s c red">it says where to look first; it is not a diagnosis</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A job that ran well on one server now runs on four, and each step takes longer. Nothing crashed, and no log line says why. The cheat sheet puts each symptom next to a rung of the distance ladder from Deep dive 15, the steps from inside a GPU out to another Region. Two more places are off the ladder: the storage path, and the node's image pull and weight load.</p>
+  <p>Each row gives a first check, such as a log line, a <code>kubectl</code> command or <code>nvidia-smi topo -m</code>, and the section that says what to change. Some rows have no explaining section yet, and Appendix C lists those. The table tells you where to look first. It doesn't tell you the cause.</p>
+  {{step3}}
+</section>
+<section class="ill-sec" id="ill-figures">
+  <h2 class="ill-h">The fine-tuning figures in the back of the page</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 690" role="img" aria-labelledby="s5t">
+      <title id="s5t">Memory to fine-tune, from the papers. GPT-3 175B: a full fine-tune with Adam needs 1.2 TB of training memory, and LoRA needs 350 GB, up to 3 times less GPU memory. A 16-bit fine-tune of a 65-billion-parameter model needs more than 780 GB of GPU memory, and QLoRA fits it on one 48 GB GPU. One server holds 640 GiB, about 687 GB (derived), so 350 GB fits and 1.2 TB does not. The checkpoint of GPT-3 175B falls from 350 GB to 35 MB with LoRA at rank 4, and 100 adapted models take 350 GB plus 35 MB each, because the base model stays. Two incidental runs, not a rule: QLoRA's Guanaco needed 24 hours of fine-tuning on a single GPU; the Kubeflow TorchTune guide's sample log shows a full fine-tune of a 1-billion-parameter model on 52,002 examples, 1,625 steps in 21 minutes 54 seconds on 2 GPUs, a saved model of 2.30 GiB, and 8 files fetched in 1 minute 2 seconds. Also in the appendices: the TrainJob fields the examples leave out, and four symptoms with no explaining section. No source gives a cost for a fine-tune.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="620" height="330" rx="10" class="f-paper"/>
+        <text x="330" y="54" class="t c">Memory to fine-tune, from the papers</text>
+        <text x="40" y="104" class="s">GPT-3 175B, full</text>
+        <rect x="250" y="86" width="300" height="26" rx="4" class="f-pink"/>
+        <text x="558" y="104" class="s">1.2 TB</text>
+        <text x="40" y="150" class="s">GPT-3 175B, LoRA</text>
+        <rect x="250" y="132" width="88" height="26" rx="4" class="f-green"/>
+        <text x="346" y="150" class="s">350 GB · up to 3× less</text>
+        <text x="40" y="212" class="s">65B, 16-bit</text>
+        <rect x="250" y="194" width="195" height="26" rx="4" class="f-pink"/>
+        <text x="453" y="212" class="s">over 780 GB</text>
+        <text x="40" y="258" class="s">65B, QLoRA</text>
+        <rect x="250" y="240" width="12" height="26" rx="3" class="f-green"/>
+        <text x="270" y="258" class="s">48 GB, one GPU</text>
+        <text x="330" y="304" class="s c">one server: 640 GiB, about 687 GB (derived)</text>
+        <text x="330" y="330" class="s c">350 GB fits in it, 1.2 TB does not</text>
+        <rect x="660" y="20" width="320" height="330" rx="10" class="f-yellow"/>
+        <text x="820" y="54" class="t c">The saved result</text>
+        <text x="820" y="96" class="s c">GPT-3 175B checkpoint</text>
+        <text x="820" y="128" class="s c">full fine-tune: 350 GB</text>
+        <text x="820" y="160" class="s c">LoRA at rank 4: 35 MB</text>
+        <text x="820" y="218" class="t c">The base model stays</text>
+        <text x="820" y="256" class="s c">100 adapted models:</text>
+        <text x="820" y="288" class="s c">350 GB + 100 × 35 MB</text>
+        <rect x="20" y="370" width="960" height="190" rx="10" class="f-blue"/>
+        <text x="500" y="404" class="t c">Two incidental runs, not a rule</text>
+        <text x="500" y="442" class="s c">QLoRA's best model, Guanaco: 24 hours of fine-tuning on a single GPU</text>
+        <text x="500" y="480" class="s c">Kubeflow TorchTune sample log: a full fine-tune of a 1-billion-parameter model,</text>
+        <text x="500" y="508" class="s c">52,002 examples, 1,625 steps in 21 min 54 s, on 2 GPUs</text>
+        <text x="500" y="536" class="s c">saved model 2.30 GiB · 8 files fetched in 1 min 2 s</text>
+        <rect x="20" y="580" width="960" height="90" rx="10" class="f-paper"/>
+        <text x="500" y="614" class="s c">Also in the appendices: the TrainJob fields the examples leave out,</text>
+        <text x="500" y="642" class="s c">and four symptoms with no explaining section · <tspan class="red">no source gives a cost</tspan></text>
+      </g>
+    </svg>
+  </figure>
+  <p>The appendices hold the figures that don't change what you request on Kubernetes. For GPT-3 175B, LoRA cuts the training memory from 1.2 TB to 350 GB, and the checkpoint from 350 GB to 35 MB. The base model is still needed to serve, so 100 adapted models take 350 GB plus 35 MB each. One server holds 640 GiB, about 687 GB, so the LoRA job fits in it and the full fine-tune doesn't.</p>
+  <p>Only two run times turned up, and each is one run. QLoRA's Guanaco took 24 hours on one GPU. A sample log in the Kubeflow TorchTune guide shows 1,625 steps in 21 minutes 54 seconds on 2 GPUs. The other two appendices list the TrainJob fields the examples leave out, and four symptoms that have a source but no explaining section. No source gives a cost for a fine-tune.</p>
+  {{step4}}
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Fine-tuning</dt><dd>Training an existing model a little more, on your own data.</dd>
+    <dt>LoRA and adapter</dt><dd>LoRA freezes the model's weights and trains small added matrices. The saved adapter holds only those matrices.</dd>
+    <dt>LoRA rank</dt><dd>The inner size of the two small matrices. It is not the rank of a GPU.</dd>
+    <dt>QLoRA</dt><dd>LoRA with the frozen base model kept in 4-bit numbers.</dd>
+    <dt>TrainJob</dt><dd>One run of Kubeflow Trainer. It names a runtime, a template that administrators manage.</dd>
+    <dt>JobSet</dt><dd>A group of Jobs that runs as one unit.</dd>
+    <dt>Kueue</dt><dd>A system that manages quotas and decides when a job starts.</dd>
+    <dt>Sidecar</dt><dd>A second container that runs beside the main container in the same pod.</dd>
+    <dt>FSDP</dt><dd>A way to train that splits the model over its ranks.</dd>
+    <dt>Distance ladder</dt><dd>The seven steps from inside a GPU out to another Region, from Deep dive 15.</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>A fine-tune on one GPU needs none of the network rules, and one on several servers needs all of them.</li>
+    <li>LoRA and QLoRA cut the memory, but the base model is still needed when you serve the adapter.</li>
+    <li>Run it as a TrainJob, a JobSet or a Job, and make the script save and load its checkpoint.</li>
+    <li>Four worked manifests show which section explains each field. None was applied to a cluster.</li>
+    <li>When a job is slow, stuck or costly, the cheat sheet says which rung to check first.</li>
+  </ul>
+</section>
