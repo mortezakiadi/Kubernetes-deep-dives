@@ -1,0 +1,421 @@
+<!-- The roadmap page for design 01: the whole story in pictures. Every number comes from the design itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Agents run code that nobody reviewed, written by a model that can be talked into things. So every agent session gets its own short-lived sandbox with its own kernel. The sandbox holds no Kubernetes or cloud credentials, and it has exactly one way out: an egress gateway that decides which hosts it may reach and adds the real credentials on the way. Tools are called through a gateway that knows which user and which session is asking. Everything targets Amazon EKS.</p>
+</section>
+<section class="ill-sec" id="ill-threats">
+  <h2 class="ill-h">Seven ways out of the box, and who sits where</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 900" role="img" aria-labelledby="s1t">
+      <title id="s1t">Three agents, one sandbox platform. A data-analysis agent writes and runs Python on a user's uploaded files, a coding agent clones a repo, installs packages and runs the tests, and a browser agent fills in forms on the web. All three run code nobody reviewed, written by a model that can be talked into things. Seven ways out of the box, and the control for each: 1 kernel escape, its own kernel, on nodes that run nothing else; 2 lateral movement, a default-deny NetworkPolicy so only the gateways are reachable; 3 the Kubernetes API, no token mounted, no RBAC and the API server blocked; 4 cloud credentials, IMDS blocked and no Pod Identity or IRSA role; 5 secret theft, only placeholders inside and the gateway adds the real value; 6 data exfiltration, an allowlist of hosts per session and every request logged; 7 resource abuse, limits, tenant quotas, a maximum session length and alerts. Brain outside, hands inside: trusted, the orchestrator runs the agent loop and calls the LLM, and only the Sandbox Manager creates sandboxes; the bridge, the Sandbox Router brings commands in and the egress and tool gateways are the only ways out; untrusted, tainted nodes that run only sandboxes, and each sandbox only executes. If a sandbox is fully taken over, the attacker gets a disposable box with no secrets in it.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Three agents, one sandbox platform</text>
+        <rect x="20" y="92" width="306" height="100" rx="8" class="f-blue"/>
+        <text x="36" y="122" class="t">Data analysis</text>
+        <text x="36" y="150" class="s">writes and runs Python</text>
+        <text x="36" y="174" class="s">on a user's uploaded files</text>
+        <rect x="347" y="92" width="306" height="100" rx="8" class="f-green"/>
+        <text x="363" y="122" class="t">Coding</text>
+        <text x="363" y="150" class="s">clones a repo, installs</text>
+        <text x="363" y="174" class="s">packages, runs the tests</text>
+        <rect x="674" y="92" width="306" height="100" rx="8" class="f-orange"/>
+        <text x="690" y="122" class="t">Browser</text>
+        <text x="690" y="150" class="s">fills in forms</text>
+        <text x="690" y="174" class="s">on the web</text>
+        <text x="500" y="220" class="s c red">all three run code nobody reviewed, written by a model that can be talked into things</text>
+        <text x="500" y="262" class="t c">Seven ways out of the box, and the control for each</text>
+        <rect x="20" y="280" width="330" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="309" class="s">1 · kernel escape</text>
+        <rect x="360" y="280" width="620" height="44" rx="6" class="f-paper"/>
+        <text x="376" y="309" class="s">its own kernel, on nodes that run nothing else</text>
+        <rect x="20" y="330" width="330" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="359" class="s">2 · lateral movement</text>
+        <rect x="360" y="330" width="620" height="44" rx="6" class="f-paper"/>
+        <text x="376" y="359" class="s">default-deny NetworkPolicy: only the gateways are reachable</text>
+        <rect x="20" y="380" width="330" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="409" class="s">3 · the Kubernetes API</text>
+        <rect x="360" y="380" width="620" height="44" rx="6" class="f-paper"/>
+        <text x="376" y="409" class="s">no token mounted, no RBAC, the API server blocked</text>
+        <rect x="20" y="430" width="330" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="459" class="s">4 · cloud credentials</text>
+        <rect x="360" y="430" width="620" height="44" rx="6" class="f-paper"/>
+        <text x="376" y="459" class="s">IMDS blocked, no Pod Identity or IRSA role</text>
+        <rect x="20" y="480" width="330" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="509" class="s">5 · secret theft</text>
+        <rect x="360" y="480" width="620" height="44" rx="6" class="f-paper"/>
+        <text x="376" y="509" class="s">only placeholders inside; the gateway adds the real value</text>
+        <rect x="20" y="530" width="330" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="559" class="s">6 · data exfiltration</text>
+        <rect x="360" y="530" width="620" height="44" rx="6" class="f-paper"/>
+        <text x="376" y="559" class="s">an allowlist of hosts per session, every request logged</text>
+        <rect x="20" y="580" width="330" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="609" class="s">7 · resource abuse</text>
+        <rect x="360" y="580" width="620" height="44" rx="6" class="f-paper"/>
+        <text x="376" y="609" class="s">limits, tenant quotas, a maximum session length, alerts</text>
+        <text x="500" y="676" class="t c">Brain outside, hands inside</text>
+        <rect x="20" y="694" width="300" height="150" rx="10" class="f-green"/>
+        <text x="36" y="724" class="t">Trusted</text>
+        <text x="36" y="752" class="s">the orchestrator runs the</text>
+        <text x="36" y="776" class="s">agent loop and calls the LLM;</text>
+        <text x="36" y="800" class="s">only the Sandbox Manager</text>
+        <text x="36" y="824" class="s">creates sandboxes</text>
+        <path d="M322 769 L346 769 M338 761 L347 769 L338 777" class="arrow"/>
+        <rect x="350" y="694" width="300" height="150" rx="10" class="f-yellow"/>
+        <text x="366" y="724" class="t">The bridge</text>
+        <text x="366" y="752" class="s">the Sandbox Router brings</text>
+        <text x="366" y="776" class="s">commands in; the egress and</text>
+        <text x="366" y="800" class="s">tool gateways are the</text>
+        <text x="366" y="824" class="s">only ways out</text>
+        <path d="M652 769 L676 769 M668 761 L677 769 L668 777" class="arrow"/>
+        <rect x="680" y="694" width="300" height="150" rx="10" class="f-orange"/>
+        <text x="696" y="724" class="t">Untrusted</text>
+        <text x="696" y="752" class="s">tainted nodes that run</text>
+        <text x="696" y="776" class="s">only sandboxes; each</text>
+        <text x="696" y="800" class="s">sandbox only executes</text>
+        <text x="500" y="878" class="s c red">if a sandbox is fully taken over, the attacker gets a disposable box with no secrets in it</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The product team ships three agents at once. One writes and runs Python on a user's files, one clones a repo and runs its tests, and one fills in forms on the web. All three run code that nobody reviewed. So the design treats model-written code, public packages and user uploads as hostile. It also wants a ready sandbox in about a second or two, files that last for the whole session, and every action tied to a user, an agent and a session.</p>
+  <p>The security lead names seven ways out of a sandbox, and the design has a control for each one. The agent's "brain", the orchestrator, runs in a trusted place, calls the LLM and never runs model-written code. The "hands", the sandboxes, run on their own tainted nodes and only execute. The Sandbox Router and two gateways sit between them and the outside world. If a sandbox is taken over, the attacker gets a box with no secrets in it.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-walls">
+  <h2 class="ill-h">Pick the wall, then harden the pod anyway</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 840" role="img" aria-labelledby="s2t">
+      <title id="s2t">Four walls, weakest to strongest. Tier 0, hardened runc: a shared kernel, for code the company wrote and reviewed, never for model-written code. Tier 1, gVisor (runsc): a user-space kernel takes the system calls, for where Nitro Sandboxes aren't available. Tier 2, the default: a microVM per pod with its own kernel, Nitro Sandboxes or Kata with Firecracker, for all agent sandboxes. Tier 3: a microVM with no network at all, for pure computation such as an analysis of an uploaded CSV. One field picks the wall: runtimeClassName in the template. Nitro Sandboxes need Kubernetes 1.36 or later; keep gVisor ready as the fallback. The node pool: runs only sandboxes, tainted workload=sandbox:NoSchedule; a node IAM role with only what the kubelet and CNI need; IMDSv2 with a hop limit of 1, and 169.254.169.254 blocked; active sandboxes marked do-not-disrupt; its own subnets and security groups. The pod, hardened anyway: no ServiceAccount token and no RBAC; runs as non-root, user 1000; a read-only root filesystem and all capabilities dropped; the image pinned by digest, signed and scanned; limits of 2 CPUs, 4Gi of memory and 10Gi of ephemeral storage.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Four walls, weakest to strongest</text>
+        <rect x="20" y="200" width="231" height="240" rx="10" class="f-paper"/>
+        <text x="34" y="230" class="t">Tier 0</text>
+        <text x="34" y="258" class="s">hardened runc,</text>
+        <text x="34" y="282" class="s">a shared kernel</text>
+        <text x="34" y="310" class="s">for code the</text>
+        <text x="34" y="334" class="s">company wrote</text>
+        <text x="34" y="358" class="s">and reviewed</text>
+        <text x="34" y="392" class="s red">never for</text>
+        <text x="34" y="416" class="s red">model-written code</text>
+        <rect x="263" y="170" width="231" height="270" rx="10" class="f-blue"/>
+        <text x="277" y="200" class="t">Tier 1</text>
+        <text x="277" y="228" class="s">gVisor (runsc):</text>
+        <text x="277" y="252" class="s">a user-space kernel</text>
+        <text x="277" y="276" class="s">takes the syscalls</text>
+        <text x="277" y="310" class="s">for where Nitro</text>
+        <text x="277" y="334" class="s">Sandboxes aren't</text>
+        <text x="277" y="358" class="s">available</text>
+        <rect x="506" y="140" width="231" height="300" rx="10" class="f-green"/>
+        <text x="520" y="170" class="t">Tier 2 · default</text>
+        <text x="520" y="198" class="s">a microVM per pod,</text>
+        <text x="520" y="222" class="s">its own kernel:</text>
+        <text x="520" y="250" class="s">Nitro Sandboxes,</text>
+        <text x="520" y="274" class="s">or Kata with</text>
+        <text x="520" y="298" class="s">Firecracker</text>
+        <text x="520" y="332" class="s">for all agent</text>
+        <text x="520" y="356" class="s">sandboxes</text>
+        <rect x="749" y="110" width="231" height="330" rx="10" class="f-orange"/>
+        <text x="763" y="140" class="t">Tier 3</text>
+        <text x="763" y="168" class="s">a microVM with</text>
+        <text x="763" y="192" class="s">no network at all</text>
+        <text x="763" y="226" class="s">for pure</text>
+        <text x="763" y="250" class="s">computation, such</text>
+        <text x="763" y="274" class="s">as an analysis of</text>
+        <text x="763" y="298" class="s">an uploaded CSV</text>
+        <rect x="20" y="456" width="960" height="70" rx="10" class="f-paper"/>
+        <text x="500" y="484" class="s c">one field picks the wall: runtimeClassName in the template</text>
+        <text x="500" y="512" class="s c">Nitro Sandboxes need Kubernetes 1.36 or later; keep gVisor ready as the fallback</text>
+        <rect x="20" y="546" width="470" height="274" rx="10" class="f-blue"/>
+        <text x="36" y="576" class="t">The node pool</text>
+        <text x="36" y="606" class="s">runs only sandboxes, tainted</text>
+        <text x="36" y="630" class="s">workload=sandbox:NoSchedule</text>
+        <text x="36" y="656" class="s">a node IAM role with only what</text>
+        <text x="36" y="680" class="s">the kubelet and CNI need</text>
+        <text x="36" y="706" class="s">IMDSv2, hop limit 1, and</text>
+        <text x="36" y="730" class="s">169.254.169.254 blocked</text>
+        <text x="36" y="756" class="s">active sandboxes: do-not-disrupt</text>
+        <text x="36" y="782" class="s">its own subnets and security groups</text>
+        <rect x="510" y="546" width="470" height="274" rx="10" class="f-pink"/>
+        <text x="526" y="576" class="t">The pod, hardened anyway</text>
+        <text x="526" y="606" class="s">no ServiceAccount token, no RBAC</text>
+        <text x="526" y="632" class="s">runs as non-root, user 1000</text>
+        <text x="526" y="658" class="s">a read-only root filesystem,</text>
+        <text x="526" y="682" class="s">all capabilities dropped</text>
+        <text x="526" y="708" class="s">image pinned by digest,</text>
+        <text x="526" y="732" class="s">signed and scanned</text>
+        <text x="526" y="758" class="s">limits: 2 CPUs, 4Gi memory,</text>
+        <text x="526" y="782" class="s">10Gi ephemeral storage</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The design picks a wall by what a workload runs, not by taste. A hardened container still shares the node's kernel, so it is only for code the company wrote and reviewed. gVisor puts a kernel in user space between the code and the host. The default is a microVM per pod with its own guest kernel, which on EKS means Nitro Sandboxes, with Kata and Firecracker as the portable choice. Code that never needs the network gets a microVM with no network device at all. One field in the template, <code>runtimeClassName</code>, picks the tier.</p>
+  <p>Sandboxes run on their own tainted nodes, and nothing else may land there. The node's IAM role holds only what the kubelet and the CNI need, and the metadata address is blocked. The pod is hardened as if the microVM weren't there. It has no ServiceAccount token, runs as a non-root user with a read-only root filesystem, and has hard limits on CPU, memory and disk. Then a failure in one layer doesn't hand over everything.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-lifecycle">
+  <h2 class="ill-h">A sandbox's life, from blueprint to deletion</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 760" role="img" aria-labelledby="s3t">
+      <title id="s3t">Pay the start-up cost before anyone asks. The first prototype booted a fresh pod per session, and agents waited 8 to 40 seconds. 1, Template: one per kind, python-untrusted, node-untrusted, browser and compute-only; agents can't change it. 2, Warm pool: N sandboxes booted, with the image pulled and the volume ready; 20 in the example, scaled by an HPA. 3, Claim: one per session, made by the Sandbox Manager; a ready sandbox in about a second, and the pool boots a replacement. 4, Active: commands and files go through the Sandbox Router. 5, Paused: the compute is freed and the workspace kept, resumed on the next request. 6, Deleted: at the end of the session or at shutdownTime, 2 hours at most in the example; the pod and the volume go, and nothing is reused. Size the pool from arrivals: 5 starts a second times 10 seconds to boot a replacement is about 50 warm sandboxes, plus headroom. An empty pool degrades: the claim falls back to a cold start with "preparing your environment", and you alert when that fallback rate rises.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Pay the start-up cost before anyone asks</text>
+        <text x="500" y="108" class="s c red">the first prototype booted a fresh pod per session: agents waited 8 to 40 seconds</text>
+        <rect x="20" y="130" width="290" height="200" rx="10" class="f-paper"/>
+        <text x="36" y="160" class="t">1 · Template</text>
+        <text x="36" y="190" class="s">one per kind:</text>
+        <text x="36" y="214" class="s">python-untrusted,</text>
+        <text x="36" y="238" class="s">node-untrusted,</text>
+        <text x="36" y="262" class="s">browser, compute-only</text>
+        <text x="36" y="296" class="s">agents can't change it</text>
+        <path d="M312 230 L351 230 M343 222 L352 230 L343 238" class="arrow"/>
+        <rect x="355" y="130" width="290" height="200" rx="10" class="f-blue"/>
+        <text x="371" y="160" class="t">2 · Warm pool</text>
+        <text x="371" y="190" class="s">N sandboxes booted,</text>
+        <text x="371" y="214" class="s">image pulled,</text>
+        <text x="371" y="238" class="s">volume ready</text>
+        <text x="371" y="272" class="s">20 in the example,</text>
+        <text x="371" y="296" class="s">scaled by an HPA</text>
+        <path d="M647 230 L686 230 M678 222 L687 230 L678 238" class="arrow"/>
+        <rect x="690" y="130" width="290" height="200" rx="10" class="f-green"/>
+        <text x="706" y="160" class="t">3 · Claim</text>
+        <text x="706" y="190" class="s">one per session, made</text>
+        <text x="706" y="214" class="s">by the Sandbox Manager</text>
+        <text x="706" y="248" class="s">a ready sandbox in</text>
+        <text x="706" y="272" class="s">about a second; the pool</text>
+        <text x="706" y="296" class="s">boots a replacement</text>
+        <path d="M835 332 L835 350 L165 350 L165 366 M157 358 L165 367 L173 358" class="arrow"/>
+        <rect x="20" y="370" width="290" height="200" rx="10" class="f-yellow"/>
+        <text x="36" y="400" class="t">4 · Active</text>
+        <text x="36" y="430" class="s">commands and files</text>
+        <text x="36" y="454" class="s">go through the</text>
+        <text x="36" y="478" class="s">Sandbox Router</text>
+        <path d="M312 470 L351 470 M343 462 L352 470 L343 478" class="arrow"/>
+        <rect x="355" y="370" width="290" height="200" rx="10" class="f-paper"/>
+        <text x="371" y="400" class="t">5 · Paused</text>
+        <text x="371" y="430" class="s">compute freed,</text>
+        <text x="371" y="454" class="s">workspace kept,</text>
+        <text x="371" y="478" class="s">resumed on the</text>
+        <text x="371" y="502" class="s">next request</text>
+        <path d="M647 470 L686 470 M678 462 L687 470 L678 478" class="arrow"/>
+        <rect x="690" y="370" width="290" height="200" rx="10" class="f-pink"/>
+        <text x="706" y="400" class="t">6 · Deleted</text>
+        <text x="706" y="430" class="s">at the end, or at</text>
+        <text x="706" y="454" class="s">shutdownTime (2 hours</text>
+        <text x="706" y="478" class="s">at most in the example)</text>
+        <text x="706" y="512" class="s">pod and volume go,</text>
+        <text x="706" y="536" class="s">nothing is reused</text>
+        <rect x="20" y="590" width="470" height="150" rx="10" class="f-orange"/>
+        <text x="36" y="620" class="t">Size the pool from arrivals</text>
+        <text x="36" y="652" class="s">5 starts a second × 10 seconds</text>
+        <text x="36" y="676" class="s">to boot a replacement</text>
+        <text x="36" y="706" class="s">≈ 50 warm sandboxes, plus headroom</text>
+        <rect x="510" y="590" width="470" height="150" rx="10" class="f-paper"/>
+        <text x="526" y="620" class="t">An empty pool degrades</text>
+        <text x="526" y="652" class="s">the claim falls back to a cold start:</text>
+        <text x="526" y="676" class="s">"preparing your environment"</text>
+        <text x="526" y="706" class="s">alert when that fallback rate rises</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The first prototype made a fresh pod for each session, and agents waited 8 to 40 seconds for image pulls and microVM boots. The fix is to pay that cost before anyone asks. The platform team owns one template for each kind of sandbox, and agents can't change it. A warm pool keeps a number of sandboxes from each template booted and ready. When a session starts, the Sandbox Manager makes a claim, and the controller hands over a ready sandbox in about a second.</p>
+  <p>While a session runs, its commands and files go through the Sandbox Router. An idle session can be paused to free the compute, and its workspace stays. The claim sets a hard end time, and at the end the sandbox, its pod and its volume are deleted. The pool only has to cover the claims that arrive while replacements boot: 5 starts a second and 10 seconds to boot means about 50 warm sandboxes. If the pool runs dry, a session gets a slower cold start instead of an error.</p>
+  {{step3}}
+</section>
+<section class="ill-sec" id="ill-way-out">
+  <h2 class="ill-h">One way out, with no secrets inside</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 920" role="img" aria-labelledby="s4t">
+      <title id="s4t">Default deny, and exactly one way out. The sandbox may reach DNS and the egress gateway, and only the Router may reach it. Blocked: other sandboxes and pods, the Kubernetes API server, IMDS at 169.254.169.254, the VPC's private ranges and the internet directly. The egress gateway, on port 3128, is the only way out: a per-session host allowlist such as pypi.org, every request logged, and a Cilium toFQDNs policy as the ceiling. A curl of the user's spreadsheet to a pastebin has nowhere to go. Secrets never enter the sandbox: 1, the sandbox holds GITHUB_TOKEN=placeholder; 2, the request goes out through the egress gateway; 3, may this session reach api.github.com?; 4, the broker issues a token for one repo, for an hour; 5, the gateway swaps in the real token and sends it on. What an attacker can read: the word "placeholder". Tools have their own front door: preferred, the orchestrator calls tools through the MCP gateway with the user's identity; from inside, a short-lived session token, useless anywhere else; the gateway checks which tools, read the metrics API yes, delete a Jira project no; risky actions wait for the user. Files in, results out: the orchestrator copies files into /workspace through the Router; all state is on the session's workspace volume; results are scanned, then stored for the user; large outputs get a pre-signed URL for one object, valid for minutes; never shared storage, no EFS, no shared PVC, no hostPath.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Default deny, and exactly one way out</text>
+        <rect x="20" y="100" width="330" height="180" rx="10" class="f-pink"/>
+        <text x="36" y="130" class="t">Blocked</text>
+        <text x="36" y="160" class="s">other sandboxes and pods</text>
+        <text x="36" y="184" class="s">the Kubernetes API server</text>
+        <text x="36" y="208" class="s">IMDS, 169.254.169.254</text>
+        <text x="36" y="232" class="s">the VPC's private ranges</text>
+        <text x="36" y="256" class="s">the internet, directly</text>
+        <path d="M378 190 L354 190 M362 182 L353 190 L362 198" class="arrow"/>
+        <g class="cross"><path d="M358 178 L374 202 M374 178 L358 202"/></g>
+        <rect x="380" y="110" width="240" height="160" rx="10" class="f-orange"/>
+        <text x="500" y="146" class="t c">Sandbox</text>
+        <text x="500" y="180" class="s c">may reach: DNS and</text>
+        <text x="500" y="204" class="s c">the egress gateway</text>
+        <text x="500" y="238" class="s c">in: only the Router</text>
+        <path d="M622 190 L646 190 M638 182 L647 190 L638 198" class="arrow"/>
+        <rect x="650" y="100" width="330" height="180" rx="10" class="f-green"/>
+        <text x="666" y="130" class="t">Egress gateway</text>
+        <text x="666" y="160" class="s">port 3128, the only way out</text>
+        <text x="666" y="184" class="s">a per-session host allowlist,</text>
+        <text x="666" y="208" class="s">such as pypi.org</text>
+        <text x="666" y="232" class="s">every request logged</text>
+        <text x="666" y="256" class="s">Cilium toFQDNs: the ceiling</text>
+        <text x="500" y="310" class="s c red">a curl of the user's spreadsheet to a pastebin has nowhere to go</text>
+        <text x="500" y="356" class="t c">Secrets never enter the sandbox</text>
+        <rect x="20" y="376" width="180" height="150" rx="8" class="f-paper"/>
+        <text x="34" y="406" class="t">1</text>
+        <text x="34" y="436" class="s">the sandbox holds</text>
+        <text x="34" y="460" class="s">GITHUB_TOKEN=</text>
+        <text x="34" y="484" class="s">placeholder</text>
+        <rect x="215" y="376" width="180" height="150" rx="8" class="f-blue"/>
+        <text x="229" y="406" class="t">2</text>
+        <text x="229" y="436" class="s">the request goes</text>
+        <text x="229" y="460" class="s">out through the</text>
+        <text x="229" y="484" class="s">egress gateway</text>
+        <rect x="410" y="376" width="180" height="150" rx="8" class="f-yellow"/>
+        <text x="424" y="406" class="t">3</text>
+        <text x="424" y="436" class="s">may this session</text>
+        <text x="424" y="460" class="s">reach</text>
+        <text x="424" y="484" class="s">api.github.com?</text>
+        <rect x="605" y="376" width="180" height="150" rx="8" class="f-green"/>
+        <text x="619" y="406" class="t">4</text>
+        <text x="619" y="436" class="s">the broker issues</text>
+        <text x="619" y="460" class="s">a token for one</text>
+        <text x="619" y="484" class="s">repo, for an hour</text>
+        <rect x="800" y="376" width="180" height="150" rx="8" class="f-orange"/>
+        <text x="814" y="406" class="t">5</text>
+        <text x="814" y="436" class="s">the gateway swaps</text>
+        <text x="814" y="460" class="s">in the real token</text>
+        <text x="814" y="484" class="s">and sends it on</text>
+        <text x="500" y="556" class="s c red">what an attacker can read: the word "placeholder"</text>
+        <rect x="20" y="580" width="470" height="320" rx="10" class="f-blue"/>
+        <text x="36" y="612" class="t">Tools: their own front door</text>
+        <text x="36" y="644" class="s">preferred: the orchestrator calls</text>
+        <text x="36" y="668" class="s">tools through the MCP gateway,</text>
+        <text x="36" y="692" class="s">with the user's identity</text>
+        <text x="36" y="722" class="s">from inside: a short-lived session</text>
+        <text x="36" y="746" class="s">token, useless anywhere else</text>
+        <text x="36" y="776" class="s">the gateway checks which tools:</text>
+        <text x="36" y="800" class="s">read the metrics API: yes;</text>
+        <text x="36" y="824" class="s">delete a Jira project: no</text>
+        <text x="36" y="858" class="s red">risky actions wait for the user</text>
+        <rect x="510" y="580" width="470" height="320" rx="10" class="f-paper"/>
+        <text x="526" y="612" class="t">Files in, results out</text>
+        <text x="526" y="644" class="s">in: the orchestrator copies files</text>
+        <text x="526" y="668" class="s">into /workspace via the Router</text>
+        <text x="526" y="696" class="s">during: all state on the session's</text>
+        <text x="526" y="720" class="s">workspace volume</text>
+        <text x="526" y="748" class="s">out: results are scanned, then</text>
+        <text x="526" y="772" class="s">stored for the user</text>
+        <text x="526" y="800" class="s">large outputs: a pre-signed URL</text>
+        <text x="526" y="824" class="s">for one object, valid for minutes</text>
+        <text x="526" y="858" class="s red">never shared storage: no EFS,</text>
+        <text x="526" y="882" class="s red">no shared PVC, no hostPath</text>
+      </g>
+    </svg>
+  </figure>
+  <p>In testing, a prompt injection on a web page told the browser agent to send the user's spreadsheet to a pastebin, and with the default network it worked. So the sandbox namespace denies all traffic. A sandbox may reach DNS and the egress gateway, and only the Sandbox Router may reach it. The gateway is an HTTP(S) proxy that checks each host against the session's allowlist and logs every request. A Cilium <code>toFQDNs</code> policy on the gateway limits which domains it can ever reach.</p>
+  <p>Secrets stay outside. The sandbox holds only a placeholder, and the gateway swaps in a real, short-lived credential on the way out, such as a GitHub token for one repo that expires in an hour. The orchestrator calls tools through the MCP gateway with the user's identity, and risky actions wait for the user to approve them. Files go in and results come out through the Router's file API, and results are scanned first. Shared storage is never mounted, because it would be a path between sessions.</p>
+  {{step4}}
+</section>
+<section class="ill-sec" id="ill-run">
+  <h2 class="ill-h">Limits, an audit trail, failure drills and the plan</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 920" role="img" aria-labelledby="s5t">
+      <title id="s5t">Limits, from the inside out. A week into the beta, someone ran a crypto-miner, and one tenant opened 3,000 sessions. Per sandbox: CPU, memory, disk, PIDs, /tmp and a hard end time. Per session: egress bytes, request rate and an LLM token budget. Per tenant: a quota and a limit on active sessions. Large tenants get their own warm pool. One query for an audit: every record carries the session ID. Who: user, tenant, agent and template. What ran: commands and file moves. What it reached: every egress request, and each credential by ID only. What it did elsewhere: tool calls and approvals. Denied requests are logged at full detail, the clearest sign of an injection. When a box fails: warm pool empty, a cold start, an alert, and the HPA grows the pool; sandbox node lost, a new sandbox with the last /workspace checkpoint; egress gateway down, it fails closed, with several replicas, a PDB and zone spread; credential broker down, a clear error and cached short-lived credentials; sandbox controller down, running sandboxes keep going and new ones wait; no Nitro Sandbox capacity, several instance types and gVisor as the fallback. Ship it in four phases: 1 the boundary, the node pool, microVMs, warm pools and no egress, shipping the data-analysis agent on compute-only; 2 the way out, the egress gateway, the Router and the audit, shipping the coding agent; 3 credentials, the broker, the MCP gateway, approvals and tools, shipping the browser agent; 4 hardening, escape drills in CI, tenant warm pools, pause and resume, and checkpointing.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="470" height="310" rx="10" class="f-orange"/>
+        <text x="36" y="52" class="t">Limits, from the inside out</text>
+        <text x="36" y="82" class="s red">a week into the beta: a crypto-miner,</text>
+        <text x="36" y="106" class="s red">and 3,000 sessions from one tenant</text>
+        <text x="36" y="140" class="s">per sandbox: CPU, memory, disk,</text>
+        <text x="36" y="164" class="s">PIDs, /tmp, a hard end time</text>
+        <text x="36" y="196" class="s">per session: egress bytes, request</text>
+        <text x="36" y="220" class="s">rate, an LLM token budget</text>
+        <text x="36" y="252" class="s">per tenant: a quota and a limit</text>
+        <text x="36" y="276" class="s">on active sessions</text>
+        <text x="36" y="308" class="s">large tenants: their own warm pool</text>
+        <rect x="510" y="20" width="470" height="310" rx="10" class="f-blue"/>
+        <text x="526" y="52" class="t">One query for an audit</text>
+        <text x="526" y="82" class="s">every record carries the session ID</text>
+        <text x="526" y="114" class="s">who: user, tenant, agent, template</text>
+        <text x="526" y="140" class="s">what ran: commands and file moves</text>
+        <text x="526" y="166" class="s">what it reached: every egress</text>
+        <text x="526" y="190" class="s">request, each credential by ID only</text>
+        <text x="526" y="216" class="s">what it did elsewhere: tool calls</text>
+        <text x="526" y="240" class="s">and approvals</text>
+        <text x="526" y="276" class="s red">denied requests at full detail:</text>
+        <text x="526" y="300" class="s red">the clearest sign of an injection</text>
+        <text x="500" y="376" class="t c">When a box fails</text>
+        <rect x="20" y="392" width="400" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="418" class="s">warm pool empty</text>
+        <rect x="430" y="392" width="550" height="40" rx="6" class="f-paper"/>
+        <text x="446" y="418" class="s">a cold start, an alert, and the HPA grows the pool</text>
+        <rect x="20" y="438" width="400" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="464" class="s">sandbox node lost</text>
+        <rect x="430" y="438" width="550" height="40" rx="6" class="f-paper"/>
+        <text x="446" y="464" class="s">a new sandbox, the last /workspace checkpoint</text>
+        <rect x="20" y="484" width="400" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="510" class="s">egress gateway down</text>
+        <rect x="430" y="484" width="550" height="40" rx="6" class="f-paper"/>
+        <text x="446" y="510" class="s">fails closed; several replicas, PDB, zone spread</text>
+        <rect x="20" y="530" width="400" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="556" class="s">credential broker down</text>
+        <rect x="430" y="530" width="550" height="40" rx="6" class="f-paper"/>
+        <text x="446" y="556" class="s">a clear error; cached short-lived credentials</text>
+        <rect x="20" y="576" width="400" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="602" class="s">sandbox controller down</text>
+        <rect x="430" y="576" width="550" height="40" rx="6" class="f-paper"/>
+        <text x="446" y="602" class="s">running sandboxes keep going; new ones wait</text>
+        <rect x="20" y="622" width="400" height="40" rx="6" class="f-pink"/>
+        <text x="36" y="648" class="s">no Nitro Sandbox capacity</text>
+        <rect x="430" y="622" width="550" height="40" rx="6" class="f-paper"/>
+        <text x="446" y="648" class="s">several instance types; gVisor as the fallback</text>
+        <text x="500" y="712" class="t c">Ship it in four phases</text>
+        <rect x="20" y="730" width="225" height="170" rx="10" class="f-paper"/>
+        <text x="34" y="760" class="t">1 · The boundary</text>
+        <text x="34" y="790" class="s">node pool, microVMs,</text>
+        <text x="34" y="814" class="s">warm pools, no egress</text>
+        <text x="34" y="846" class="s">ships: data analysis,</text>
+        <text x="34" y="870" class="s">compute-only</text>
+        <rect x="265" y="730" width="225" height="170" rx="10" class="f-blue"/>
+        <text x="279" y="760" class="t">2 · The way out</text>
+        <text x="279" y="790" class="s">egress gateway,</text>
+        <text x="279" y="814" class="s">Router, audit</text>
+        <text x="279" y="846" class="s">ships: the coding</text>
+        <text x="279" y="870" class="s">agent</text>
+        <rect x="510" y="730" width="225" height="170" rx="10" class="f-green"/>
+        <text x="524" y="760" class="t">3 · Credentials</text>
+        <text x="524" y="790" class="s">broker, MCP gateway,</text>
+        <text x="524" y="814" class="s">approvals, tools</text>
+        <text x="524" y="846" class="s">ships: the browser</text>
+        <text x="524" y="870" class="s">agent</text>
+        <rect x="755" y="730" width="225" height="170" rx="10" class="f-yellow"/>
+        <text x="769" y="760" class="t">4 · Hardening</text>
+        <text x="769" y="790" class="s">escape drills in CI,</text>
+        <text x="769" y="814" class="s">tenant warm pools,</text>
+        <text x="769" y="838" class="s">pause and resume,</text>
+        <text x="769" y="862" class="s">checkpointing</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A week into the beta, someone ran a crypto-miner and one tenant opened 3,000 sessions at once, which emptied the warm pool for everyone else. The limits work from the inside out. Each sandbox has CPU, memory, disk and PID limits and a hard end time. Each session has an egress byte budget and an LLM token budget. Each tenant has a quota and a cap on active sessions, and large tenants get their own warm pool. Every record carries the session ID, so one query shows everything a session did.</p>
+  <p>Before launch, the on-call team walks through what happens when each part fails. If the egress gateway goes down, sandboxes lose their way out, which is the right failure. Running sandboxes keep going if the controller is down, and gVisor is the fallback if Nitro Sandbox capacity runs short. The rollout ships in four phases: the boundary first with no egress at all, then the way out, then credentials and tools, and hardening last. Each of the first three phases ships one more agent.</p>
+  {{step5}}
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Sandbox</dt><dd>A short-lived, single-use place where one session of one user runs untrusted code.</dd>
+    <dt>Prompt injection</dt><dd>Text hidden in a web page, an email or a README that asks the agent to do something its user didn't ask for.</dd>
+    <dt>microVM</dt><dd>A small virtual machine with its own guest kernel, behind a hardware boundary. Nitro Sandboxes and Kata with Firecracker run one per pod.</dd>
+    <dt>gVisor</dt><dd>A kernel that runs in user space and takes the system calls, so the code doesn't talk to the host kernel.</dd>
+    <dt>IMDS</dt><dd>The instance metadata service at <code>169.254.169.254</code>. It hands out the node role's credentials to anything that can reach it.</dd>
+    <dt>Warm pool and claim</dt><dd>A warm pool keeps sandboxes booted and ready. A claim takes one of them for a session.</dd>
+    <dt>Egress gateway</dt><dd>The proxy that is a sandbox's only way out. It checks the allowlist, adds real credentials and logs every request.</dd>
+    <dt>MCP gateway</dt><dd>The front door for tools. It maps a session to its user and agent and decides which tools they may call.</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>Treat model-written code, public packages and user uploads as hostile, and give every session its own sandbox.</li>
+    <li>Run sandboxes in a microVM with its own kernel, on nodes that run nothing else, and harden the pod anyway.</li>
+    <li>Keep warm pools booted, so a session gets a ready sandbox in about a second.</li>
+    <li>Deny all traffic except one egress gateway, and keep real secrets outside the sandbox.</li>
+    <li>Tie every command, tool call and request to one session ID, and ship the platform in phases.</li>
+  </ul>
+</section>

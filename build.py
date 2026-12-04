@@ -535,6 +535,13 @@ GUIDES = {
         ("How does a pod reach a managed service, and how does the data reach the GPUs?", 2),
         ("Where are the tool-by-tool answers, the prices and the details?", 8, "Appendices: tools, prices and details"),
     ],
+    "design-sandboxing": [
+        ("What must a sandbox never let out, and which parts make up the platform?", 3),
+        ("Which wall goes around untrusted code, and where does the pod run?", 2),
+        "How does a session get a ready sandbox in about a second?",
+        ("How does a sandbox reach the outside, use secrets and tools, and move files?", 4),
+        ("How do you stop abuse, see what a session did, and roll the platform out?", 4),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
