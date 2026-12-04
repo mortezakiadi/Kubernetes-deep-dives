@@ -563,6 +563,13 @@ GUIDES = {
         ("How do weights, probabilities and rewards keep up with a much larger model?", 3),
         ("How does a run stay healthy for thousands of steps, survive failures, and get rolled out?", 3),
     ],
+    "design-long-horizon": [
+        ("Why does one pass/fail at the end teach a long task so little?", 2),
+        ("How is a long run stored, and how does each turn get its own credit?", 2),
+        ("How do branches and extra rewards add signal without being gamed?", 2),
+        ("How does the model keep finding solutions, and how do you know a success is real?", 2),
+        ("How do you handle long contexts, run the services, measure progress and roll it out?", 4),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}

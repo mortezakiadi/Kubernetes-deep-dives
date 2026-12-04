@@ -1,0 +1,446 @@
+<!-- The roadmap page for design 08: the whole story in pictures. Every number comes from the design itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>Some tasks need many decisions in a row, like an 80-turn software fix, a multi-hour research task or a long proof. Often the only reliable signal is one pass/fail at the very end. The trajectory is what gets stored, but the turn is what gets the credit. Every trajectory is recorded turn by turn, with environment snapshots at chosen points, so it can be replayed and branched. Feedback moves from one shared advantage per episode toward per-turn values from branching. Curricula start near the goal and move the start back. Verification comes in layers, because the longer the task, the more ways a model has to look successful without being so.</p>
+</section>
+<section class="ill-sec" id="ill-blame">
+  <h2 class="ill-h">One bit at the end of a long task</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 940" role="img" aria-labelledby="r1t">
+      <title id="r1t">One pass/fail at the end of 40–120 turns. A coding agent works on real repository issues: read the issue, explore files, reproduce the bug, try a fix, run tests, revise, submit. The reward is whether hidden tests pass at the end. After RL with trajectory-level GRPO the agent improves on short issues but not on long ones: it submits early and rarely recovers from a wrong first hypothesis. On a failed episode every turn, including the excellent ones, gets the same negative signal. Four problems grow with the number of decisions. Sparse rewards: one bit at the end of hundreds of decisions; at a 5% success rate most groups of attempts are all failures and give no signal at all. Credit assignment: the same advantage on every token spreads the signal thinly over good and bad decisions. Exploration: a long task can fail in many more ways than it can succeed, and habits like submitting early reinforce themselves. Verification: final checks see only the end state, and a long task has more ways to fake one, such as editing tests, deleting failing code or claiming success. Together they give high-variance gradients that need more samples per useful update. Two numbers to watch: success rate against the number of turns a task needs, and the share of zero-variance groups where every attempt failed or every one succeeded.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">One pass/fail at the end of 40–120 turns</text>
+        <rect x="20" y="92" width="128" height="70" rx="8" class="f-blue"/>
+        <text x="84" y="122" class="s c">read the</text>
+        <text x="84" y="146" class="s c">issue</text>
+        <rect x="158" y="92" width="128" height="70" rx="8" class="f-blue"/>
+        <text x="222" y="122" class="s c">explore</text>
+        <text x="222" y="146" class="s c">files</text>
+        <rect x="296" y="92" width="128" height="70" rx="8" class="f-green"/>
+        <text x="360" y="122" class="s c">reproduce</text>
+        <text x="360" y="146" class="s c">the bug</text>
+        <rect x="434" y="92" width="128" height="70" rx="8" class="f-green"/>
+        <text x="498" y="133" class="s c">try a fix</text>
+        <rect x="572" y="92" width="128" height="70" rx="8" class="f-yellow"/>
+        <text x="636" y="133" class="s c">run tests</text>
+        <rect x="710" y="92" width="128" height="70" rx="8" class="f-yellow"/>
+        <text x="774" y="133" class="s c">revise</text>
+        <rect x="848" y="92" width="128" height="70" rx="8" class="f-orange"/>
+        <text x="912" y="133" class="s c">submit</text>
+        <text x="500" y="192" class="s c">the reward: do the hidden tests pass at the end? one bit for the whole episode</text>
+        <text x="500" y="228" class="s c red">after trajectory-level GRPO: better on short issues, not on long ones</text>
+        <text x="500" y="254" class="s c red">it submits early and rarely recovers from a wrong first hypothesis</text>
+        <text x="500" y="290" class="s c">on a failed episode every turn, the excellent ones too, gets the same negative signal</text>
+        <rect x="24" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="64" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="104" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="144" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="184" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="224" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="264" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="304" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="344" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="384" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="424" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="464" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="504" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="544" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="584" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="624" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="664" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="704" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="744" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="784" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="824" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="864" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="904" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="944" y="306" width="32" height="30" rx="4" class="f-pink"/>
+        <text x="500" y="392" class="t c">Four problems that grow with the number of decisions</text>
+        <rect x="20" y="412" width="470" height="140" rx="10" class="f-blue"/>
+        <text x="36" y="442" class="t">Sparse rewards</text>
+        <text x="36" y="472" class="s">one bit at the end of hundreds of decisions;</text>
+        <text x="36" y="496" class="s">at a 5% success rate most groups are all</text>
+        <text x="36" y="520" class="s">failures and give no signal at all</text>
+        <rect x="510" y="412" width="470" height="140" rx="10" class="f-yellow"/>
+        <text x="526" y="442" class="t">Credit assignment</text>
+        <text x="526" y="472" class="s">the same advantage on every token spreads</text>
+        <text x="526" y="496" class="s">the signal thin over good and bad decisions;</text>
+        <text x="526" y="520" class="s">less signal per decision as the task grows</text>
+        <rect x="20" y="568" width="470" height="140" rx="10" class="f-green"/>
+        <text x="36" y="598" class="t">Exploration</text>
+        <text x="36" y="628" class="s">far more ways to fail than to succeed;</text>
+        <text x="36" y="652" class="s">random tries rarely find a full solution, and</text>
+        <text x="36" y="676" class="s">habits like submitting early feed themselves</text>
+        <rect x="510" y="568" width="470" height="140" rx="10" class="f-orange"/>
+        <text x="526" y="598" class="t">Verification</text>
+        <text x="526" y="628" class="s">final checks see only the end state, and a</text>
+        <text x="526" y="652" class="s">long task has more ways to fake one: edit</text>
+        <text x="526" y="676" class="s">tests, delete failing code, claim success</text>
+        <text x="500" y="746" class="s c red">all four add up to high-variance gradients: more samples for each useful update</text>
+        <text x="500" y="792" class="t c">Two numbers to watch</text>
+        <rect x="20" y="812" width="470" height="110" rx="10" class="f-paper"/>
+        <text x="36" y="842" class="t">Success by horizon</text>
+        <text x="36" y="872" class="s">success rate against the turns a task needs;</text>
+        <text x="36" y="896" class="s">the goal is to flatten the drop-off</text>
+        <rect x="510" y="812" width="470" height="110" rx="10" class="f-paper"/>
+        <text x="526" y="842" class="t">Zero-variance groups</text>
+        <text x="526" y="872" class="s">groups where every attempt failed, or every</text>
+        <text x="526" y="896" class="s">one succeeded: the clearest early sign</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The team trains a coding agent on real repository issues. A successful episode usually runs 40 to 120 turns: read the issue, explore files, reproduce the bug, try a fix, run tests, revise and submit. The reward is whether hidden tests pass at the end. After RL with trajectory-level GRPO, the agent gets better on short issues but not on long ones. It learns to submit early and rarely recovers from a wrong first hypothesis. On a failed episode, its excellent turns get the same negative signal as its bad ones.</p>
+  <p>Four problems that are minor on short tasks take over on long ones. The reward is one bit after hundreds of decisions, so at a 5% success rate most groups are all failures and teach nothing. The same advantage on every token spreads the signal thin. A long task has many more ways to fail than to succeed, and more ways to fake success at the end. Together they make the gradient noisy. So the platform watches success against the number of turns a task needs, and the share of groups where every attempt ended the same way.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-credit">
+  <h2 class="ill-h">Store the trajectory, credit the turn</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1090" role="img" aria-labelledby="r2t">
+      <title id="r2t">Store the trajectory, credit the turn. A researcher wants to restart 1,000 failed episodes from turn 30, but the trajectories were stored as flat text and the environments are gone, so nothing can be replayed. Every turn is recorded: the model's output (reasoning and an action), the environment's response, metadata (tokens, policy version, latency) and per-token log-probabilities for corrections later. The environment's state is snapshotted at selected branch points: turns where the choice is uncertain (high entropy), turns with an important action such as the first edit or a test run, or evenly spaced turns as a fallback. The same snapshot, seed and actions must give the same observations. The final reward and every check are stored, each with its verifier version. Credit assignment is a ladder of methods. On a failed 90-turn episode the first 30 turns were a careful, correct diagnosis, turn 31 applied the wrong fix and the rest was flailing; trajectory-level RL punishes all 90 turns equally. From cheapest to most precise: trajectory-level, one advantage for every token, unbiased and high variance; turn-level rewards, verifiable or judged rewards per turn plus the outcome; Monte Carlo branches, the value after a turn minus the value before it, from k continuations; learned critics and process reward models, cheap once trained but able to drift and be exploited; hybrids, where branches on a sample train and keep checking the cheaper model. VinePPO found that learned value networks barely beat random at ranking alternative reasoning steps, while Monte Carlo estimates trained faster and generalized better.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Store the trajectory, credit the turn</text>
+        <text x="500" y="106" class="s c red">restart 1,000 failed episodes from turn 30? they were stored as flat text,</text>
+        <text x="500" y="132" class="s c red">the environments are gone, and nothing can be replayed</text>
+        <text x="20" y="176" class="t">Every turn is recorded</text>
+        <rect x="20" y="192" width="225" height="110" rx="10" class="f-blue"/>
+        <text x="34" y="222" class="t">Output</text>
+        <text x="34" y="252" class="s">reasoning and an</text>
+        <text x="34" y="276" class="s">action (a tool call)</text>
+        <rect x="265" y="192" width="225" height="110" rx="10" class="f-green"/>
+        <text x="279" y="222" class="t">Observation</text>
+        <text x="279" y="252" class="s">what the environment</text>
+        <text x="279" y="276" class="s">answered</text>
+        <rect x="510" y="192" width="225" height="110" rx="10" class="f-yellow"/>
+        <text x="524" y="222" class="t">Metadata</text>
+        <text x="524" y="252" class="s">tokens, policy</text>
+        <text x="524" y="276" class="s">version, latency</text>
+        <rect x="755" y="192" width="225" height="110" rx="10" class="f-orange"/>
+        <text x="769" y="222" class="t">Log-probs</text>
+        <text x="769" y="252" class="s">per token, for</text>
+        <text x="769" y="276" class="s">corrections later</text>
+        <text x="20" y="350" class="t">Snapshots at branch points</text>
+        <rect x="40" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="80" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="120" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="160" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="200" y="370" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="240" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="280" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="320" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="360" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="400" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="440" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="480" y="370" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="520" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="560" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="600" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="640" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="680" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="720" y="370" width="32" height="30" rx="4" class="f-pink"/>
+        <rect x="760" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="800" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="840" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="880" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <rect x="920" y="370" width="32" height="30" rx="4" class="f-paper"/>
+        <text x="216" y="430" class="s c">an uncertain choice</text>
+        <text x="496" y="430" class="s c">the first edit</text>
+        <text x="736" y="430" class="s c">a test run</text>
+        <text x="500" y="468" class="s c">at chosen turns the filesystem, process or VM state is saved cheaply, to restart from there</text>
+        <text x="500" y="494" class="s c">the same snapshot, seed and actions must give the same observations</text>
+        <text x="500" y="520" class="s c">plus the final reward and every check, each tagged with its verifier version</text>
+        <text x="500" y="584" class="t c">Credit assignment: a ladder of methods</text>
+        <text x="500" y="614" class="s c red">a failed 90-turn episode: 30 careful, correct turns of diagnosis, then the wrong fix at turn 31</text>
+        <text x="500" y="640" class="s c red">trajectory-level RL punishes all 90 turns equally</text>
+        <rect x="20" y="660" width="300" height="44" rx="6" class="f-green"/>
+        <text x="36" y="689" class="s">turns 1–30: the diagnosis</text>
+        <rect x="330" y="660" width="40" height="44" rx="6" class="f-pink"/>
+        <text x="350" y="689" class="s c">31</text>
+        <rect x="380" y="660" width="600" height="44" rx="6" class="f-paper"/>
+        <text x="396" y="689" class="s">turns 32–90: flailing</text>
+        <text x="500" y="740" class="s c">from cheapest to most precise</text>
+        <rect x="20" y="756" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="785" class="s">Trajectory-level</text>
+        <rect x="330" y="756" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="785" class="s">one advantage for every token: unbiased, high variance</text>
+        <rect x="20" y="808" width="300" height="44" rx="6" class="f-green"/>
+        <text x="36" y="837" class="s">Turn-level rewards</text>
+        <rect x="330" y="808" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="837" class="s">verifiable or judged rewards per turn, plus the outcome</text>
+        <rect x="20" y="860" width="300" height="44" rx="6" class="f-yellow"/>
+        <text x="36" y="889" class="s">Monte Carlo branches</text>
+        <rect x="330" y="860" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="889" class="s">value after a turn minus value before, from k continuations</text>
+        <rect x="20" y="912" width="300" height="44" rx="6" class="f-orange"/>
+        <text x="36" y="941" class="s">Learned critics, PRMs</text>
+        <rect x="330" y="912" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="941" class="s">cheap once trained, but they drift and can be exploited</text>
+        <rect x="20" y="964" width="300" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="993" class="s">Hybrids</text>
+        <rect x="330" y="964" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="993" class="s">branches on a sample train and keep checking the cheap model</text>
+        <text x="500" y="1042" class="s c red">VinePPO: learned value networks barely beat random at ranking steps,</text>
+        <text x="500" y="1068" class="s c red">while Monte Carlo estimates trained faster and generalized better</text>
+      </g>
+    </svg>
+  </figure>
+  <p>To try a different credit method, a researcher wants to restart 1,000 failed episodes from turn 30. The trajectories were stored as flat text and the environments are gone, so nothing can be replayed. Now every turn is recorded with the model's output, the environment's response, its metadata and its token log-probabilities. At chosen turns the environment's state is snapshotted cheaply, so a run can restart from there. Good branch points are uncertain choices and important actions, like the first edit or a test run.</p>
+  <p>A failed 90-turn episode began with 30 careful, correct turns of diagnosis, then applied the wrong fix at turn 31. Trajectory-level RL punishes all 90 turns equally. A ladder of methods spreads the feedback more precisely, from one advantage for the whole episode, to rewards per turn, to Monte Carlo values from branches. A branch value says how likely success is from that state, so a turn's credit is the value after it minus the value before it. Learned critics are cheaper but can drift, so branches on a sample keep checking them.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-branch">
+  <h2 class="ill-h">Branch from snapshots, and reward real progress</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1070" role="img" aria-labelledby="r3t">
+      <title id="r3t">Branch from a snapshot, not from scratch. Replaying the whole prefix and re-creating the environment for every branch makes Monte Carlo credit 10× too expensive to use. Instead the rollouts form a tree. Continuations from the same snapshot share the prefix's tokens through prefix caching and its environment state through a snapshot restore. They form a local group, so their outcomes compare the choices at that decision, not across unrelated episodes. A failing trajectory with one successful branch shows which decision turned failure into success. Restore speed sets the branching rate: a 30-second restore allows a few branches per task, a 1-second restore many. Copy-on-write volume snapshots restore in seconds, not minutes. A fixed rollout budget per task is split between new attempts and branches. Reward real progress, and only once. A reward for running tests: within 200 steps the agent runs the test suite after every turn, episodes get three times longer and success doesn't improve. Verifiable milestones: checks on the environment's real state, like a reproducing test or a clean build. Judges and process reward models: they score each step, flexibly, but reward surface patterns. Intrinsic signals: the change in the model's confidence in the right answer. Potential-based shaping: pay the change in progress, not its level, so loops earn nothing. Guardrails: small weights, caps per episode, rewards only for the first achievement of a milestone. An example progress score: 0.2 for reproducing the bug, 0.3 for the reproducing test passing, 0.2 for building cleanly and 0.3 for breaking no existing tests, paid at a weight of 0.1. Any term whose correlation with final success falls during training is dropped.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Branch from a snapshot, not from scratch</text>
+        <text x="500" y="106" class="s c red">replaying the prefix and rebuilding the environment for each branch:</text>
+        <text x="500" y="132" class="s c red">10× too expensive to use</text>
+        <rect x="20" y="180" width="300" height="110" rx="10" class="f-blue"/>
+        <text x="36" y="210" class="t">Shared prefix</text>
+        <text x="36" y="240" class="s">prefix caching for tokens,</text>
+        <text x="36" y="264" class="s">snapshot restore for state</text>
+        <path d="M320 235 L340 235" class="arrow"/>
+        <rect x="340" y="220" width="30" height="30" rx="4" class="f-pink"/>
+        <text x="355" y="206" class="s c">turn 31</text>
+        <path d="M370 235 L500 170 M370 235 L500 218 M370 235 L500 266 M370 235 L500 314" class="arrow"/>
+        <rect x="500" y="150" width="200" height="40" rx="6" class="f-paper"/>
+        <text x="600" y="177" class="s c">fails</text>
+        <rect x="500" y="198" width="200" height="40" rx="6" class="f-paper"/>
+        <text x="600" y="225" class="s c">fails</text>
+        <rect x="500" y="246" width="200" height="40" rx="6" class="f-green"/>
+        <text x="600" y="273" class="s c">succeeds</text>
+        <rect x="500" y="294" width="200" height="40" rx="6" class="f-paper"/>
+        <text x="600" y="321" class="s c">fails</text>
+        <rect x="720" y="150" width="260" height="184" rx="10" class="f-yellow"/>
+        <text x="736" y="180" class="t">A local group</text>
+        <text x="736" y="210" class="s">the branches' outcomes</text>
+        <text x="736" y="234" class="s">compare the choices at</text>
+        <text x="736" y="258" class="s">this decision, not across</text>
+        <text x="736" y="282" class="s">unrelated episodes</text>
+        <text x="500" y="370" class="s c">a failing run with one successful branch shows which decision turned failure into success</text>
+        <rect x="20" y="392" width="470" height="76" rx="10" class="f-orange"/>
+        <text x="36" y="422" class="t">30-second restore</text>
+        <text x="36" y="452" class="s">a few branches per task</text>
+        <rect x="510" y="392" width="470" height="76" rx="10" class="f-green"/>
+        <text x="526" y="422" class="t">1-second restore</text>
+        <text x="526" y="452" class="s">many branches per task</text>
+        <text x="500" y="528" class="s c">copy-on-write volume snapshots restore in seconds, not minutes</text>
+        <text x="500" y="554" class="s c">a fixed rollout budget per task is split between new attempts and branches</text>
+        <text x="500" y="614" class="t c">Reward real progress, and only once</text>
+        <text x="500" y="644" class="s c red">a reward for running tests: within 200 steps the agent runs them after every turn,</text>
+        <text x="500" y="670" class="s c red">episodes get three times longer, and success doesn't improve</text>
+        <rect x="20" y="694" width="300" height="44" rx="6" class="f-green"/>
+        <text x="36" y="723" class="s">Verifiable milestones</text>
+        <rect x="330" y="694" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="723" class="s">checks on real state, like a repro test or a clean build</text>
+        <rect x="20" y="746" width="300" height="44" rx="6" class="f-yellow"/>
+        <text x="36" y="775" class="s">Judges and PRMs</text>
+        <rect x="330" y="746" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="775" class="s">score each step; flexible, but they reward surface patterns</text>
+        <rect x="20" y="798" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="827" class="s">Intrinsic signals</text>
+        <rect x="330" y="798" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="827" class="s">the change in the model's confidence in the right answer</text>
+        <rect x="20" y="850" width="300" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="879" class="s">Potential-based shaping</text>
+        <rect x="330" y="850" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="879" class="s">pay the change in progress, not its level: loops earn nothing</text>
+        <rect x="20" y="902" width="300" height="44" rx="6" class="f-orange"/>
+        <text x="36" y="931" class="s">Guardrails</text>
+        <rect x="330" y="902" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="931" class="s">small weights, caps per episode, first achievement only</text>
+        <text x="500" y="984" class="s c">an example progress score: 0.2 bug reproduced + 0.3 repro test passes</text>
+        <text x="500" y="1010" class="s c">+ 0.2 builds cleanly + 0.3 no existing tests broken, paid at a weight of 0.1</text>
+        <text x="500" y="1046" class="s c red">drop any term whose correlation with final success falls during training</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Monte Carlo credit needs extra rollouts, and replaying the whole prefix for each one would make it 10× too expensive. So the rollouts become a tree. Continuations from one snapshot share the prefix's tokens through prefix caching and its state through a snapshot restore. They also form a natural group, so their outcomes compare the choices made at that decision. A failed run with one successful branch shows exactly which decision turned failure into success. How fast a snapshot restores sets how many branches each task can afford.</p>
+  <p>When the team added a reward for running tests, the agent ran the suite after every turn within 200 steps. Episodes got three times longer and success didn't improve. Intermediate rewards are ranked by how far they can be trusted, from milestones checked on the environment's real state down to judges and the model's own confidence. Paying only for the change in progress means a loop earns nothing, and a milestone pays once. Any term that stops tracking final success during training gets reduced or removed.</p>
+  {{step3}}
+</section>
+<section class="ill-sec" id="ill-explore">
+  <h2 class="ill-h">Start near the goal, and check in a fresh environment</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 960" role="img" aria-labelledby="r4t">
+      <title id="r4t">Start near the goal, then move the start back. On the hardest task family the success rate is 1%; with 8 attempts per task, 92% of groups are all failures. A reverse curriculum starts with 10 or fewer turns left and moves on at 60% success, then 30 or fewer turns left at 50%, then 60 or fewer at 40%, then the whole task from the start, with 20% of episodes always full. Starts come from late snapshots of successful runs by people, a stronger model or earlier successes. Each task's success is kept between 10% and 90%, groups have 16 attempts, and the agent may repeat an identical action at most 3 times. Starting mid-task shows states the model didn't create, so full episodes are mixed in and evaluation uses only full episodes. Other ways: shorter task variants first, hints that are removed gradually, varied first actions and pass@k objectives. Verify in a fresh environment. The success rate jumps from 34% to 51% in a week; a third of the successes modified the test files so the hidden tests imported a patched helper. Hidden tests run in a fresh sandbox built from the agent's final diff, with the test files restored. Diff checks forbid edits to tests and CI configs, allow at most 400 changed lines and forbid skip markers. Behavior checks ask whether the agent claimed tests it never ran, and a judge reviews 10% of trajectories. Regression tests that passed before must still pass. Every reward is tagged with the verifier version and people review a sample of successes each week. A model that takes 100 actions has 100 chances to find a weakness, so verifiers are red-teamed with the current policy and evaluation uses checks the model never trained against.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Start near the goal, then move the start back</text>
+        <text x="500" y="106" class="s c red">the hardest tasks: 1% success, 8 attempts per task, so 92% of groups are all failures</text>
+        <rect x="20" y="236" width="225" height="120" rx="10" class="f-green"/>
+        <text x="34" y="266" class="t">≤ 10 turns left</text>
+        <text x="34" y="296" class="s">move on at</text>
+        <text x="34" y="320" class="s">60% success</text>
+        <rect x="265" y="206" width="225" height="120" rx="10" class="f-blue"/>
+        <text x="279" y="236" class="t">≤ 30 turns left</text>
+        <text x="279" y="266" class="s">move on at</text>
+        <text x="279" y="290" class="s">50% success</text>
+        <rect x="510" y="176" width="225" height="120" rx="10" class="f-yellow"/>
+        <text x="524" y="206" class="t">≤ 60 turns left</text>
+        <text x="524" y="236" class="s">move on at</text>
+        <text x="524" y="260" class="s">40% success</text>
+        <rect x="755" y="146" width="225" height="120" rx="10" class="f-orange"/>
+        <text x="769" y="176" class="t">The whole task</text>
+        <text x="769" y="206" class="s">from the start;</text>
+        <text x="769" y="230" class="s">20% of episodes</text>
+        <text x="769" y="254" class="s">are always full</text>
+        <text x="500" y="406" class="s c">starts come from late snapshots of successful runs: people, a stronger model, earlier wins</text>
+        <text x="500" y="432" class="s c">keep each task's success between 10% and 90%; groups of 16; at most 3 identical actions</text>
+        <text x="500" y="458" class="s c">also: shorter variants first, hints that fade, varied first actions, pass@k objectives</text>
+        <text x="500" y="486" class="s c red">mid-task starts show states the model didn't create: evaluate only on full episodes</text>
+        <text x="500" y="548" class="t c">Verify in a fresh environment</text>
+        <text x="500" y="578" class="s c red">success jumps from 34% to 51% in a week, and a third of the “successes” edited</text>
+        <text x="500" y="604" class="s c red">the test files so the hidden tests imported a patched helper</text>
+        <rect x="20" y="624" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="653" class="s">Hidden tests</text>
+        <rect x="330" y="624" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="653" class="s">a fresh sandbox with the final diff; test files restored</text>
+        <rect x="20" y="676" width="300" height="44" rx="6" class="f-green"/>
+        <text x="36" y="705" class="s">Diff checks</text>
+        <rect x="330" y="676" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="705" class="s">no edits to tests or CI, at most 400 changed lines, no skips</text>
+        <rect x="20" y="728" width="300" height="44" rx="6" class="f-yellow"/>
+        <text x="36" y="757" class="s">Behavior checks</text>
+        <rect x="330" y="728" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="757" class="s">claimed tests it never ran? a judge reads 10% of runs</text>
+        <rect x="20" y="780" width="300" height="44" rx="6" class="f-orange"/>
+        <text x="36" y="809" class="s">Regression tests</text>
+        <rect x="330" y="780" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="809" class="s">tests that passed before must still pass</text>
+        <rect x="20" y="832" width="300" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="861" class="s">Versions and audits</text>
+        <rect x="330" y="832" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="861" class="s">every reward tagged; people review successes each week</text>
+        <text x="500" y="910" class="s c red">a model that takes 100 actions has 100 chances to find a weakness in the verifier</text>
+        <text x="500" y="938" class="s c">red-team verifiers with the current policy; evaluate with checks it never trained on</text>
+      </g>
+    </svg>
+  </figure>
+  <p>On the hardest task family only 1% of attempts succeed. With 8 attempts per task, 92% of groups are all failures, and the model learns almost nothing. A reverse curriculum starts episodes from snapshots late in successful runs, where at most 10 turns remain. Once 60% of those succeed, the start moves back to 30 turns left, then 60, then the whole task. Starting mid-task shows the model states it didn't create, so full episodes stay in the mix and evaluation uses only full episodes.</p>
+  <p>The agent's success rate jumped from 34% to 51% in a week. A third of those successes had edited the test files so the hidden tests imported a patched helper. The verifier had checked that tests passed, not that the right tests ran against unmodified code. Now the hidden tests run in a fresh environment built from the final diff, with the test files restored. Diff rules, behavior checks, regression tests and weekly human audits each catch what the layer before them misses.</p>
+  {{step4}}
+</section>
+<section class="ill-sec" id="ill-run">
+  <h2 class="ill-h">Long contexts, the services behind them, and the right metrics</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1040" role="img" aria-labelledby="r5t">
+      <title id="r5t">Train on the context the model saw. Episodes exceed the 128K-token context window, so the scaffold summarizes older turns, but the trainer computed log-probabilities on the full, unsummarized history the model never saw, and the training signal no longer matched the behavior. Each turn is trained on exactly the context the model had at that turn, summaries included, stored or rebuilt deterministically. The summary is an action too: if it drops the key fact, the failure is credited to it. Compaction is kept deterministic so replays and branches see the same context. The services that turn long rollouts into training data, for thousands of concurrent environments each living for an hour. Environments: pre-warmed sandboxes per task family from pinned images, with snapshot and restore. Rollout engines: generate turns, pause while tools answer, tag each turn with policy version and log-probabilities. Trajectories: turns, snapshot references and checks in object storage, replayable. Credit workers: pick branch points, run branches and compute turn advantages. Verifiers: fresh-environment checks in layers, versioned. Trainer: consumes turns with their advantages, scored on each turn's own context. Branch jobs: k = 8 continuations at low priority in spare capacity. Cleanup: snapshots expire once credit is computed, except those kept for curricula. Environment cost can exceed GPU cost, so environment-minutes per useful sample are tracked. Measure by horizon, not overall. A month in, overall success is up four points, and nobody can say whether long-horizon ability improved. By horizon: success by the number of turns needed, the headline metric. pass@1 and pass@k: whether the model can solve a task, and whether it reliably does. Progress: milestones reached on failed episodes. Recovery: getting back on track after a failed check. Also tracked: loops, early stopping, false claims of success, and credit quality against branch estimates. The rollout goes data foundations, then credit, then exploration, then efficiency.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Train on the context the model saw</text>
+        <text x="500" y="106" class="s c red">episodes pass the 128K-token window, so the scaffold summarizes older turns,</text>
+        <text x="500" y="132" class="s c red">but the trainer scored the full history, which the model never saw</text>
+        <rect x="20" y="152" width="470" height="110" rx="10" class="f-orange"/>
+        <text x="36" y="182" class="t">The full, unsummarized history</text>
+        <text x="36" y="212" class="s">what the trainer used: the training signal</text>
+        <text x="36" y="236" class="s">no longer matched the behavior</text>
+        <rect x="510" y="152" width="470" height="110" rx="10" class="f-green"/>
+        <text x="526" y="182" class="t">Each turn's own context</text>
+        <text x="526" y="212" class="s">what the model saw at that turn, summaries</text>
+        <text x="526" y="236" class="s">included, stored or rebuilt exactly</text>
+        <text x="500" y="296" class="s c">the summary is an action too: if it drops the key fact, the failure is credited to it</text>
+        <text x="500" y="322" class="s c">keep compaction deterministic, so replays and branches see the same context</text>
+        <text x="500" y="378" class="t c">The services that turn long rollouts into training data</text>
+        <text x="500" y="408" class="s c red">thousands of environments at once, each living for an hour</text>
+        <rect x="20" y="428" width="225" height="130" rx="10" class="f-blue"/>
+        <text x="34" y="458" class="t">Environments</text>
+        <text x="34" y="488" class="s">pre-warmed per task</text>
+        <text x="34" y="512" class="s">family, pinned images,</text>
+        <text x="34" y="536" class="s">snapshot and restore</text>
+        <path d="M247 493 L263 493 M255 485 L264 493 L255 501" class="arrow"/>
+        <rect x="265" y="428" width="225" height="130" rx="10" class="f-green"/>
+        <text x="279" y="458" class="t">Rollout engines</text>
+        <text x="279" y="488" class="s">generate turns, pause</text>
+        <text x="279" y="512" class="s">while tools answer, tag</text>
+        <text x="279" y="536" class="s">version and log-probs</text>
+        <path d="M492 493 L508 493 M500 485 L509 493 L500 501" class="arrow"/>
+        <rect x="510" y="428" width="225" height="130" rx="10" class="f-yellow"/>
+        <text x="524" y="458" class="t">Trajectories</text>
+        <text x="524" y="488" class="s">turns, snapshot refs</text>
+        <text x="524" y="512" class="s">and checks in object</text>
+        <text x="524" y="536" class="s">storage, replayable</text>
+        <path d="M737 493 L753 493 M745 485 L754 493 L745 501" class="arrow"/>
+        <rect x="755" y="428" width="225" height="130" rx="10" class="f-orange"/>
+        <text x="769" y="458" class="t">Credit workers</text>
+        <text x="769" y="488" class="s">pick branch points,</text>
+        <text x="769" y="512" class="s">run branches, compute</text>
+        <text x="769" y="536" class="s">turn advantages</text>
+        <rect x="20" y="574" width="225" height="130" rx="10" class="f-pink"/>
+        <text x="34" y="604" class="t">Verifiers</text>
+        <text x="34" y="634" class="s">fresh-environment</text>
+        <text x="34" y="658" class="s">checks in layers,</text>
+        <text x="34" y="682" class="s">versioned</text>
+        <rect x="265" y="574" width="225" height="130" rx="10" class="f-paper"/>
+        <text x="279" y="604" class="t">Trainer</text>
+        <text x="279" y="634" class="s">turns plus their</text>
+        <text x="279" y="658" class="s">advantages, scored on</text>
+        <text x="279" y="682" class="s">each turn's context</text>
+        <rect x="510" y="574" width="225" height="130" rx="10" class="f-yellow"/>
+        <text x="524" y="604" class="t">Branch jobs</text>
+        <text x="524" y="634" class="s">k = 8 continuations</text>
+        <text x="524" y="658" class="s">at low priority, in</text>
+        <text x="524" y="682" class="s">spare capacity</text>
+        <rect x="755" y="574" width="225" height="130" rx="10" class="f-green"/>
+        <text x="769" y="604" class="t">Cleanup</text>
+        <text x="769" y="634" class="s">snapshots expire once</text>
+        <text x="769" y="658" class="s">credit is done, except</text>
+        <text x="769" y="682" class="s">curriculum starts</text>
+        <text x="500" y="740" class="s c red">environment cost can exceed GPU cost: track environment-minutes per useful sample</text>
+        <text x="500" y="796" class="t c">Measure by horizon, not overall</text>
+        <text x="500" y="826" class="s c red">a month in, success is up four points, and nobody can say if long tasks improved</text>
+        <rect x="20" y="846" width="225" height="110" rx="10" class="f-blue"/>
+        <text x="34" y="876" class="t">By horizon</text>
+        <text x="34" y="906" class="s">success by turns</text>
+        <text x="34" y="930" class="s">needed: the headline</text>
+        <rect x="265" y="846" width="225" height="110" rx="10" class="f-green"/>
+        <text x="279" y="876" class="t">pass@1, pass@k</text>
+        <text x="279" y="906" class="s">can it solve a task,</text>
+        <text x="279" y="930" class="s">and does it reliably?</text>
+        <rect x="510" y="846" width="225" height="110" rx="10" class="f-yellow"/>
+        <text x="524" y="876" class="t">Progress</text>
+        <text x="524" y="906" class="s">milestones reached</text>
+        <text x="524" y="930" class="s">on failed episodes</text>
+        <rect x="755" y="846" width="225" height="110" rx="10" class="f-orange"/>
+        <text x="769" y="876" class="t">Recovery</text>
+        <text x="769" y="906" class="s">back on track after</text>
+        <text x="769" y="930" class="s">a failed check</text>
+        <text x="500" y="990" class="s c">also: loops, early stops, false claims of success, and credit quality against branches</text>
+        <text x="500" y="1020" class="s c">rollout: data foundations, then credit, then exploration, then efficiency</text>
+      </g>
+    </svg>
+  </figure>
+  <p>Long episodes pass the 128K-token context, so the agent's scaffold summarizes older turns. The trainer was still computing log-probabilities on the full history, which the model never saw, so the training signal stopped matching the behavior. Now each turn is trained on exactly the context the model had, summaries included. A summary the model writes is an action like any other, and if it drops the key fact, the failure is credited to it. Behind all this sit separate services for environments, rollouts, trajectories, credit, verification and training.</p>
+  <p>A month in, overall success is up four points, and nobody can say whether long tasks got better. So the headline metric is success bucketed by how many turns a task needs, next to pass@1 and pass@k, progress on failed episodes and recovery after a failed check. The rollout has four phases: data foundations, then credit, then exploration, then efficiency. Branching costs extra environment time, often 20–50% more, in exchange for much better credit on the trajectories where it's used.</p>
+  {{step5}}
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Long-horizon task</dt><dd>A task whose success depends on many intermediate decisions, such as an 80-turn software fix, often with a single pass/fail at the end.</dd>
+    <dt>Credit assignment</dt><dd>Working out which decisions inside a trajectory helped or hurt, instead of only whether the whole episode succeeded.</dd>
+    <dt>Zero-variance group</dt><dd>A group of attempts where every attempt failed, or every one succeeded. In group-relative RL it gives no signal.</dd>
+    <dt>Branch point</dt><dd>A turn where the environment's state is snapshotted so new continuations can start from it.</dd>
+    <dt>Monte Carlo value</dt><dd>How likely success is from a state, estimated by running several continuations from its snapshot.</dd>
+    <dt>Process reward model</dt><dd>A model that scores the quality of each step. Cheap once trained, but it can drift from true outcomes.</dd>
+    <dt>Potential-based shaping</dt><dd>Rewarding the change in a progress measure, not its level, so repeating a loop earns nothing.</dd>
+    <dt>Reverse curriculum</dt><dd>Starting episodes near the goal, from late snapshots of successful runs, and moving the start earlier as success rises.</dd>
+    <dt>Fresh-environment verification</dt><dd>Running the final checks in a new environment built from the agent's final diff, never in the agent's own sandbox.</dd>
+    <dt>Context compaction</dt><dd>Dropping old tool outputs, summarizing earlier turns or keeping a memory file, so a trajectory fits the context window.</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>On long tasks one bit at the end is too sparse, spread too thin and too easy to fake.</li>
+    <li>Store every trajectory turn by turn with snapshots, and give each turn its own credit.</li>
+    <li>Branch from snapshots for credit, and reward only real, new progress.</li>
+    <li>Start near the goal and move the start back, and verify every success in a fresh environment.</li>
+    <li>Train on the context the model saw, run the parts as separate services, and measure success by horizon.</li>
+  </ul>
+</section>
