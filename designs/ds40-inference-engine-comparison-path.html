@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Design 40: Running and comparing multiple inference engines fairly: the path · Kubernetes deep dives</title>
+<meta name="description" content="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. Fixed index rail on the left, one long column of
+   scenario entries on the right; every diagram sits on a white "sheet". */
+:root {
+  --paper: #f3f5f7;
+  --sheet: #ffffff;
+  --ink: #141a22;
+  --muted: #56606d;
+  --line: #d5dbe2;
+  --accent: #1d4ed8;
+  --accent-soft: #e3eafc;
+  --mark: #b45309;
+  --mark-soft: #fdf0dc;
+  --tool: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+    --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1318; --sheet: #ffffff; --ink: #e6eaef; --muted: #9aa5b1; --line: #2a323c;
+  --accent: #8fb0ff; --accent-soft: #1b2741; --mark: #f2b366; --mark-soft: #33261a; --tool: #5eead4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; }
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px;
+  border-right: 1px solid var(--line); }
+.rail .brand { font: 600 18px/1.25 var(--font-display); margin: 0 0 18px; }
+.rail h3 { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 22px 0 8px; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rail a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+  font-size: 14px; line-height: 1.35; }
+.rail a b { font: 500 12px var(--font-mono); color: var(--accent); margin-right: 6px; }
+.rail a:hover, .rail a.current { background: var(--accent-soft); }
+
+main { padding: 48px clamp(16px, 4vw, 56px) 80px; max-width: 1560px; min-width: 0; }
+.hero h1 { font: 700 clamp(32px, 4.4vw, 52px)/1.05 var(--font-display); margin: 0 0 14px; text-wrap: balance; }
+.hero .sub { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 22px; }
+.hero .prose { max-width: 70ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.stats li { font: 500 13px var(--font-mono); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums; }
+
+.part { margin: 64px 0 8px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.part h2 { font: 700 30px/1.15 var(--font-display); margin: 0 0 6px; }
+.part p { color: var(--muted); margin: 0; max-width: 70ch; }
+
+.entry { margin: 40px 0 0; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+.entry-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.tag { font: 500 13px var(--font-mono); color: var(--accent); }
+.deep .tag { color: var(--mark); }
+.entry h2 { font: 600 clamp(24px, 2.6vw, 32px)/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 12px var(--font-mono); background: var(--accent-soft); color: var(--accent);
+  padding: 3px 8px; border-radius: 4px; }
+
+.diagram { margin: 0 0 22px; position: relative; }
+.diagram .open { position: relative; display: block; width: 100%; padding: 14px; border: 1px solid var(--line);
+  background: var(--sheet); border-radius: 10px; cursor: zoom-in; }
+.diagram .open { overflow-x: auto; overflow-y: hidden; }
+.diagram img { display: block; height: auto; max-width: none; }
+.diagram .scrollnote { display: block; margin-top: 6px; font: 500 12px var(--font-mono); color: var(--muted); }
+.diagram .hint { position: absolute; right: 12px; bottom: 12px; font: 500 12px var(--font-mono);
+  background: #141a22; color: #fff; padding: 5px 9px; border-radius: 5px; opacity: .85; }
+
+.prose { max-width: 72ch; }
+.prose h3x { font: 600 19px/1.3 var(--font-display); margin: 26px 0 6px; letter-spacing: .01em; }
+.prose p, .prose li { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 22px; margin: 0 0 12px; }
+.prose code { font: 14px var(--font-mono); background: var(--mark-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.related { font-size: 14px; color: var(--muted); }
+footer { margin-top: 72px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+
+.byline { font: 500 14px var(--font-mono); color: var(--muted); margin: -8px 0 18px; }
+.railnote { margin-top: 22px; font-size: 13px; }
+.rail li.notes a b { color: var(--mark); }
+.toc { margin: 0 0 22px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-soft, transparent); max-width: 72ch; }
+.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 28px; font-size: 14px; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+.prose h3 { font: 600 22px/1.25 var(--font-display); margin: 44px 0 8px; padding-top: 14px; border-top: 1px dashed var(--line); text-wrap: balance; }
+.prose h3:first-child { margin-top: 8px; }
+.prose figure.diagram { margin: 16px 0 16px; max-width: none; }
+.prose { max-width: 980px; }
+.prose > p, .prose > ul, .prose > ol, .prose > blockquote { max-width: 72ch; }
+.prose blockquote { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--mark); background: var(--mark-soft); border-radius: 0 6px 6px 0; }
+.prose blockquote p { margin: 0; }
+.prose pre { max-width: 88ch; margin: 8px 0 14px 22px; padding: 12px 14px; background: #0f1720; color: #e6edf3; border-radius: 8px; overflow-x: auto; font: 13px/1.55 var(--font-mono); }
+.prose pre code { background: none; padding: 0; font: inherit; color: inherit; }
+.prose mark.kw-tool { background: none; color: var(--tool); font-weight: 600; }
+.prose pre.snippet .ln { display: block; min-height: 1.55em; white-space: pre; }
+.prose pre.snippet .tk { color: #7dd3fc; }
+.prose pre.snippet .tc { color: #8b949e; font-style: italic; }
+.prose pre.snippet .kl { background: rgba(250, 204, 21, .16); box-shadow: inset 3px 0 #facc15; margin: 0 -14px; padding: 0 14px; color: #fff3c4; }
+.prose pre.snippet .kl .tk { color: #fde68a; font-weight: 600; }
+.prose pre.snippet .kl .tc { color: #e5c76b; }
+.prose pre.snippet.numbered { counter-reset: kl; }
+.prose pre.snippet.numbered .ln { padding-left: 26px; }
+.prose pre.snippet.numbered .kl { position: relative; padding-left: 40px; }
+.prose pre.snippet.numbered .kl::before { counter-increment: kl; content: counter(kl); position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; background: #facc15; color: #1e293b; font: 700 10px/16px var(--font-mono); text-align: center; }
+.legend mark { margin-right: 2px; }
+.prose table code { white-space: nowrap; }
+.prose table { border-collapse: collapse; margin: 10px 0 14px; font-size: 14.5px; max-width: 100%; }
+.prose th, .prose td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose thead th { background: var(--accent-soft); font-weight: 600; }
+/* colour-coded plugin tables: a row has the colour of the pod-spec field that triggers it */
+.prose table.plugmap td:first-child { padding-left: 16px; }
+.prose table.plugmap tr.g1 td { background: hsla(2, 80%, 55%, 0.18); }
+.prose table.plugmap tr.g1 td:first-child { box-shadow: inset 6px 0 0 hsl(2, 70%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g2 td { background: hsla(28, 90%, 55%, 0.2); }
+.prose table.plugmap tr.g2 td:first-child { box-shadow: inset 6px 0 0 hsl(28, 80%, 43%); padding-left: 16px; }
+.prose table.plugmap tr.g3 td { background: hsla(52, 95%, 50%, 0.24); }
+.prose table.plugmap tr.g3 td:first-child { box-shadow: inset 6px 0 0 hsl(52, 85%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g4 td { background: hsla(85, 70%, 50%, 0.22); }
+.prose table.plugmap tr.g4 td:first-child { box-shadow: inset 6px 0 0 hsl(85, 60%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g5 td { background: hsla(140, 60%, 45%, 0.2); }
+.prose table.plugmap tr.g5 td:first-child { box-shadow: inset 6px 0 0 hsl(140, 50%, 33%); padding-left: 16px; }
+.prose table.plugmap tr.g6 td { background: hsla(172, 70%, 42%, 0.2); }
+.prose table.plugmap tr.g6 td:first-child { box-shadow: inset 6px 0 0 hsl(172, 60%, 30%); padding-left: 16px; }
+.prose table.plugmap tr.g7 td { background: hsla(195, 85%, 50%, 0.2); }
+.prose table.plugmap tr.g7 td:first-child { box-shadow: inset 6px 0 0 hsl(195, 75%, 38%); padding-left: 16px; }
+.prose table.plugmap tr.g8 td { background: hsla(220, 80%, 58%, 0.2); }
+.prose table.plugmap tr.g8 td:first-child { box-shadow: inset 6px 0 0 hsl(220, 70%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g9 td { background: hsla(258, 65%, 62%, 0.2); }
+.prose table.plugmap tr.g9 td:first-child { box-shadow: inset 6px 0 0 hsl(258, 55%, 50%); padding-left: 16px; }
+.prose table.plugmap tr.g10 td { background: hsla(295, 65%, 58%, 0.2); }
+.prose table.plugmap tr.g10 td:first-child { box-shadow: inset 6px 0 0 hsl(295, 55%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g11 td { background: hsla(328, 85%, 58%, 0.2); }
+.prose table.plugmap tr.g11 td:first-child { box-shadow: inset 6px 0 0 hsl(328, 75%, 46%); padding-left: 16px; }
+.prose table.plugmap tr.g12 td { background: hsla(210, 12%, 50%, 0.24); }
+.prose table.plugmap tr.g12 td:first-child { box-shadow: inset 6px 0 0 hsl(210, 10%, 38%); padding-left: 16px; }
+.prose table.mini td:not(:first-child), .prose table.mini th:not(:first-child) { text-align: center; }
+.prose table.mini tr.sum td { font-weight: 600; background: rgba(127,127,127,.06); }
+.prose table.mini td.no { color: #b91c1c; font-weight: 600; }
+.prose table.mini td.yes { color: #15803d; font-weight: 600; }
+.prose div.anchor { scroll-margin-top: 80px; }
+.prose .acc-region { margin: 6px 0 14px; }
+.prose .acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+.prose .acc-tools button { font: 500 12.5px var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); cursor: pointer; }
+.prose .acc-tools button:hover { background: var(--accent-soft); }
+.prose details.acc { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: rgba(127,127,127,.03); }
+.prose details.acc[open] { background: transparent; box-shadow: 0 1px 0 var(--line); }
+.prose details.acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; }
+.prose details.acc > summary::-webkit-details-marker { display: none; }
+.prose details.acc > summary::after { content: "▸"; margin-left: auto; color: var(--accent); transition: transform .15s; }
+.prose details.acc[open] > summary::after { transform: rotate(90deg); }
+.prose details.acc > summary:hover { color: var(--accent); }
+.prose .acc-num { flex: none; min-width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
+.prose details.acc.gd { margin-top: 18px; border-style: dashed; }
+.prose details.acc.gd > summary .acc-title { text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; color: var(--accent); }
+.prose .acc-count { font-weight: 400; font-size: 13px; color: var(--muted); }
+.prose details.acc.gd .acc-body { padding-left: 16px; }
+.prose .acc-body { padding: 0 16px 10px 48px; }
+.prose details.acc.step .acc-body { padding-left: 16px; }
+.prose details.acc.step > summary .acc-title { font-weight: 600; }
+.prose .acc-body > p:first-child { margin-top: 0; }
+.prose mark.kw { background: none; color: var(--accent); font-weight: 600; }
+.prose mark.kw-act { background: var(--mark-soft); color: var(--mark); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+.prose > p > strong:first-child, .prose blockquote > p > strong:first-child { font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-right: 4px; }
+.prose strong { color: var(--ink); }
+.key-legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+.post .tag { color: var(--mark); }
+.design .tag { color: var(--tool); }
+.rail li.design a b { color: var(--tool); }
+@media (max-width: 700px) { .toc ol { columns: 1; } }
+
+/* Full-screen viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; background: rgba(12,15,20,.94); }
+.viewer.on { display: flex; }
+.vbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; flex-wrap: wrap; }
+.vbar .vt { flex: 1; min-width: 0; font: 600 16px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar button, .vbar a { font: 500 13px var(--font-mono); color: #fff; background: #2a3340; border: 1px solid #3c4756;
+  border-radius: 6px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+.vbar button:hover, .vbar a:hover { background: #3a4656; }
+.stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; background: #fff; margin: 0 14px 14px; border-radius: 8px; }
+.stage.drag { cursor: grabbing; }
+.stage img { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-drag: none; max-width: none; max-height: none; }
+.vhelp { color: #c9d1db; font: 12px var(--font-mono); padding: 0 14px 10px; }
+
+/* one page per entry */
+.entry-head .home { font: 500 13px var(--font-mono); text-decoration: none; }
+.entry-head h1 { font: 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); margin: 0; text-wrap: balance; }
+.entry { margin-top: 0; padding-top: 0; border-top: 0; }
+.toc .toc-h { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+.toc ol { columns: 1; }
+.toc ol.sub { columns: 1; list-style: none; padding: 0; margin: 3px 0 8px; display: flex; flex-wrap: wrap; gap: 3px 0; font-size: 13.5px; }
+.toc ol.sub li { margin: 0; }
+.toc ol.sub li:not(:last-child)::after { content: "·"; color: var(--muted); margin: 0 8px; }
+.toc > ol > li { margin-top: 6px; font-weight: 600; }
+.toc ol.sub li { font-weight: 400; }
+.prose h4 { font: 600 18px/1.3 var(--font-display); margin: 30px 0 6px; text-wrap: balance; }
+.prose h4 + pre, .prose h4 + figure { margin-top: 8px; }
+.open-layout .prose pre { margin-left: 0; }
+.open-layout .prose blockquote { max-width: 72ch; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin: 56px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font-weight: 600; }
+.rail .rail-toc { list-style: none; margin: 2px 0 8px 10px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-soft); }
+.rail .rail-toc a { font-size: 13px; padding: 3px 6px; color: var(--muted); }
+.rail .rail-toc a:hover { color: var(--ink); }
+.cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; background: rgba(127,127,127,.03); }
+.card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.card .cnum { font: 500 12px var(--font-mono); color: var(--accent); }
+.card .ct { font: 600 18px/1.25 var(--font-display); }
+.card .cd { font-size: 14px; color: var(--muted); }
+.card .cm { font: 500 12px var(--font-mono); color: var(--muted); }
+#designs .card .cnum { color: var(--tool); }
+
+/* Reading companion: the empty right margin of an entry page. It fills in as you read:
+   a section map that lights up, and the key terms you scroll past "fly" over into it. */
+.companion { display: none; }
+@media (min-width: 1360px) {
+  .read-grid { display: grid; grid-template-columns: minmax(0, 980px) 280px; gap: 0 44px; align-items: start; }
+  .read-main { min-width: 0; }
+  .companion { display: block; position: sticky; top: 20px; }
+}
+.cmp { --tool-soft: color-mix(in srgb, var(--tool) 14%, transparent); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 40px); font-size: 13px; line-height: 1.4; }
+.cmp-reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+  transition-delay: calc(var(--k, 0) * 140ms); }
+.companion.awake .cmp-reveal { opacity: 1; transform: none; }
+.cmp-card { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--accent-soft) 22%, transparent); }
+.cmp-label { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cmp-count { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--accent); }
+.cmp-meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--tool)); transition: transform .35s ease-out; }
+.cmp-stats { margin: 8px 0 0; color: var(--muted); font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cmp-stats b { color: var(--ink); }
+.cmp-map { flex: 0 1 auto; min-height: 96px; overflow-y: auto; position: relative; scrollbar-width: thin; overscroll-behavior: contain; }
+.cmp-map ol { list-style: none; margin: 0; padding: 0; }
+.cmp-sec { position: relative; padding: 0 0 10px 24px; }
+.cmp-sec::before, .cmp-sec::after { content: ""; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 2px; border-radius: 2px; }
+.cmp-sec::before { background: var(--line); }
+.cmp-sec::after { background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); transition: transform .3s ease-out; }
+.cmp-sec:last-child::before, .cmp-sec:last-child::after { display: none; }
+.cmp-sec > a { display: block; color: var(--muted); text-decoration: none; font-weight: 500; opacity: .55; transition: opacity .5s, color .5s; }
+.cmp-sec > a::before { content: ""; position: absolute; left: 0; top: 3px; width: 8px; height: 8px; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--paper); transition: background .4s, border-color .4s, box-shadow .4s; }
+.cmp-sec.seen > a { opacity: 1; }
+.cmp-sec.done > a::before { background: var(--accent); border-color: var(--accent); }
+.cmp-sec.current > a { color: var(--ink); opacity: 1; font-weight: 600; }
+.cmp-sec.current > a::before { border-color: var(--accent); background: var(--sheet); animation: cmpPulse 2.2s ease-out infinite; }
+.cmp-sec > a:hover { color: var(--accent); opacity: 1; }
+.cmp-subwrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.2,.8,.2,1); }
+.cmp-sec.current .cmp-subwrap { grid-template-rows: 1fr; }
+.cmp-sub { position: relative; min-height: 0; overflow: hidden auto; max-height: 30vh; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; }
+.cmp-sec.current .cmp-sub { padding-top: 6px; }
+.cmp-sub li { opacity: 0; }
+.cmp-sec.current .cmp-sub li { animation: cmpIn .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--k, 0) * 40ms); }
+.cmp-sub a { display: flex; gap: 6px; padding: 2px 4px; border-radius: 5px; color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.cmp-sub a::before { content: "○"; flex: none; width: 1em; color: var(--line); transition: color .3s; }
+.cmp-sub a.done::before { content: "✓"; color: var(--tool); }
+.cmp-sub a.here { color: var(--ink); background: var(--accent-soft); }
+.cmp-sub a.here::before { content: "●"; color: var(--accent); }
+.cmp-sub a:hover { color: var(--accent); }
+.cmp-terms { display: flex; flex-direction: column; flex: 1 1 200px; min-height: 200px; }
+.cmp-empty { margin: 0; color: var(--muted); font-style: italic; }
+.cmp-chips { list-style: none; margin: 0; padding: 0 2px 2px 0; display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; min-height: 0;
+  scrollbar-width: thin; }
+.cmp-chip, .cmp-ghost { font: 500 12px/1.2 var(--font-body); padding: 3px 8px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.cmp-chip { cursor: pointer; background: var(--accent-soft); color: var(--accent); }
+.cmp-chip.act, .cmp-ghost.act { background: var(--mark-soft); color: var(--mark); }
+.cmp-chip.tool, .cmp-ghost.tool { background: var(--tool-soft, rgba(15,118,110,.14)); color: var(--tool); }
+.cmp-ghost { background: var(--accent-soft); color: var(--accent); }
+.cmp-chip:hover { border-color: currentColor; }
+.cmp-chips li.wait { visibility: hidden; }
+.cmp-chips li.pop .cmp-chip { animation: cmpPop .5s cubic-bezier(.3,1.6,.5,1) both; }
+.cmp-legend { display: flex; gap: 10px; margin: 10px 0 0; color: var(--muted); font-size: 11.5px; }
+.cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: var(--accent); }
+.cmp-legend i.act { background: var(--mark); }
+.cmp-legend i.tool { background: var(--tool); }
+.cmp-ghost { position: fixed; z-index: 40; pointer-events: none; margin: 0; box-shadow: 0 6px 18px rgba(20,26,34,.18); will-change: transform; }
+.prose mark.cmp-absorb { animation: cmpGlow 1s ease-out; border-radius: 3px; }
+.prose mark.cmp-flash { animation: cmpGlow 1.6s ease-out 2; border-radius: 3px; }
+@keyframes cmpIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cmpPop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes cmpGlow { 0% { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-reveal, .cmp-sec::after, .cmp-meter span, .cmp-subwrap { transition: none; }
+  .cmp-sec.current .cmp-sub li, .cmp-chips li.pop .cmp-chip, .cmp-sec.current > a::before { animation: none; }
+  .cmp-sub li { opacity: 1; }
+}
+@media print { .companion { display: none !important; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+  .rail nav { max-height: 40vh; overflow-y: auto; }
+  main { padding-top: 28px; }
+}
+
+/* ---------- Guided path: a long deep dive as stepping stones ---------- */
+.guide-banner { display: grid; gap: 2px; max-width: 72ch; margin: 0 0 16px; padding: 12px 16px; border-radius: 8px;
+  background: var(--mark-soft); border-left: 4px solid var(--mark); }
+.guide-banner a { font-weight: 600; color: var(--ink); }
+.guide-banner span { font-size: 14px; color: var(--muted); }
+.guide-hub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; max-width: 1200px; }
+.guide-intro { max-width: 60ch; }
+.stairs { width: 100%; height: auto; overflow: visible; }
+.stairs .stone rect { stroke: #141a22; stroke-width: 2.5; transition: transform .15s ease; }
+.stairs .stone:hover rect, .stairs .stone:focus-visible rect { stroke: #b45309; stroke-width: 3.5; }
+.stairs .stone:focus-visible { outline: none; }
+.stairs .sn { font: 700 26px var(--font-display); fill: #b45309; }
+.stairs .st { font: 600 17px var(--font-display); fill: #141a22; }
+.stairs .ss { font: 400 13px var(--font-body); fill: #3a4350; }
+.stone-cards { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; max-width: 1200px; }
+.stone-card { display: grid; gap: 6px; height: 100%; padding: 16px 18px; border-radius: 10px; text-decoration: none; color: #141a22;
+  background: var(--stone); border: 2px solid #141a22; box-shadow: 4px 4px 0 #141a22; transition: transform .15s ease, box-shadow .15s ease; }
+.stone-card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #141a22; }
+.sc-num { font: 500 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: #8a3f06; }
+.sc-title { font: 700 20px/1.2 var(--font-display); }
+.sc-q { font-size: 15px; line-height: 1.45; }
+.sc-meta { margin-top: auto; font: 500 13px var(--font-mono); color: #3a4350; }
+.guide-alt { margin: 28px 0 0; color: var(--muted); }
+.step-q { margin: 0; font-size: 18px; color: var(--muted); max-width: 60ch; }
+.path-bar { margin: 4px 0 24px; }
+.path-bar ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.path-bar li { position: relative; }
+.path-bar li:not(:last-child)::after { content: ""; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 2px dashed var(--line); }
+.path-bar a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px;
+  color: var(--ink); text-decoration: none; font-size: 14px; background: var(--sheet-soft, transparent); }
+.path-bar a:hover { border-color: var(--accent); }
+.path-bar .pb-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font: 600 12px var(--font-mono);
+  border: 1.5px solid currentColor; }
+.path-bar li.done .pb-n { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.path-bar li.done .pb-n::before { content: "\2713"; }
+.path-bar li.done .pb-n { font-size: 0; }
+.path-bar li.done .pb-n::before { font-size: 12px; }
+.path-bar li.here a { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.path-bar .pb-here { font: 500 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: var(--mark); color: #fff; }
+.step-topics { max-width: 72ch; margin: 0 0 22px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.step-topics summary { cursor: pointer; font-weight: 600; }
+.step-topics ol { margin: 10px 0 4px; padding-left: 22px; font-size: 14px; }
+/* ---------- Roadmap page: the whole story in pictures, hand-drawn like the illustrated courses ---------- */
+.ill { max-width: 1100px; margin: 36px 0 0; }
+.ill-h { font: 700 clamp(26px, 3vw, 34px)/1.15 "Kalam", var(--font-display); margin: 0 0 14px; }
+.ill-sec { margin: 0 0 48px; }
+.ill-sec > p { max-width: 70ch; }
+.ill-fig { margin: 0 0 16px; padding: clamp(10px, 2vw, 22px); background: #fff; border-radius: 6px;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .08), 0 18px 28px -20px rgba(20, 26, 34, .5); position: relative; }
+.ill-fig::before { content: ""; position: absolute; top: -10px; left: 50%; width: 110px; height: 22px; transform: translateX(-50%) rotate(-2deg);
+  background: rgba(255, 222, 140, .8); }
+.ill-fig svg { display: block; width: 100%; height: auto; }
+.ill-fig text { font-family: "Kalam", var(--font-body); fill: #141a22; }
+.ill-fig .t { font-size: 22px; font-weight: 700; }
+.ill-fig .s { font-size: 17px; }
+.ill-fig .c { text-anchor: middle; }
+.ill-fig .r { text-anchor: end; }
+.ill-fig .red { fill: #c42e2e; font-weight: 700; }
+.ill-fig .ink rect, .ill-fig .nodes rect { stroke: #141a22; stroke-width: 2.4; }
+.ill-fig .nodes rect { fill: #fff; }
+.ill-fig .cross path { stroke: #c42e2e; stroke-width: 3.2; stroke-linecap: round; fill: none; }
+.ill-fig .arrow { stroke: #141a22; stroke-width: 3; fill: none; marker-end: none; }
+.ill-fig .rule { stroke: #141a22; stroke-width: 1.5; stroke-dasharray: 5 5; fill: none; }
+.ill-fig .f-yellow { fill: #ffe873; } .ill-fig .f-blue { fill: #a6dcf7; } .ill-fig .f-green { fill: #bdeba3; }
+.ill-fig .f-orange { fill: #ffc777; } .ill-fig .f-pink { fill: #ffb3cf; } .ill-fig .f-paper { fill: #f5f7f9; }
+.ill-more { margin: 10px 0 0; font: 700 18px "Kalam", var(--font-body); }
+.ill-more a { color: var(--ink); text-decoration: underline wavy; text-underline-offset: 5px; }
+.ill-note { max-width: 70ch; margin: 0 0 40px; padding: 18px 22px 16px; color: #141a22; font-family: "Kalam", var(--font-body); font-size: 18px; line-height: 1.45;
+  box-shadow: 0 1px 1px rgba(20, 26, 34, .1), 0 16px 20px -14px rgba(20, 26, 34, .55); transform: rotate(-.6deg); }
+.ill-yellow { background: #ffe873; } .ill-blue { background: #a6dcf7; transform: rotate(.5deg); } .ill-green { background: #bdeba3; }
+.ill-note-title { margin: 0 0 6px; font-weight: 700; font-size: 24px; }
+.ill-note p { margin: 0; }
+.ill-note dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.ill-note dt { font-weight: 700; }
+.ill-note dd { margin: 0; }
+.ill-note ul { margin: 0; padding-left: 20px; }
+.guide-steps-h { margin-top: 12px; }
+@media (max-width: 700px) { .ill-note dl { grid-template-columns: 1fr; } .ill-note dd { margin-bottom: 6px; } }
+@media (max-width: 900px) { .guide-hub { grid-template-columns: 1fr; } .stairs { max-width: 560px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="rail">
+    <p class="brand"><a href="index.html" style="color:inherit;text-decoration:none">Kubernetes deep dives</a></p>
+    <nav aria-label="Contents">
+      <h3>Deep dives</h3><ul><li class=""><a href="deep-dives/d01-scheduler.html"><b>01</b> Kubernetes Scheduler</a></li><li class=""><a href="deep-dives/d02-gpu.html"><b>02</b> Kubernetes and GPU</a></li><li class=""><a href="deep-dives/d03-multischeduler.html"><b>03</b> Kubernetes Multi-Scheduler</a></li><li class=""><a href="deep-dives/d04-batch-realtime.html"><b>04</b> Batch and real-time: sharing a cluster</a></li><li class=""><a href="deep-dives/d05-cgroups.html"><b>05</b> cgroups</a></li><li class=""><a href="deep-dives/d06-challenges-1.html"><b>06</b> Challenges 1</a></li><li class=""><a href="deep-dives/d07-multitenancy.html"><b>07</b> Kubernetes Multi-tenancy</a></li><li class=""><a href="deep-dives/d08-stateful.html"><b>08</b> Kubernetes Stateful workloads</a></li><li class=""><a href="deep-dives/d09-pod-networking.html"><b>09</b> EKS Pod Networking</a></li><li class=""><a href="deep-dives/d10-networking.html"><b>10</b> Kubernetes Networking</a></li><li class=""><a href="deep-dives/d11-challenges-2.html"><b>11</b> Challenges 2</a></li><li class=""><a href="deep-dives/d12-optimization.html"><b>12</b> EKS Optimization</a></li><li class=""><a href="deep-dives/d13-security.html"><b>13</b> Kubernetes Security</a></li><li class=""><a href="deep-dives/d14-storage-basics.html"><b>14</b> StorageClass, PV and PVC</a></li><li class=""><a href="deep-dives/d15-ai-hardware-network.html"><b>15</b> AI hardware and network path</a></li><li class=""><a href="deep-dives/d16-data-and-model-loading.html"><b>16</b> Training data and model loading</a></li><li class=""><a href="deep-dives/d17-finetune-examples.html"><b>17</b> Fine-tuning and worked examples</a></li><li class=""><a href="deep-dives/d18-data-pipeline-platforms.html"><b>18</b> Data and pipeline platforms</a></li></ul>
+<h3>Designs</h3><ul><li class="design"><a href="designs/ds01-sandboxing.html"><b>01</b> Sandboxing and secure execution</a></li><li class="design"><a href="designs/ds02-multicluster-compute.html"><b>02</b> Multi-cluster CPU and GPU platform</a></li><li class="design"><a href="designs/ds05-networking.html"><b>05</b> Networking across clouds and clusters</a></li><li class="design"><a href="designs/ds07-scaling-rl.html"><b>07</b> Scaling RL</a></li><li class="design"><a href="designs/ds08-long-horizon.html"><b>08</b> Long-horizon reasoning</a></li><li class="design"><a href="designs/ds40-inference-engine-comparison.html" class="current" aria-current="page"><b>40</b> Comparing inference engines</a><ol class="rail-toc"><li><a href="designs/ds40-inference-engine-comparison-step-1.html">1. The use case and requirements</a></li><li><a href="designs/ds40-inference-engine-comparison-step-2.html">2. What &quot;the same model&quot; means</a></li><li><a href="designs/ds40-inference-engine-comparison-step-3.html">3. Workloads that look like ours</a></li><li><a href="designs/ds40-inference-engine-comparison-step-4.html">4. Goodput and cost at the SLO</a></li><li><a href="designs/ds40-inference-engine-comparison-step-5.html">5. Beyond throughput: operating th…</a></li></ol></li></ul>
+<h3>Further research</h3><ul><li class="notes"><a href="notes/p01-serving-llms.html">Serving LLMs on Kubernetes</a></li><li class="notes"><a href="notes/p02-model-data.html">Getting model weights into pods</a></li><li class="notes"><a href="notes/p03-running-in-production.html">Running LLMs in production</a></li><li class="notes"><a href="notes/p04-observing-llms.html">Observing LLMs</a></li><li class="notes"><a href="notes/p05-customizing-models.html">Customizing models</a></li><li class="notes"><a href="notes/p06-ai-applications.html">RAG and agents on Kubernetes</a></li><li class="notes"><a href="notes/p07-agents-in-production.html">Running agents in production</a></li></ul>
+    </nav>
+  </aside>
+  <main>
+    
+<article class="entry design guided" aria-labelledby="design-engine-comparison-path-h">
+  <header class="entry-head">
+    <a class="home" href="index.html">← Kubernetes deep dives</a>
+    <span class="tag">Design 40 · the roadmap · 5 steps · about 24 min in all</span>
+    <h1 id="design-engine-comparison-path-h">Design 40: Running and comparing multiple inference engines fairly</h1>
+  </header>
+  <div class="guide-hub">
+    <div class="prose guide-intro"><p>This design answers one question: <em>which inference engine should serve this model, for our traffic, on our hardware, and how do we know the comparison was fair?</em> Design 21 tunes one engine; Design 22 measures one deployment and keeps its baselines. Here the engine itself is the variable. <mark class="kw-tool">vLLM</mark>, <mark class="kw-tool">SGLang</mark> and TensorRT-LLM each release every few weeks, each wins somebody's benchmark, and each makes different trade-offs. A platform that can run all of them side by side, under the same conditions, turns "engine X is 29% faster" from a migration ticket into a measurement.</p>
+<p>The short version: <em>one deployment contract rendered into each engine's flags, checks that the engines really serve the same model, the same workloads and the same tuning budget for each, and decisions made per model at the SLO, not per engine on a leaderboard</em>. A model profile describes what to serve: weights, precision, parallelism, context length and caching. Adapters turn it into each engine's launch configuration, behind the same OpenAI-compatible endpoint and metrics. Before any performance number counts, the engines must agree on tokenization, chat templates and output quality. Each engine gets the same tuning budget on our own traffic shapes, runs are interleaved and repeated, and results are reported as goodput and cost per million tokens at the SLO. Operational factors (cold start, memory headroom, features, maintenance status) sit next to performance in the scorecard, and the comparison reruns when engines release.</p>
+<p>This page tells the whole story in five pictures. When you want the details, each step is its own short page, and every page shows where you are on the path.</p></div>
+    <svg class="stairs" viewBox="0 0 1000 362" role="group" aria-label="The steps of this design"><a href="designs/ds40-inference-engine-comparison-step-1.html" class="stone" aria-label="Step 1: The use case and requirements"><rect x="10" y="290" width="300" height="62" rx="6" fill="#dbe6fd"/><text class="sn" x="24" y="330">1</text><text class="st" x="52" y="317">The use case and requirements</text><text class="ss" x="52" y="338">2 topics · 4 min</text></a><a href="designs/ds40-inference-engine-comparison-step-2.html" class="stone" aria-label="Step 2: What &quot;the same model&quot; means"><rect x="180" y="220" width="300" height="62" rx="6" fill="#fdf0dc"/><text class="sn" x="194" y="260">2</text><text class="st" x="222" y="247">What &quot;the same model&quot; means</text><text class="ss" x="222" y="268">2 topics · 4 min</text></a><a href="designs/ds40-inference-engine-comparison-step-3.html" class="stone" aria-label="Step 3: Workloads that look like ours"><rect x="350" y="150" width="300" height="62" rx="6" fill="#d7f0ec"/><text class="sn" x="364" y="190">3</text><text class="st" x="392" y="177">Workloads that look like ours</text><text class="ss" x="392" y="198">2 topics · 5 min</text></a><a href="designs/ds40-inference-engine-comparison-step-4.html" class="stone" aria-label="Step 4: Goodput and cost at the SLO"><rect x="520" y="80" width="300" height="62" rx="6" fill="#fbe1e6"/><text class="sn" x="534" y="120">4</text><text class="st" x="562" y="107">Goodput and cost at the SLO</text><text class="ss" x="562" y="128">2 topics · 4 min</text></a><a href="designs/ds40-inference-engine-comparison-step-5.html" class="stone" aria-label="Step 5: Beyond throughput: operating the engine"><rect x="690" y="10" width="300" height="62" rx="6" fill="#ece4fb"/><text class="sn" x="704" y="50">5</text><text class="st" x="732" y="37">Beyond throughput: operating th…</text><text class="ss" x="732" y="58">4 topics · 7 min</text></a></svg>
+  </div>
+  <div class="ill"><!-- The roadmap page for design 40: the whole story in pictures. Every number comes from the design itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>vLLM, SGLang and TensorRT-LLM each release every few weeks, and each wins somebody's benchmark. This design makes the engine the variable and keeps everything else the same. One model profile says what to serve, and adapters turn it into each engine's flags, behind the same API and metrics. Before any speed number counts, the engines must agree on tokens, chat templates and output quality. Each engine gets the same tuning budget on our own traffic, runs are interleaved and repeated, and results are read as goodput and cost at the SLO. Cold start, memory headroom, features and project health sit next to speed, and the comparison reruns when engines release.</p>
+</section>
+<section class="ill-sec" id="ill-contract">
+  <h2 class="ill-h">One contract for every engine</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 860" role="img" aria-labelledby="r1t">
+      <title id="r1t">Two comparisons, opposite answers. A public benchmark showed one engine about 29% faster on an 8B model with short prompts. One internal comparison ran both engines on default settings with random prompts. The other tuned its preferred engine for two days and ran the other one on defaults. The real workload was a 32B model in FP8 on two H100s, with 6,000-token RAG prompts and agent sessions sharing long prefixes, and one comparison had sent shorter prompts to one engine than to the other. One deployment contract, many engines. The vLLM chart gave 90% of GPU memory to the KV cache and the SGLang chart 85%, which alone changed batch sizes. A model profile lists the weights by digest, precision and quantization, tensor parallelism, maximum context, the KV cache memory share, prefix caching and the served model name. Adapters turn it into command-line flags for vLLM and SGLang and an engine configuration file for TensorRT-LLM. Every engine serves the same OpenAI-compatible API behind one gateway, with metrics mapped to common names next to DCGM GPU metrics. Any setting not in the profile is an engine default, and adapters are tested on every engine release with a small model.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Two comparisons, opposite answers</text>
+        <text x="500" y="106" class="s c red">a public benchmark: one engine about 29% faster, on an 8B model with short prompts</text>
+        <rect x="20" y="126" width="470" height="110" rx="10" class="f-blue"/>
+        <text x="36" y="156" class="t">Comparison 1</text>
+        <text x="36" y="186" class="s">both engines on default settings,</text>
+        <text x="36" y="210" class="s">with random prompts</text>
+        <rect x="510" y="126" width="470" height="110" rx="10" class="f-orange"/>
+        <text x="526" y="156" class="t">Comparison 2</text>
+        <text x="526" y="186" class="s">its preferred engine tuned for two days,</text>
+        <text x="526" y="210" class="s">the other one on defaults</text>
+        <rect x="20" y="252" width="960" height="110" rx="10" class="f-green"/>
+        <text x="36" y="282" class="t">Our real workload</text>
+        <text x="36" y="312" class="s">a 32B model in FP8 on two H100s, with 6,000-token RAG prompts</text>
+        <text x="36" y="336" class="s">and agent sessions that share long prefixes</text>
+        <text x="500" y="398" class="s c red">and one comparison had sent shorter prompts to one engine than to the other</text>
+        <text x="500" y="456" class="t c">One deployment contract, many engines</text>
+        <text x="500" y="486" class="s c red">the vLLM chart gave 90% of GPU memory to the KV cache, the SGLang chart 85%:</text>
+        <text x="500" y="512" class="s c red">that alone changed batch sizes, and nobody had noticed</text>
+        <rect x="20" y="532" width="290" height="236" rx="10" class="f-yellow"/>
+        <text x="36" y="562" class="t">Model profile</text>
+        <text x="36" y="592" class="s">weights, by digest</text>
+        <text x="36" y="616" class="s">precision, quantization</text>
+        <text x="36" y="640" class="s">tensor parallelism</text>
+        <text x="36" y="664" class="s">maximum context</text>
+        <text x="36" y="688" class="s">KV cache memory share</text>
+        <text x="36" y="712" class="s">prefix caching on or off</text>
+        <text x="36" y="736" class="s">served model name</text>
+        <path d="M310 650 L360 567 M310 650 L360 650 M310 650 L360 733" class="arrow"/>
+        <rect x="360" y="532" width="300" height="70" rx="8" class="f-blue"/>
+        <text x="376" y="560" class="t">vLLM adapter</text>
+        <text x="376" y="588" class="s">command-line flags</text>
+        <rect x="360" y="615" width="300" height="70" rx="8" class="f-blue"/>
+        <text x="376" y="643" class="t">SGLang adapter</text>
+        <text x="376" y="671" class="s">command-line flags</text>
+        <rect x="360" y="698" width="300" height="70" rx="8" class="f-blue"/>
+        <text x="376" y="726" class="t">TensorRT-LLM adapter</text>
+        <text x="376" y="754" class="s">an engine configuration file</text>
+        <path d="M660 567 L710 650 M660 650 L710 650 M660 733 L710 650" class="arrow"/>
+        <rect x="710" y="532" width="270" height="236" rx="10" class="f-green"/>
+        <text x="726" y="562" class="t">Same front door</text>
+        <text x="726" y="590" class="s">OpenAI-compatible API</text>
+        <text x="726" y="614" class="s">behind one gateway</text>
+        <text x="726" y="652" class="t">Same metrics</text>
+        <text x="726" y="680" class="s">queue length, running</text>
+        <text x="726" y="704" class="s">requests, KV cache use,</text>
+        <text x="726" y="728" class="s">tokens/s, next to DCGM</text>
+        <text x="500" y="806" class="s c">any setting not in the profile is an engine default, and defaults differ</text>
+        <text x="500" y="832" class="s c">adapters are tested on every engine release by launching a small model</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A widely shared benchmark showed one engine about 29% faster than another, on an 8B model with short prompts. Within a week two internal comparisons reached opposite conclusions. One ran both engines on defaults with random prompts. The other tuned its preferred engine for two days and ran the alternative on defaults. The real workload was a 32B model in FP8 on two H100s, with 6,000-token RAG prompts and agent sessions sharing long prefixes. Neither comparison looked like it.</p>
+  <p>Every engine also had its own Helm chart, and the vLLM one reserved 90% of GPU memory for the KV cache while the SGLang one reserved 85%. That alone changed batch sizes. So one model profile now says what to serve: weights, precision, parallelism, context, memory share and caching. Adapters turn it into each engine's flags or config file, and every engine sits behind the same API, gateway and metrics. A setting left out of the profile falls back to an engine default, and defaults differ.</p>
+  <p class="ill-more"><a href="designs/ds40-inference-engine-comparison-step-1.html">The details are in Step 1: The use case and requirements →</a></p>
+</section>
+<section class="ill-sec" id="ill-parity">
+  <h2 class="ill-h">The same model, with the same quality</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1050" role="img" aria-labelledby="r2t">
+      <title id="r2t">Prove it's the same model. One engine looked 9% faster on RAG, but its prompts were 11% shorter, because its chat template had silently dropped the system prompt. Before any performance number counts: the same checkpoint digest for the weights, with converted weights recording the source digest; the same pre-quantized checkpoint or calibration, never each engine's defaults; token counts for 1,000 sample conversations must match exactly; the rendered chat template is compared character by character; sampling parameters are sent explicitly in every request; the same GPU model, driver, CUDA, firmware and node pool. A matched comparison uses identical settings and isolates the engine; a best-effort comparison lets each engine use its best parallelism and features, as production would. Reports say which one they are. Output quality before speed. The fastest engine's FP8 path was 2.2 points worse on the math slice, because it computed its own quantization scales instead of using the checkpoint's. The gate uses about 2,400 items across coding, math, tool use, long context and structured output. Each item is graded for both engines; only disagreements carry information, and an exact McNemar test says whether the difference is real. Parse rates for JSON and tool calls are checked separately: an engine that fails 1% of tool calls can't serve agents. With greedy decoding the share of identical outputs is tracked, and a sudden drop after an upgrade means something changed. The fix was loading the checkpoint's scales, and the engine then passed.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Prove it's the same model</text>
+        <text x="500" y="106" class="s c red">one engine looked 9% faster on RAG, and its prompts were 11% shorter:</text>
+        <text x="500" y="132" class="s c red">its chat template had silently dropped the system prompt</text>
+        <text x="20" y="176" class="t">Checked before any performance number counts</text>
+        <rect x="20" y="192" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="221" class="s">Weights</text>
+        <rect x="330" y="192" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="221" class="s">the same checkpoint digest; conversions record the source</text>
+        <rect x="20" y="244" width="300" height="44" rx="6" class="f-green"/>
+        <text x="36" y="273" class="s">Numerics</text>
+        <rect x="330" y="244" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="273" class="s">one pre-quantized checkpoint or calibration, never defaults</text>
+        <rect x="20" y="296" width="300" height="44" rx="6" class="f-yellow"/>
+        <text x="36" y="325" class="s">Tokenization</text>
+        <rect x="330" y="296" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="325" class="s">token counts for 1,000 conversations must match exactly</text>
+        <rect x="20" y="348" width="300" height="44" rx="6" class="f-orange"/>
+        <text x="36" y="377" class="s">Chat template</text>
+        <rect x="330" y="348" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="377" class="s">the rendered template is compared character by character</text>
+        <rect x="20" y="400" width="300" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="429" class="s">Sampling</text>
+        <rect x="330" y="400" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="429" class="s">the same parameters, sent explicitly in every request</text>
+        <rect x="20" y="452" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="481" class="s">Hardware</text>
+        <rect x="330" y="452" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="481" class="s">same GPU model, driver, CUDA, firmware and node pool</text>
+        <rect x="20" y="520" width="470" height="110" rx="10" class="f-blue"/>
+        <text x="36" y="550" class="t">Matched</text>
+        <text x="36" y="580" class="s">identical settings everywhere,</text>
+        <text x="36" y="604" class="s">so only the engine differs</text>
+        <rect x="510" y="520" width="470" height="110" rx="10" class="f-yellow"/>
+        <text x="526" y="550" class="t">Best-effort</text>
+        <text x="526" y="580" class="s">each engine's best parallelism and</text>
+        <text x="526" y="604" class="s">features, as production would run it</text>
+        <text x="500" y="664" class="s c">every report says which of the two it is</text>
+        <text x="500" y="724" class="t c">Output quality before speed</text>
+        <text x="500" y="754" class="s c red">the fastest FP8 path on every workload was 2.2 points worse on math:</text>
+        <text x="500" y="780" class="s c red">it had computed its own quantization scales instead of the checkpoint's</text>
+        <rect x="20" y="800" width="300" height="122" rx="10" class="f-paper"/>
+        <text x="36" y="830" class="t">Same prompts</text>
+        <text x="36" y="858" class="s">about 2,400 items: coding,</text>
+        <text x="36" y="882" class="s">math, tool use, long context,</text>
+        <text x="36" y="906" class="s">structured output</text>
+        <rect x="350" y="800" width="300" height="122" rx="10" class="f-green"/>
+        <text x="366" y="830" class="t">Paired test</text>
+        <text x="366" y="858" class="s">each item graded for both;</text>
+        <text x="366" y="882" class="s">only disagreements count,</text>
+        <text x="366" y="906" class="s">with an exact McNemar test</text>
+        <rect x="680" y="800" width="300" height="122" rx="10" class="f-orange"/>
+        <text x="696" y="830" class="t">Tool calls, JSON</text>
+        <text x="696" y="858" class="s">parse rates checked apart:</text>
+        <text x="696" y="882" class="s">failing 1% of tool calls</text>
+        <text x="696" y="906" class="s">means it can't serve agents</text>
+        <text x="500" y="958" class="s c">with greedy decoding the share of identical outputs is tracked;</text>
+        <text x="500" y="984" class="s c">a sudden drop after an upgrade means something changed</text>
+        <text x="500" y="1024" class="s c red">the fix: load the checkpoint's scales, and the engine then passed</text>
+      </g>
+    </svg>
+  </figure>
+  <p>One engine was 9% faster on the RAG workload, until a token count showed its prompts were 11% shorter. Its chat template had silently dropped the system prompt. So before any performance result is accepted, the engines must load the same checkpoint digest with the same quantization. Token counts for 1,000 sample conversations must match exactly, and the rendered templates are compared character by character. Sampling parameters go in every request, and the hardware is the same down to driver and firmware.</p>
+  <p>Another engine's FP8 path was the fastest on every workload and 2.2 points worse on math. It had computed its own quantization scales instead of using the checkpoint's. Now every engine passes a quality gate of about 2,400 items first. Each item is graded for both engines, and an exact McNemar test on the items where they disagree says whether a difference is real. Tool-call and JSON parse rates are checked on their own. Loading the checkpoint's scales fixed the FP8 problem, and the engine then passed.</p>
+  <p class="ill-more"><a href="designs/ds40-inference-engine-comparison-step-2.html">The details are in Step 2: What &quot;the same model&quot; means →</a></p>
+</section>
+<section class="ill-sec" id="ill-workloads">
+  <h2 class="ill-h">Our traffic, and the same tuning for all</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1010" role="img" aria-labelledby="r3t">
+      <title id="r3t">Our traffic, not a short-prompt benchmark. The public benchmark used an 8B model, short prompts and no shared prefixes, and engines ranked differently on each of our three busiest workloads. Chat, 45% of traffic: about 1,200 tokens in and 350 out, TTFT p95 under 1 s and TPOT p95 under 50 ms. RAG, 25%: about 6,000 tokens in and 300 out, prefill-heavy, TTFT p95 under 2 s. Agentic, 30%: sessions of about 20 turns sharing an 8,000-token prefix, where prefix caching dominates. Batch: offline throughput with no latency SLO, scored on cost per million tokens. The same load generator, Inference Perf, drives every engine, and captured prompt shapes beat synthetic ones. The same tuning budget for every engine. Every comparison so far was tuned engine against default engine; one vendor-tuned configuration took an expert a week while the other engine ran as shipped. Each engine gets 40 trials per workload, random search then refinement around the best, judged on goodput at the workload's SLO, and default results are reported next to tuned ones. On RAG, defaults put the engines 20% apart; after tuning the spread shrank to about 11%, and every engine gained at least 35% over its defaults. The chosen setting is rerun with new seeds, and the budget counts GPU-hours too.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Our traffic, not a short-prompt benchmark</text>
+        <text x="500" y="106" class="s c red">the public benchmark: 8B, short prompts, no shared prefixes;</text>
+        <text x="500" y="132" class="s c red">engines ranked differently on each of our three busiest workloads</text>
+        <rect x="20" y="156" width="470" height="120" rx="10" class="f-blue"/>
+        <text x="36" y="186" class="t">Chat · 45% of traffic</text>
+        <text x="36" y="216" class="s">about 1,200 tokens in, 350 out</text>
+        <text x="36" y="240" class="s">TTFT p95 under 1 s, TPOT p95 under 50 ms</text>
+        <rect x="510" y="156" width="470" height="120" rx="10" class="f-yellow"/>
+        <text x="526" y="186" class="t">RAG · 25% of traffic</text>
+        <text x="526" y="216" class="s">about 6,000 tokens in, 300 out</text>
+        <text x="526" y="240" class="s">prefill-heavy, TTFT p95 under 2 s</text>
+        <rect x="20" y="292" width="470" height="120" rx="10" class="f-green"/>
+        <text x="36" y="322" class="t">Agentic · 30% of traffic</text>
+        <text x="36" y="352" class="s">about 20 turns sharing an 8,000-token</text>
+        <text x="36" y="376" class="s">prefix: prefix caching dominates</text>
+        <rect x="510" y="292" width="470" height="120" rx="10" class="f-orange"/>
+        <text x="526" y="322" class="t">Batch</text>
+        <text x="526" y="352" class="s">offline throughput, no latency SLO,</text>
+        <text x="526" y="376" class="s">scored on cost per million tokens</text>
+        <text x="500" y="452" class="s c">the same load generator (Inference Perf) for every engine, so the client can't differ</text>
+        <text x="500" y="478" class="s c">captured, scrubbed prompt shapes beat synthetic prompts of the right length</text>
+        <text x="500" y="540" class="t c">The same tuning budget for every engine</text>
+        <text x="500" y="570" class="s c red">every comparison so far: tuned engine against default engine;</text>
+        <text x="500" y="596" class="s c red">one vendor-tuned config took an expert a week, the other engine ran as shipped</text>
+        <rect x="20" y="620" width="300" height="122" rx="10" class="f-blue"/>
+        <text x="36" y="650" class="t">40 trials each</text>
+        <text x="36" y="678" class="s">per engine and workload:</text>
+        <text x="36" y="702" class="s">random search, then refine</text>
+        <text x="36" y="726" class="s">around the best trials</text>
+        <rect x="350" y="620" width="300" height="122" rx="10" class="f-green"/>
+        <text x="366" y="650" class="t">One objective</text>
+        <text x="366" y="678" class="s">goodput at the workload's</text>
+        <text x="366" y="702" class="s">SLO, the same for every</text>
+        <text x="366" y="726" class="s">engine</text>
+        <rect x="680" y="620" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="696" y="650" class="t">Defaults too</text>
+        <text x="696" y="678" class="s">out-of-the-box results</text>
+        <text x="696" y="702" class="s">are shown next to the</text>
+        <text x="696" y="726" class="s">tuned ones</text>
+        <text x="500" y="784" class="t c">On RAG</text>
+        <text x="240" y="827" class="s r">defaults</text>
+        <rect x="260" y="800" width="400" height="40" rx="6" class="f-pink"/>
+        <text x="680" y="827" class="s">engines 20% apart</text>
+        <text x="240" y="879" class="s r">tuned</text>
+        <rect x="260" y="852" width="220" height="40" rx="6" class="f-green"/>
+        <text x="500" y="879" class="s">about 11% apart</text>
+        <text x="500" y="930" class="s c red">and every engine gained at least 35% over its own defaults</text>
+        <text x="500" y="962" class="s c">the chosen setting is rerun from scratch with new seeds, and only that is reported</text>
+        <text x="500" y="988" class="s c">the budget counts GPU-hours too, since one engine's trials can be slower</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The public benchmark used an 8B model, short prompts and no shared prefixes. Our three busiest workloads had nothing in common with it, and engines ranked differently on each. So every comparison runs our own shapes: chat, RAG with 6,000-token prompts, and agent sessions that share an 8,000-token prefix, plus batch scored on cost. Results are combined by each workload's share of traffic, here chat 45%, RAG 25% and agentic 30%. One load generator drives every engine, so the client can't differ.</p>
+  <p>Every comparison anyone had seen was a tuned engine against a default one. Now each engine gets 40 trials per workload, judged by the same objective: goodput at that workload's SLO. Defaults are reported too, for teams that won't tune. On RAG, defaults put the engines 20% apart. After tuning, the spread shrank to about 11%, and every engine gained at least 35% over its defaults. The winning setting is rerun with new seeds before it's reported, because the best of 40 noisy trials is optimistic.</p>
+  <p class="ill-more"><a href="designs/ds40-inference-engine-comparison-step-3.html">The details are in Step 3: Workloads that look like ours →</a></p>
+</section>
+<section class="ill-sec" id="ill-goodput">
+  <h2 class="ill-h">Read the result at the SLO, and inside the noise</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1050" role="img" aria-labelledby="r4t">
+      <title id="r4t">Read the result at the SLO, not at the peak. One engine had the highest peak throughput and the worst p95 TTFT above 60% load, and the comparison table reported peak throughput, so it won. Goodput is the highest request rate at which p95 TTFT and p95 TPOT both meet the SLO, per GPU. In the page's example sweep, 2 req/s gives TTFT 610 ms and TPOT 31 ms, 4 req/s 820 and 38, 6 req/s 970 and 46, and 8 req/s 2,400 and 61. With an SLO of 1,000 ms TTFT and 50 ms TPOT, goodput is 6 req/s, not 8. Cost per million tokens is the GPU-hour price divided by the tokens served per hour at that rate, the number the product team pays. Weighted by the traffic mix, engine B has the lowest cost per request, helped by a 19% lead on the agentic workload from prefix reuse; engine A, ahead on chat and RAG by a few percent, is 2.7% higher, inside the noise; engine C is about 10% higher. Repeat, interleave, and call small gaps a tie. Engine B won on Monday and engine A on Tuesday, because each had run once, on different nodes, one after the other, while another team's job shared the network. Repeats run in rotated order: A B C, B C A, C A B. All engines run on the same reserved nodes, one at a time, with clocks, temperature and power recorded. Each run starts a fresh pod with a fixed warm-up. Five repeats per engine and workload; run-to-run noise is about ±3%, so anything inside that is a tie. Engine A's chat goodput was 3.1% above engine B's with an interval from 0 to 5.5%, reported as a tie.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Read the result at the SLO, not at the peak</text>
+        <text x="500" y="106" class="s c red">one engine had the highest peak throughput and the worst p95 TTFT above 60% load;</text>
+        <text x="500" y="132" class="s c red">the table reported peak throughput, so it won</text>
+        <text x="500" y="180" class="t c">Goodput: the highest rate that still meets the SLO</text>
+        <text x="500" y="208" class="s c">p95 TTFT and p95 TPOT both inside their limits, per GPU (the page's example sweep)</text>
+        <rect x="20" y="228" width="225" height="110" rx="10" class="f-green"/>
+        <text x="36" y="258" class="t">2 req/s</text>
+        <text x="36" y="288" class="s">TTFT 610 ms</text>
+        <text x="36" y="312" class="s">TPOT 31 ms</text>
+        <rect x="265" y="228" width="225" height="110" rx="10" class="f-green"/>
+        <text x="281" y="258" class="t">4 req/s</text>
+        <text x="281" y="288" class="s">TTFT 820 ms</text>
+        <text x="281" y="312" class="s">TPOT 38 ms</text>
+        <rect x="510" y="228" width="225" height="110" rx="10" class="f-green"/>
+        <text x="526" y="258" class="t">6 req/s</text>
+        <text x="526" y="288" class="s">TTFT 970 ms</text>
+        <text x="526" y="312" class="s">TPOT 46 ms</text>
+        <rect x="755" y="228" width="225" height="110" rx="10" class="f-pink"/>
+        <text x="771" y="258" class="t">8 req/s</text>
+        <text x="771" y="288" class="s">TTFT 2,400 ms</text>
+        <text x="771" y="312" class="s">TPOT 61 ms</text>
+        <text x="500" y="374" class="s c">SLO: TTFT p95 ≤ 1,000 ms and TPOT p95 ≤ 50 ms, so goodput is 6 req/s, not 8</text>
+        <rect x="20" y="394" width="960" height="100" rx="10" class="f-yellow"/>
+        <text x="36" y="424" class="t">Cost per million tokens</text>
+        <text x="36" y="452" class="s">the GPU-hour price divided by the tokens served per hour at that rate:</text>
+        <text x="36" y="476" class="s">the number the product team pays</text>
+        <text x="500" y="530" class="t c">Weighted by our traffic mix</text>
+        <rect x="20" y="546" width="300" height="122" rx="10" class="f-green"/>
+        <text x="36" y="576" class="t">Engine B</text>
+        <text x="36" y="604" class="s">lowest cost per request;</text>
+        <text x="36" y="628" class="s">19% ahead on agentic,</text>
+        <text x="36" y="652" class="s">from prefix reuse</text>
+        <rect x="350" y="546" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="366" y="576" class="t">Engine A</text>
+        <text x="366" y="604" class="s">ahead on chat and RAG by</text>
+        <text x="366" y="628" class="s">a few percent; 2.7% higher</text>
+        <text x="366" y="652" class="s">cost, inside the noise</text>
+        <rect x="680" y="546" width="300" height="122" rx="10" class="f-orange"/>
+        <text x="696" y="576" class="t">Engine C</text>
+        <text x="696" y="604" class="s">about 10% higher</text>
+        <text x="696" y="628" class="s">cost per request</text>
+        <text x="500" y="726" class="t c">Repeat, interleave, and call small gaps a tie</text>
+        <text x="500" y="756" class="s c red">B won on Monday and A on Tuesday: one run each, on different nodes,</text>
+        <text x="500" y="782" class="s c red">one after the other, while another team's job shared the network</text>
+        <text x="20" y="833" class="t">Rotated order</text>
+        <rect x="230" y="806" width="40" height="40" rx="6" class="f-blue"/><text x="250" y="833" class="s c">A</text>
+        <rect x="274" y="806" width="40" height="40" rx="6" class="f-green"/><text x="294" y="833" class="s c">B</text>
+        <rect x="318" y="806" width="40" height="40" rx="6" class="f-orange"/><text x="338" y="833" class="s c">C</text>
+        <rect x="410" y="806" width="40" height="40" rx="6" class="f-green"/><text x="430" y="833" class="s c">B</text>
+        <rect x="454" y="806" width="40" height="40" rx="6" class="f-orange"/><text x="474" y="833" class="s c">C</text>
+        <rect x="498" y="806" width="40" height="40" rx="6" class="f-blue"/><text x="518" y="833" class="s c">A</text>
+        <rect x="590" y="806" width="40" height="40" rx="6" class="f-orange"/><text x="610" y="833" class="s c">C</text>
+        <rect x="634" y="806" width="40" height="40" rx="6" class="f-blue"/><text x="654" y="833" class="s c">A</text>
+        <rect x="678" y="806" width="40" height="40" rx="6" class="f-green"/><text x="698" y="833" class="s c">B</text>
+        <text x="770" y="833" class="t">…</text>
+        <rect x="20" y="866" width="300" height="122" rx="10" class="f-blue"/>
+        <text x="36" y="896" class="t">Same nodes</text>
+        <text x="36" y="924" class="s">reserved, one engine at a</text>
+        <text x="36" y="948" class="s">time; clocks, temperature</text>
+        <text x="36" y="972" class="s">and power recorded</text>
+        <rect x="350" y="866" width="300" height="122" rx="10" class="f-green"/>
+        <text x="366" y="896" class="t">Fresh start</text>
+        <text x="366" y="924" class="s">a new pod per run and a</text>
+        <text x="366" y="948" class="s">fixed warm-up; no caches</text>
+        <text x="366" y="972" class="s">from the engine before</text>
+        <rect x="680" y="866" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="696" y="896" class="t">Five repeats</text>
+        <text x="696" y="924" class="s">noise is about ±3%, so</text>
+        <text x="696" y="948" class="s">a gap inside that is</text>
+        <text x="696" y="972" class="s">reported as a tie</text>
+        <text x="500" y="1026" class="s c red">A's chat goodput 3.1% above B's, interval 0 to 5.5%: reported as a tie</text>
+      </g>
+    </svg>
+  </figure>
+  <p>One engine had the highest peak throughput and the worst p95 TTFT above 60% load. The comparison table reported peak throughput, so it won. Results are now read at the SLO instead. Goodput is the highest request rate at which both p95 TTFT and p95 TPOT stay inside the workload's limits, per GPU. Cost per million tokens follows from it, and weighting by the traffic mix gives one cost per model and engine. In the example, engine B has the lowest cost per request, and it leads the agentic workload by 19%.</p>
+  <p>Engine B won on Monday and engine A on Tuesday. Each had run once, on different nodes, while another team's job shared the network. Now repeats run in rotated order on the same reserved nodes, each from a fresh pod with the same warm-up. Every engine and workload gets five repeats, and differences come with an interval. Run-to-run noise is about ±3%, so engine A's 3.1% lead on chat, with an interval from 0 to 5.5%, is reported as a tie.</p>
+  <p class="ill-more"><a href="designs/ds40-inference-engine-comparison-step-4.html">The details are in Step 4: Goodput and cost at the SLO →</a></p>
+</section>
+<section class="ill-sec" id="ill-decide">
+  <h2 class="ill-h">Beyond speed: the scorecard, the platform and the decision</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1100" role="img" aria-labelledby="r5t">
+      <title id="r5t">What operators live with, next to performance. The goodput winner needed 14 minutes to build its engine for each new model version and parallelism setting, so scaling from zero would have taken a quarter of an hour. The scorecard covers cold start from pod start to first token, with and without cached artifacts; memory headroom, how many long contexts fit before preemption; overload, a two-hour soak at 120% of goodput; features such as structured outputs, tool calls, LoRA, speculative decoding and disaggregated serving; project health, including that TGI has been in maintenance mode since December 2025; and weights per product, since a batch pipeline doesn't care about cold start and an autoscaled API does. Hard requirements come first: a missing feature disqualifies, and scoring only ranks what's left. Cached artifacts can turn a 14-minute cold start into two minutes. A comparison as one declared, repeatable run. Each comparison used to take a week of one engineer's time, and nobody could rerun last quarter's because nobody knew exactly what had been run. A ComparisonRun names the profile, engines, workloads, tuning budget, repeats and nodes. An orchestrator deploys each engine in rotated order, runs the gates, tunes, runs the workloads and tears it down. A results store keeps every run with its fingerprint, and old comparisons rerun with one command. Runs use reserved nodes admitted through Kueue and a shared model cache. Deciding, switching and staying current. A model moved to engine B; three months later engine A's release closed the gap, and the team stayed because the gap was inside the noise and switching cost two weeks. Each model gets its own recommendation and decision record. A new engine gets mirrored traffic, then a small share of real traffic. A switch needs a weighted cost advantage above 10% or a required feature, and comparisons rerun on releases. The rollout has four phases over 16 weeks, and a full three-engine comparison on a 32B model takes about 200 GPU-hours.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">What operators live with, next to performance</text>
+        <text x="500" y="106" class="s c red">the goodput winner needed 14 minutes to build its engine for each model version</text>
+        <text x="500" y="132" class="s c red">and parallelism: scaling from zero would have taken a quarter of an hour</text>
+        <rect x="20" y="156" width="300" height="122" rx="10" class="f-blue"/>
+        <text x="36" y="186" class="t">Cold start</text>
+        <text x="36" y="214" class="s">pod start to first token,</text>
+        <text x="36" y="238" class="s">with and without cached</text>
+        <text x="36" y="262" class="s">artifacts</text>
+        <rect x="350" y="156" width="300" height="122" rx="10" class="f-green"/>
+        <text x="366" y="186" class="t">Memory headroom</text>
+        <text x="366" y="214" class="s">how many long contexts</text>
+        <text x="366" y="238" class="s">fit before preemption</text>
+        <rect x="680" y="156" width="300" height="122" rx="10" class="f-orange"/>
+        <text x="696" y="186" class="t">Overload</text>
+        <text x="696" y="214" class="s">a two-hour soak at 120%</text>
+        <text x="696" y="238" class="s">of goodput: does it degrade</text>
+        <text x="696" y="262" class="s">smoothly and recover?</text>
+        <rect x="20" y="294" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="36" y="324" class="t">Features</text>
+        <text x="36" y="352" class="s">structured outputs, tool</text>
+        <text x="36" y="376" class="s">calls, LoRA, speculative</text>
+        <text x="36" y="400" class="s">decoding, disaggregation</text>
+        <rect x="350" y="294" width="300" height="122" rx="10" class="f-pink"/>
+        <text x="366" y="324" class="t">Project health</text>
+        <text x="366" y="352" class="s">release cadence, critical</text>
+        <text x="366" y="376" class="s">bugs; TGI in maintenance</text>
+        <text x="366" y="400" class="s">mode since December 2025</text>
+        <rect x="680" y="294" width="300" height="122" rx="10" class="f-paper"/>
+        <text x="696" y="324" class="t">Weights per product</text>
+        <text x="696" y="352" class="s">a batch pipeline ignores</text>
+        <text x="696" y="376" class="s">cold start; an autoscaled</text>
+        <text x="696" y="400" class="s">API cares about it</text>
+        <text x="500" y="452" class="s c">hard requirements first: a missing feature disqualifies, and scoring ranks what's left</text>
+        <text x="500" y="478" class="s c">cached compiled artifacts can turn a 14-minute cold start into two minutes</text>
+        <text x="500" y="538" class="t c">A comparison as one declared, repeatable run</text>
+        <text x="500" y="568" class="s c red">before: a week of one engineer's time per comparison, and nobody could rerun</text>
+        <text x="500" y="594" class="s c red">last quarter's, because nobody knew exactly what had been run</text>
+        <rect x="20" y="614" width="280" height="100" rx="10" class="f-yellow"/>
+        <text x="36" y="644" class="t">ComparisonRun</text>
+        <text x="36" y="672" class="s">profile, engines, workloads,</text>
+        <text x="36" y="696" class="s">budget, repeats, nodes</text>
+        <path d="M300 664 L360 664" class="arrow"/>
+        <rect x="360" y="614" width="280" height="100" rx="10" class="f-blue"/>
+        <text x="376" y="644" class="t">Orchestrator</text>
+        <text x="376" y="672" class="s">each engine in turn: deploy,</text>
+        <text x="376" y="696" class="s">gates, tune, run, tear down</text>
+        <path d="M640 664 L700 664" class="arrow"/>
+        <rect x="700" y="614" width="280" height="100" rx="10" class="f-green"/>
+        <text x="716" y="644" class="t">Results store</text>
+        <text x="716" y="672" class="s">every run's fingerprint;</text>
+        <text x="716" y="696" class="s">rerun with one command</text>
+        <text x="500" y="750" class="s c">on reserved nodes admitted through Kueue, with weights on a shared model cache</text>
+        <text x="500" y="810" class="t c">Deciding, switching and staying current</text>
+        <text x="500" y="840" class="s c red">a model moved to engine B; three months later engine A's release closed the gap</text>
+        <text x="500" y="866" class="s c red">the team stayed: the gap was inside the noise, and switching cost two weeks</text>
+        <rect x="20" y="886" width="300" height="122" rx="10" class="f-blue"/>
+        <text x="36" y="916" class="t">Per model</text>
+        <text x="36" y="944" class="s">each model gets its own</text>
+        <text x="36" y="968" class="s">recommendation and a</text>
+        <text x="36" y="992" class="s">decision record</text>
+        <rect x="350" y="886" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="366" y="916" class="t">Shadow, then canary</text>
+        <text x="366" y="944" class="s">mirrored traffic, then a</text>
+        <text x="366" y="968" class="s">small share of real traffic</text>
+        <text x="366" y="992" class="s">must confirm the result</text>
+        <rect x="680" y="886" width="300" height="122" rx="10" class="f-green"/>
+        <text x="696" y="916" class="t">Switch for a margin</text>
+        <text x="696" y="944" class="s">above 10% weighted cost,</text>
+        <text x="696" y="968" class="s">or a required feature;</text>
+        <text x="696" y="992" class="s">reruns on each release</text>
+        <text x="500" y="1046" class="s c">rollout: four phases over 16 weeks</text>
+        <text x="500" y="1072" class="s c">a full three-engine comparison on a 32B model takes about 200 GPU-hours</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The engine that won on goodput needed 14 minutes to build its engine for each new model version and parallelism setting. One product scaled from zero, and would have waited a quarter of an hour. So a scorecard puts cold start, memory headroom, behavior under overload, features and project health next to performance. Each product weights it differently, and a missing feature that a product needs disqualifies the engine outright. Comparisons themselves become declared runs on reserved nodes, stored with their fingerprints so they can be rerun.</p>
+  <p>After one comparison, a model moved to engine B. Three months later engine A's new release closed the gap, and the monthly rerun showed it. The team stayed with B, because the remaining difference was inside the noise and switching cost two weeks. Each model gets its own decision record, and a new engine sees mirrored and then a small share of real traffic before it takes over. A switch needs a weighted cost advantage above 10%, or a feature that's required.</p>
+  <p class="ill-more"><a href="designs/ds40-inference-engine-comparison-step-5.html">The details are in Step 5: Beyond throughput: operating th… →</a></p>
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Model profile</dt><dd>The deployment contract: weights by digest, precision, parallelism, context length, KV cache memory share, prefix caching and the served name.</dd>
+    <dt>Adapter</dt><dd>Code that turns the model profile into one engine's launch flags or configuration file, versioned with the engine.</dd>
+    <dt>Token parity</dt><dd>The check that every engine turns the same conversations into exactly the same number of prompt tokens.</dd>
+    <dt>Matched and best-effort</dt><dd>A matched comparison uses identical settings everywhere. A best-effort one lets each engine use its best parallelism and features.</dd>
+    <dt>McNemar test</dt><dd>A paired test that looks only at the items one engine gets right and the other wrong, to say whether a quality difference is real.</dd>
+    <dt>Tuning budget</dt><dd>The same number of tuning trials and GPU-hours for every engine and workload, here 40 trials.</dd>
+    <dt>Goodput</dt><dd>The highest request rate at which p95 TTFT and p95 TPOT both meet the workload's SLO, per GPU.</dd>
+    <dt>Rotated order</dt><dd>Running repeats as A B C, then B C A, then C A B, so slow drifts and time of day spread across engines.</dd>
+    <dt>Scorecard</dt><dd>Performance next to cold start, memory headroom, overload behavior, features and project health, weighted per product.</dd>
+    <dt>ComparisonRun</dt><dd>A Kubernetes resource that declares a whole comparison, so it can be run, recorded and rerun.</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>One model profile, rendered by adapters, puts every engine behind the same API, gateway and metrics.</li>
+    <li>Engines must serve the same tokens, templates and quality before any speed number counts.</li>
+    <li>Compare on our own traffic shapes, with the same tuning budget for every engine.</li>
+    <li>Read results as goodput and cost at the SLO, from interleaved repeats, and call gaps inside the noise a tie.</li>
+    <li>Weigh operations next to speed, run comparisons as declared runs, and switch only for a real margin.</li>
+  </ul>
+</section>
+</div>
+  <h2 class="ill-h guide-steps-h" id="design-engine-comparison-steps">Now take it step by step</h2>
+  <ol class="stone-cards"><li><a class="stone-card" href="designs/ds40-inference-engine-comparison-step-1.html" style="--stone:#dbe6fd"><span class="sc-num">Step 1</span><span class="sc-title">The use case and requirements</span><span class="sc-q">Why did two comparisons disagree, and how does one profile run every engine?</span><span class="sc-meta">2 topics · about 4 min · <b>start here</b></span></a></li><li><a class="stone-card" href="designs/ds40-inference-engine-comparison-step-2.html" style="--stone:#fdf0dc"><span class="sc-num">Step 2</span><span class="sc-title">What &quot;the same model&quot; means</span><span class="sc-q">How do you know the engines serve the same model, with the same quality?</span><span class="sc-meta">2 topics · about 4 min</span></a></li><li><a class="stone-card" href="designs/ds40-inference-engine-comparison-step-3.html" style="--stone:#d7f0ec"><span class="sc-num">Step 3</span><span class="sc-title">Workloads that look like ours</span><span class="sc-q">Which traffic is each engine tested on, and how much tuning does each get?</span><span class="sc-meta">2 topics · about 5 min</span></a></li><li><a class="stone-card" href="designs/ds40-inference-engine-comparison-step-4.html" style="--stone:#fbe1e6"><span class="sc-num">Step 4</span><span class="sc-title">Goodput and cost at the SLO</span><span class="sc-q">How do you read results at the SLO, and tell a real win from noise?</span><span class="sc-meta">2 topics · about 4 min</span></a></li><li><a class="stone-card" href="designs/ds40-inference-engine-comparison-step-5.html" style="--stone:#ece4fb"><span class="sc-num">Step 5</span><span class="sc-title">Beyond throughput: operating the engine</span><span class="sc-q">What counts besides speed, and how does a result become a decision?</span><span class="sc-meta">4 topics · about 7 min</span></a></li></ol>
+  <p class="guide-alt">Prefer one long page? <a href="designs/ds40-inference-engine-comparison.html">Read the whole design on one page</a>.</p>
+</article>
+    <footer>
+      <p>Facts about Kubernetes, Kueue and AWS reflect public documentation at the time of writing.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt">
+  <div class="vbar">
+    <span class="vt" id="vt"></span>
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zfit">Fit</button>
+    <button type="button" id="z100">100%</button>
+    <a id="vraw" href="#" target="_blank" rel="noopener">Open SVG</a>
+    <button type="button" id="vclose">Close (Esc)</button>
+  </div>
+  <div class="stage" id="stage"><img id="vimg" alt=""></div>
+  <div class="vhelp">Scroll or pinch to zoom · drag to pan · double-click to zoom in</div>
+</div>
+
+<script>
+// Accordions: expand / collapse all, and open the right item when a link points inside one.
+document.addEventListener("click", function (e) {
+  var b = e.target.closest(".acc-tools button");
+  if (!b) return;
+  var open = b.getAttribute("data-acc") === "open";
+  b.closest(".acc-region").querySelectorAll("details.acc").forEach(function (d) { d.open = open; });
+});
+function openToHash() {
+  if (!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!el) return;
+  var d = el.closest("details.acc"), changed = false;
+  while (d) { if (!d.open) { d.open = true; changed = true; } d = d.parentElement && d.parentElement.closest("details.acc"); }
+  if (changed) setTimeout(function () { el.scrollIntoView({block: "start"}); }, 0);
+}
+window.addEventListener("hashchange", openToHash);
+window.addEventListener("load", openToHash);
+
+(function () {
+  var viewer = document.getElementById('viewer'), stage = document.getElementById('stage'),
+      img = document.getElementById('vimg'), vt = document.getElementById('vt'), raw = document.getElementById('vraw');
+  var s = 1, x = 0, y = 0, lastFocus = null, pts = new Map(), pinch = null;
+
+  function apply() {
+    var n = natural();
+    img.style.width = (n.w * s) + 'px'; img.style.height = (n.h * s) + 'px';
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+  }
+  var nat = null;
+  function natural() { return nat || { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 }; }
+  function fit() {
+    var n = natural(), r = stage.getBoundingClientRect();
+    s = Math.min(r.width / n.w, r.height / n.h) * 0.98;
+    x = (r.width - n.w * s) / 2; y = (r.height - n.h * s) / 2; apply();
+  }
+  function zoomAt(f, cx, cy) {
+    var ns = Math.min(12, Math.max(0.05, s * f));
+    x = cx - (cx - x) * (ns / s); y = cy - (cy - y) * (ns / s); s = ns; apply();
+  }
+  function center(f) { var r = stage.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); }
+
+  function open(src, title, btn) {
+    lastFocus = btn; vt.textContent = title; raw.href = src;
+    viewer.classList.add('on'); document.body.style.overflow = 'hidden';
+    nat = null; img.style.width = ''; img.style.height = '';
+    img.onload = function () {
+      nat = { w: img.naturalWidth || 1600, h: img.naturalHeight || 900 };
+      fit();
+      if (s < 1) { var r = stage.getBoundingClientRect(); s = 1; x = 16; y = Math.max(16, (r.height - nat.h) / 2); apply(); }
+    };
+    img.src = src; if (img.complete && img.naturalWidth) img.onload();
+    document.getElementById('vclose').focus();
+  }
+  function close() {
+    viewer.classList.remove('on'); document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+
+  document.querySelectorAll('.diagram .open').forEach(function (b) {
+    b.addEventListener('click', function () { open(b.dataset.src, b.dataset.title, b); });
+  });
+  document.getElementById('vclose').addEventListener('click', close);
+  document.getElementById('zin').addEventListener('click', function () { center(1.4); });
+  document.getElementById('zout').addEventListener('click', function () { center(1 / 1.4); });
+  document.getElementById('zfit').addEventListener('click', fit);
+  document.getElementById('z100').addEventListener('click', function () {
+    var r = stage.getBoundingClientRect(); zoomAt(1 / s, r.width / 2, r.height / 2);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.classList.contains('on')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') center(1.25);
+    else if (e.key === '-') center(0.8);
+    else if (e.key === '0') fit();
+  });
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault(); var r = stage.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect(); zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+  });
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.add('drag');
+    if (pts.size === 2) { var a = Array.from(pts.values()); pinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!pts.has(e.pointerId)) return;
+    var p = pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinch) {
+      var a = Array.from(pts.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), r = stage.getBoundingClientRect();
+      zoomAt(d / pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); pinch = d;
+    } else if (pts.size === 1) { x += dx; y += dy; apply(); }
+  });
+  function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  window.addEventListener('resize', function () { if (viewer.classList.contains('on')) fit(); });
+
+
+  // Inline diagrams: real size (readable 12px text) unless the diagram is narrower than the column.
+  function sizeInline(im) {
+    var w = im.naturalWidth, box = im.parentElement.clientWidth - 28;
+    if (!w) return;
+    im.style.width = (w > box ? w : Math.min(w * 1.25, box)) + 'px';
+    var note = im.parentElement.parentElement.querySelector('.scrollnote');
+    if (w > box && !note) {
+      note = document.createElement('span'); note.className = 'scrollnote';
+      note.textContent = 'Wide diagram: scroll sideways, or open full screen to zoom.';
+      im.parentElement.parentElement.appendChild(note);
+    }
+  }
+  document.querySelectorAll('.diagram img').forEach(function (im) {
+    if (im.complete) sizeInline(im); else im.addEventListener('load', function () { sizeInline(im); });
+  });
+  // Pictures change the page height as they load; land on the linked section again once they're in.
+  window.addEventListener('load', function () {
+    if (!location.hash) return;
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el) el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+
+  // Keep the current page visible in the index rail.
+  var cur = document.querySelector('.rail a.current');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({block: 'center'});
+})();
+</script>
+<script>
+// Reading companion: builds itself from the page. Sections light up as you reach them, and every key term
+// you read past flies from the text into the "Picked up" list.
+(function () {
+  var aside = document.querySelector('.companion'), prose = document.querySelector('.read-main .prose');
+  if (!aside || !prose) return;
+  var wide = window.matchMedia('(min-width: 1360px)'), still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var heads = [].slice.call(prose.querySelectorAll('h3[id], h4[id]'));
+  var marks = [].slice.call(prose.querySelectorAll('mark.kw, mark.kw-act, mark.kw-tool'));
+  if (heads.length < 3 && marks.length < 6) { aside.remove(); return; }
+  var page = location.href.split('#')[0];
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function go(target, e) {
+    if (e) e.preventDefault();
+    var d = target.closest('details.acc');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details.acc'); }
+    target.scrollIntoView({ block: target.matches('mark') ? 'center' : 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (target.id) history.replaceState(null, '', page + '#' + target.id);
+    return target;
+  }
+
+  // sections: every h3 with the h4s under it
+  var secs = [];
+  heads.forEach(function (h) {
+    if (h.tagName === 'H3' || !secs.length) secs.push({ h: h, subs: [] });
+    else secs[secs.length - 1].subs.push(h);
+  });
+
+  // key terms: one per word family, in reading order (same grouping as the build's highlighter)
+  function norm(w) { w = w.toLowerCase().trim(); return w.length > 4 ? w.replace(/(?:ations?|ions?|ings?|e[sd]|s|e)$/, '') : w; }
+  var terms = [], byKey = {};
+  marks.forEach(function (m) {
+    var k = norm(m.textContent);
+    if (!byKey[k]) {
+      byKey[k] = { text: m.textContent.trim(), marks: [], got: false,
+                   kind: m.classList.contains('kw-act') ? 'act' : m.classList.contains('kw-tool') ? 'tool' : 'idea' };
+      terms.push(byKey[k]);
+    }
+    byKey[k].marks.push(m);
+  });
+
+  // panel
+  var box = el('div', 'cmp');
+  var head = el('div', 'cmp-card cmp-reveal'); head.style.setProperty('--k', 0);
+  head.appendChild(el('p', 'cmp-label', 'Your progress'));
+  var meter = el('div', 'cmp-meter'), fill = el('span'); meter.appendChild(fill); head.appendChild(meter);
+  var stats = el('p', 'cmp-stats'), pctEl = el('b', null, '0%'), leftEl = el('span');
+  stats.appendChild(pctEl); stats.appendChild(document.createTextNode(' read · ')); stats.appendChild(leftEl);
+  head.appendChild(stats); box.appendChild(head);
+
+  if (secs.length > 1) {
+    var map = el('nav', 'cmp-card cmp-map cmp-reveal'); map.style.setProperty('--k', 1);
+    map.setAttribute('aria-label', 'Sections');
+    map.appendChild(el('p', 'cmp-label', 'Sections'));
+    var ol = el('ol');
+    secs.forEach(function (s) {
+      s.li = el('li', 'cmp-sec');
+      var a = el('a', null, s.h.textContent); a.href = page + '#' + s.h.id;
+      a.addEventListener('click', function (e) { go(s.h, e); });
+      s.li.appendChild(a);
+      if (s.subs.length) {
+        var wrap = el('div', 'cmp-subwrap'), sub = el('ol', 'cmp-sub');
+        s.subEl = sub; s.links = [];
+        s.subs.forEach(function (h, k) {
+          var li = el('li'), b = el('a', null, h.textContent); li.style.setProperty('--k', k);
+          b.href = page + '#' + h.id; b.addEventListener('click', function (e) { go(h, e); });
+          li.appendChild(b); sub.appendChild(li); s.links.push(b);
+        });
+        wrap.appendChild(sub); s.li.appendChild(wrap);
+      }
+      ol.appendChild(s.li);
+    });
+    map.appendChild(ol); box.appendChild(map);
+  }
+
+  var chips = null, countEl = null, empty = null, got = 0;
+  if (terms.length) {
+    var tb = el('section', 'cmp-card cmp-terms cmp-reveal'); tb.style.setProperty('--k', 2);
+    tb.setAttribute('aria-label', 'Key terms picked up');
+    var lab = el('p', 'cmp-label', 'Picked up'); countEl = el('span', 'cmp-count'); lab.appendChild(countEl); tb.appendChild(lab);
+    empty = el('p', 'cmp-empty', 'Key terms collect here as you read past them. Click one to jump back to it.');
+    tb.appendChild(empty);
+    chips = el('ul', 'cmp-chips'); chips.setAttribute('aria-live', 'polite'); tb.appendChild(chips);
+    var leg = el('p', 'cmp-legend');
+    [['act', 'actions'], ['', 'ideas'], ['tool', 'tools']].forEach(function (x) {
+      var s = el('span'); s.appendChild(el('i', x[0])); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    });
+    tb.appendChild(leg); box.appendChild(tb);
+    countEl.textContent = '0 of ' + terms.length;
+  }
+  aside.appendChild(box);
+
+  var words = (prose.textContent.match(/\S+/g) || []).length;
+
+  function shown(n) { return n.getClientRects().length > 0; }
+  function collect(line, vh) {
+    if (!chips) return;
+    var batch = [];
+    terms.forEach(function (t) {
+      if (t.got) return;
+      for (var i = 0; i < t.marks.length; i++) {
+        var m = t.marks[i];
+        if (!shown(m)) continue;
+        var r = m.getBoundingClientRect();
+        if (r.top < line) { t.got = true; t.from = m; t.rect = r; batch.push(t); return; }
+      }
+    });
+    if (!batch.length) return;
+    got += batch.length;
+    countEl.textContent = got + ' of ' + terms.length;
+    if (empty) { empty.remove(); empty = null; }
+    var flights = 0;
+    batch.forEach(function (t, k) {
+      var li = el('li'), c = el('button', 'cmp-chip ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      c.type = 'button'; c.title = 'Jump to "' + t.text + '"';
+      c.addEventListener('click', function () {
+        var m = go(t.from); m.classList.remove('cmp-flash'); void m.offsetWidth; m.classList.add('cmp-flash');
+      });
+      li.appendChild(c); chips.appendChild(li);
+      var visible = t.rect.bottom > 0 && t.rect.top < vh;
+      if (still.matches || !visible || flights >= 6 || !wide.matches) { li.classList.add('pop'); return; }
+      flights++; li.classList.add('wait'); t.li = li; t.delay = flights * 90;
+    });
+    chips.scrollTop = chips.scrollHeight;
+    batch.forEach(function (t) {
+      if (!t.li) return;
+      var li = t.li, m = t.from, to = li.firstChild.getBoundingClientRect(), from = m.getBoundingClientRect();
+      var g = el('span', 'cmp-ghost ' + (t.kind === 'idea' ? '' : t.kind), t.text);
+      g.style.left = to.left + 'px'; g.style.top = to.top + 'px';
+      document.body.appendChild(g);
+      var dx = from.left - to.left, dy = from.top - to.top, mx = dx * 0.45, my = dy * 0.45 - 60;
+      m.classList.remove('cmp-absorb'); void m.offsetWidth; m.classList.add('cmp-absorb');
+      var anim = g.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + dx + 'px,' + (dy - 6) + 'px) scale(1.08)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1.15)', opacity: 1, offset: 0.55 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1 }
+      ], { duration: 900, delay: t.delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' });
+      function land() { g.remove(); li.classList.remove('wait'); li.classList.add('pop'); }
+      anim.onfinish = land; anim.oncancel = land;
+      delete t.li;
+    });
+  }
+
+  var lastCur = null;
+  function showCurrent(cur) {
+    if (!map || cur === lastCur) return;
+    lastCur = cur;
+    function fit() {
+      var li = secs[Math.max(cur, 0)].li, top = li.offsetTop, h = map.clientHeight;
+      if (map.scrollHeight <= h) return;
+      var a = li.firstChild, end = top + a.offsetHeight + 24;
+      if (top < map.scrollTop + 28 || end > map.scrollTop + h)
+        map.scrollTo({ top: Math.max(0, top - h / 4), behavior: still.matches ? 'auto' : 'smooth' });
+    }
+    fit(); setTimeout(fit, 550);  // again once the opening sub-list has settled
+  }
+  var queued = false, awake = false;
+  var ready = false;  // terms start flying once the panel has faded in
+  function wake() {
+    if (awake) return;
+    awake = true; aside.classList.add('awake');
+    setTimeout(function () { ready = true; soon(); }, still.matches ? 0 : 650);
+  }
+  function update() {
+    queued = false;
+    if (!wide.matches) return;
+    var vh = window.innerHeight, line = vh * 0.32;
+    var pr = prose.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (line - pr.top) / Math.max(1, pr.height)));
+    if (window.scrollY + vh >= document.documentElement.scrollHeight - 4) p = 1;
+    fill.style.transform = 'scaleX(' + p + ')';
+    pctEl.textContent = Math.round(p * 100) + '%';
+    var mins = Math.ceil(words * (1 - p) / 230);
+    leftEl.textContent = p >= 1 ? 'finished' : (mins <= 1 ? 'about a minute left' : 'about ' + mins + ' min left');
+
+    if (secs.length > 1) {
+      var tops = secs.map(function (s) { return s.h.getBoundingClientRect().top; });
+      var cur = -1;
+      tops.forEach(function (t, i) { if (t < line) cur = i; });
+      showCurrent(cur);
+      secs.forEach(function (s, i) {
+        var end = i + 1 < secs.length ? tops[i + 1] : pr.bottom;
+        var sp = i < cur ? 1 : i > cur ? 0 : Math.min(1, Math.max(0, (line - tops[i]) / Math.max(1, end - tops[i])));
+        s.li.style.setProperty('--p', sp.toFixed(3));
+        s.li.classList.toggle('done', i < cur);
+        s.li.classList.toggle('current', i === cur);
+        s.li.classList.toggle('seen', i <= cur + 1);
+        if (!s.links) return;
+        var here = -1;
+        s.subs.forEach(function (h, k) { if (shown(h) && h.getBoundingClientRect().top < line) here = k; });
+        s.links.forEach(function (a, k) { a.classList.toggle('done', k < here); a.classList.toggle('here', k === here); });
+        if (i === cur && here >= 0 && s.here !== here) {
+          s.here = here;
+          var a = s.links[here], sub = s.subEl;
+          if (a.offsetTop < sub.scrollTop || a.offsetTop + a.offsetHeight > sub.scrollTop + sub.clientHeight)
+            sub.scrollTo({ top: a.offsetTop - sub.clientHeight / 3, behavior: still.matches ? 'auto' : 'smooth' });
+        }
+      });
+    }
+    if (ready) collect(vh * 0.62, vh);
+  }
+  function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+  window.addEventListener('scroll', function () { wake(); soon(); }, { passive: true });
+  window.addEventListener('resize', soon);
+  document.addEventListener('toggle', soon, true);
+  if (wide.addEventListener) wide.addEventListener('change', soon);
+  // the panel arrives on the first scroll; if the reader lands mid-page or just waits, it arrives anyway
+  if (window.scrollY > 40 || location.hash) setTimeout(function () { wake(); soon(); }, 300);
+  setTimeout(function () { wake(); soon(); }, 2500);
+  soon();
+})();
+</script>
+
+</body>
+</html>

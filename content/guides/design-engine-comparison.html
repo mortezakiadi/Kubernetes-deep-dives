@@ -1,0 +1,398 @@
+<!-- The roadmap page for design 40: the whole story in pictures. Every number comes from the design itself. -->
+<section class="ill-note ill-yellow" aria-label="The big idea">
+  <p class="ill-note-title">The big idea</p>
+  <p>vLLM, SGLang and TensorRT-LLM each release every few weeks, and each wins somebody's benchmark. This design makes the engine the variable and keeps everything else the same. One model profile says what to serve, and adapters turn it into each engine's flags, behind the same API and metrics. Before any speed number counts, the engines must agree on tokens, chat templates and output quality. Each engine gets the same tuning budget on our own traffic, runs are interleaved and repeated, and results are read as goodput and cost at the SLO. Cold start, memory headroom, features and project health sit next to speed, and the comparison reruns when engines release.</p>
+</section>
+<section class="ill-sec" id="ill-contract">
+  <h2 class="ill-h">One contract for every engine</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 860" role="img" aria-labelledby="r1t">
+      <title id="r1t">Two comparisons, opposite answers. A public benchmark showed one engine about 29% faster on an 8B model with short prompts. One internal comparison ran both engines on default settings with random prompts. The other tuned its preferred engine for two days and ran the other one on defaults. The real workload was a 32B model in FP8 on two H100s, with 6,000-token RAG prompts and agent sessions sharing long prefixes, and one comparison had sent shorter prompts to one engine than to the other. One deployment contract, many engines. The vLLM chart gave 90% of GPU memory to the KV cache and the SGLang chart 85%, which alone changed batch sizes. A model profile lists the weights by digest, precision and quantization, tensor parallelism, maximum context, the KV cache memory share, prefix caching and the served model name. Adapters turn it into command-line flags for vLLM and SGLang and an engine configuration file for TensorRT-LLM. Every engine serves the same OpenAI-compatible API behind one gateway, with metrics mapped to common names next to DCGM GPU metrics. Any setting not in the profile is an engine default, and adapters are tested on every engine release with a small model.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Two comparisons, opposite answers</text>
+        <text x="500" y="106" class="s c red">a public benchmark: one engine about 29% faster, on an 8B model with short prompts</text>
+        <rect x="20" y="126" width="470" height="110" rx="10" class="f-blue"/>
+        <text x="36" y="156" class="t">Comparison 1</text>
+        <text x="36" y="186" class="s">both engines on default settings,</text>
+        <text x="36" y="210" class="s">with random prompts</text>
+        <rect x="510" y="126" width="470" height="110" rx="10" class="f-orange"/>
+        <text x="526" y="156" class="t">Comparison 2</text>
+        <text x="526" y="186" class="s">its preferred engine tuned for two days,</text>
+        <text x="526" y="210" class="s">the other one on defaults</text>
+        <rect x="20" y="252" width="960" height="110" rx="10" class="f-green"/>
+        <text x="36" y="282" class="t">Our real workload</text>
+        <text x="36" y="312" class="s">a 32B model in FP8 on two H100s, with 6,000-token RAG prompts</text>
+        <text x="36" y="336" class="s">and agent sessions that share long prefixes</text>
+        <text x="500" y="398" class="s c red">and one comparison had sent shorter prompts to one engine than to the other</text>
+        <text x="500" y="456" class="t c">One deployment contract, many engines</text>
+        <text x="500" y="486" class="s c red">the vLLM chart gave 90% of GPU memory to the KV cache, the SGLang chart 85%:</text>
+        <text x="500" y="512" class="s c red">that alone changed batch sizes, and nobody had noticed</text>
+        <rect x="20" y="532" width="290" height="236" rx="10" class="f-yellow"/>
+        <text x="36" y="562" class="t">Model profile</text>
+        <text x="36" y="592" class="s">weights, by digest</text>
+        <text x="36" y="616" class="s">precision, quantization</text>
+        <text x="36" y="640" class="s">tensor parallelism</text>
+        <text x="36" y="664" class="s">maximum context</text>
+        <text x="36" y="688" class="s">KV cache memory share</text>
+        <text x="36" y="712" class="s">prefix caching on or off</text>
+        <text x="36" y="736" class="s">served model name</text>
+        <path d="M310 650 L360 567 M310 650 L360 650 M310 650 L360 733" class="arrow"/>
+        <rect x="360" y="532" width="300" height="70" rx="8" class="f-blue"/>
+        <text x="376" y="560" class="t">vLLM adapter</text>
+        <text x="376" y="588" class="s">command-line flags</text>
+        <rect x="360" y="615" width="300" height="70" rx="8" class="f-blue"/>
+        <text x="376" y="643" class="t">SGLang adapter</text>
+        <text x="376" y="671" class="s">command-line flags</text>
+        <rect x="360" y="698" width="300" height="70" rx="8" class="f-blue"/>
+        <text x="376" y="726" class="t">TensorRT-LLM adapter</text>
+        <text x="376" y="754" class="s">an engine configuration file</text>
+        <path d="M660 567 L710 650 M660 650 L710 650 M660 733 L710 650" class="arrow"/>
+        <rect x="710" y="532" width="270" height="236" rx="10" class="f-green"/>
+        <text x="726" y="562" class="t">Same front door</text>
+        <text x="726" y="590" class="s">OpenAI-compatible API</text>
+        <text x="726" y="614" class="s">behind one gateway</text>
+        <text x="726" y="652" class="t">Same metrics</text>
+        <text x="726" y="680" class="s">queue length, running</text>
+        <text x="726" y="704" class="s">requests, KV cache use,</text>
+        <text x="726" y="728" class="s">tokens/s, next to DCGM</text>
+        <text x="500" y="806" class="s c">any setting not in the profile is an engine default, and defaults differ</text>
+        <text x="500" y="832" class="s c">adapters are tested on every engine release by launching a small model</text>
+      </g>
+    </svg>
+  </figure>
+  <p>A widely shared benchmark showed one engine about 29% faster than another, on an 8B model with short prompts. Within a week two internal comparisons reached opposite conclusions. One ran both engines on defaults with random prompts. The other tuned its preferred engine for two days and ran the alternative on defaults. The real workload was a 32B model in FP8 on two H100s, with 6,000-token RAG prompts and agent sessions sharing long prefixes. Neither comparison looked like it.</p>
+  <p>Every engine also had its own Helm chart, and the vLLM one reserved 90% of GPU memory for the KV cache while the SGLang one reserved 85%. That alone changed batch sizes. So one model profile now says what to serve: weights, precision, parallelism, context, memory share and caching. Adapters turn it into each engine's flags or config file, and every engine sits behind the same API, gateway and metrics. A setting left out of the profile falls back to an engine default, and defaults differ.</p>
+  {{step1}}
+</section>
+<section class="ill-sec" id="ill-parity">
+  <h2 class="ill-h">The same model, with the same quality</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1050" role="img" aria-labelledby="r2t">
+      <title id="r2t">Prove it's the same model. One engine looked 9% faster on RAG, but its prompts were 11% shorter, because its chat template had silently dropped the system prompt. Before any performance number counts: the same checkpoint digest for the weights, with converted weights recording the source digest; the same pre-quantized checkpoint or calibration, never each engine's defaults; token counts for 1,000 sample conversations must match exactly; the rendered chat template is compared character by character; sampling parameters are sent explicitly in every request; the same GPU model, driver, CUDA, firmware and node pool. A matched comparison uses identical settings and isolates the engine; a best-effort comparison lets each engine use its best parallelism and features, as production would. Reports say which one they are. Output quality before speed. The fastest engine's FP8 path was 2.2 points worse on the math slice, because it computed its own quantization scales instead of using the checkpoint's. The gate uses about 2,400 items across coding, math, tool use, long context and structured output. Each item is graded for both engines; only disagreements carry information, and an exact McNemar test says whether the difference is real. Parse rates for JSON and tool calls are checked separately: an engine that fails 1% of tool calls can't serve agents. With greedy decoding the share of identical outputs is tracked, and a sudden drop after an upgrade means something changed. The fix was loading the checkpoint's scales, and the engine then passed.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Prove it's the same model</text>
+        <text x="500" y="106" class="s c red">one engine looked 9% faster on RAG, and its prompts were 11% shorter:</text>
+        <text x="500" y="132" class="s c red">its chat template had silently dropped the system prompt</text>
+        <text x="20" y="176" class="t">Checked before any performance number counts</text>
+        <rect x="20" y="192" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="221" class="s">Weights</text>
+        <rect x="330" y="192" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="221" class="s">the same checkpoint digest; conversions record the source</text>
+        <rect x="20" y="244" width="300" height="44" rx="6" class="f-green"/>
+        <text x="36" y="273" class="s">Numerics</text>
+        <rect x="330" y="244" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="273" class="s">one pre-quantized checkpoint or calibration, never defaults</text>
+        <rect x="20" y="296" width="300" height="44" rx="6" class="f-yellow"/>
+        <text x="36" y="325" class="s">Tokenization</text>
+        <rect x="330" y="296" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="325" class="s">token counts for 1,000 conversations must match exactly</text>
+        <rect x="20" y="348" width="300" height="44" rx="6" class="f-orange"/>
+        <text x="36" y="377" class="s">Chat template</text>
+        <rect x="330" y="348" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="377" class="s">the rendered template is compared character by character</text>
+        <rect x="20" y="400" width="300" height="44" rx="6" class="f-pink"/>
+        <text x="36" y="429" class="s">Sampling</text>
+        <rect x="330" y="400" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="429" class="s">the same parameters, sent explicitly in every request</text>
+        <rect x="20" y="452" width="300" height="44" rx="6" class="f-blue"/>
+        <text x="36" y="481" class="s">Hardware</text>
+        <rect x="330" y="452" width="650" height="44" rx="6" class="f-paper"/>
+        <text x="346" y="481" class="s">same GPU model, driver, CUDA, firmware and node pool</text>
+        <rect x="20" y="520" width="470" height="110" rx="10" class="f-blue"/>
+        <text x="36" y="550" class="t">Matched</text>
+        <text x="36" y="580" class="s">identical settings everywhere,</text>
+        <text x="36" y="604" class="s">so only the engine differs</text>
+        <rect x="510" y="520" width="470" height="110" rx="10" class="f-yellow"/>
+        <text x="526" y="550" class="t">Best-effort</text>
+        <text x="526" y="580" class="s">each engine's best parallelism and</text>
+        <text x="526" y="604" class="s">features, as production would run it</text>
+        <text x="500" y="664" class="s c">every report says which of the two it is</text>
+        <text x="500" y="724" class="t c">Output quality before speed</text>
+        <text x="500" y="754" class="s c red">the fastest FP8 path on every workload was 2.2 points worse on math:</text>
+        <text x="500" y="780" class="s c red">it had computed its own quantization scales instead of the checkpoint's</text>
+        <rect x="20" y="800" width="300" height="122" rx="10" class="f-paper"/>
+        <text x="36" y="830" class="t">Same prompts</text>
+        <text x="36" y="858" class="s">about 2,400 items: coding,</text>
+        <text x="36" y="882" class="s">math, tool use, long context,</text>
+        <text x="36" y="906" class="s">structured output</text>
+        <rect x="350" y="800" width="300" height="122" rx="10" class="f-green"/>
+        <text x="366" y="830" class="t">Paired test</text>
+        <text x="366" y="858" class="s">each item graded for both;</text>
+        <text x="366" y="882" class="s">only disagreements count,</text>
+        <text x="366" y="906" class="s">with an exact McNemar test</text>
+        <rect x="680" y="800" width="300" height="122" rx="10" class="f-orange"/>
+        <text x="696" y="830" class="t">Tool calls, JSON</text>
+        <text x="696" y="858" class="s">parse rates checked apart:</text>
+        <text x="696" y="882" class="s">failing 1% of tool calls</text>
+        <text x="696" y="906" class="s">means it can't serve agents</text>
+        <text x="500" y="958" class="s c">with greedy decoding the share of identical outputs is tracked;</text>
+        <text x="500" y="984" class="s c">a sudden drop after an upgrade means something changed</text>
+        <text x="500" y="1024" class="s c red">the fix: load the checkpoint's scales, and the engine then passed</text>
+      </g>
+    </svg>
+  </figure>
+  <p>One engine was 9% faster on the RAG workload, until a token count showed its prompts were 11% shorter. Its chat template had silently dropped the system prompt. So before any performance result is accepted, the engines must load the same checkpoint digest with the same quantization. Token counts for 1,000 sample conversations must match exactly, and the rendered templates are compared character by character. Sampling parameters go in every request, and the hardware is the same down to driver and firmware.</p>
+  <p>Another engine's FP8 path was the fastest on every workload and 2.2 points worse on math. It had computed its own quantization scales instead of using the checkpoint's. Now every engine passes a quality gate of about 2,400 items first. Each item is graded for both engines, and an exact McNemar test on the items where they disagree says whether a difference is real. Tool-call and JSON parse rates are checked on their own. Loading the checkpoint's scales fixed the FP8 problem, and the engine then passed.</p>
+  {{step2}}
+</section>
+<section class="ill-sec" id="ill-workloads">
+  <h2 class="ill-h">Our traffic, and the same tuning for all</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1010" role="img" aria-labelledby="r3t">
+      <title id="r3t">Our traffic, not a short-prompt benchmark. The public benchmark used an 8B model, short prompts and no shared prefixes, and engines ranked differently on each of our three busiest workloads. Chat, 45% of traffic: about 1,200 tokens in and 350 out, TTFT p95 under 1 s and TPOT p95 under 50 ms. RAG, 25%: about 6,000 tokens in and 300 out, prefill-heavy, TTFT p95 under 2 s. Agentic, 30%: sessions of about 20 turns sharing an 8,000-token prefix, where prefix caching dominates. Batch: offline throughput with no latency SLO, scored on cost per million tokens. The same load generator, Inference Perf, drives every engine, and captured prompt shapes beat synthetic ones. The same tuning budget for every engine. Every comparison so far was tuned engine against default engine; one vendor-tuned configuration took an expert a week while the other engine ran as shipped. Each engine gets 40 trials per workload, random search then refinement around the best, judged on goodput at the workload's SLO, and default results are reported next to tuned ones. On RAG, defaults put the engines 20% apart; after tuning the spread shrank to about 11%, and every engine gained at least 35% over its defaults. The chosen setting is rerun with new seeds, and the budget counts GPU-hours too.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Our traffic, not a short-prompt benchmark</text>
+        <text x="500" y="106" class="s c red">the public benchmark: 8B, short prompts, no shared prefixes;</text>
+        <text x="500" y="132" class="s c red">engines ranked differently on each of our three busiest workloads</text>
+        <rect x="20" y="156" width="470" height="120" rx="10" class="f-blue"/>
+        <text x="36" y="186" class="t">Chat · 45% of traffic</text>
+        <text x="36" y="216" class="s">about 1,200 tokens in, 350 out</text>
+        <text x="36" y="240" class="s">TTFT p95 under 1 s, TPOT p95 under 50 ms</text>
+        <rect x="510" y="156" width="470" height="120" rx="10" class="f-yellow"/>
+        <text x="526" y="186" class="t">RAG · 25% of traffic</text>
+        <text x="526" y="216" class="s">about 6,000 tokens in, 300 out</text>
+        <text x="526" y="240" class="s">prefill-heavy, TTFT p95 under 2 s</text>
+        <rect x="20" y="292" width="470" height="120" rx="10" class="f-green"/>
+        <text x="36" y="322" class="t">Agentic · 30% of traffic</text>
+        <text x="36" y="352" class="s">about 20 turns sharing an 8,000-token</text>
+        <text x="36" y="376" class="s">prefix: prefix caching dominates</text>
+        <rect x="510" y="292" width="470" height="120" rx="10" class="f-orange"/>
+        <text x="526" y="322" class="t">Batch</text>
+        <text x="526" y="352" class="s">offline throughput, no latency SLO,</text>
+        <text x="526" y="376" class="s">scored on cost per million tokens</text>
+        <text x="500" y="452" class="s c">the same load generator (Inference Perf) for every engine, so the client can't differ</text>
+        <text x="500" y="478" class="s c">captured, scrubbed prompt shapes beat synthetic prompts of the right length</text>
+        <text x="500" y="540" class="t c">The same tuning budget for every engine</text>
+        <text x="500" y="570" class="s c red">every comparison so far: tuned engine against default engine;</text>
+        <text x="500" y="596" class="s c red">one vendor-tuned config took an expert a week, the other engine ran as shipped</text>
+        <rect x="20" y="620" width="300" height="122" rx="10" class="f-blue"/>
+        <text x="36" y="650" class="t">40 trials each</text>
+        <text x="36" y="678" class="s">per engine and workload:</text>
+        <text x="36" y="702" class="s">random search, then refine</text>
+        <text x="36" y="726" class="s">around the best trials</text>
+        <rect x="350" y="620" width="300" height="122" rx="10" class="f-green"/>
+        <text x="366" y="650" class="t">One objective</text>
+        <text x="366" y="678" class="s">goodput at the workload's</text>
+        <text x="366" y="702" class="s">SLO, the same for every</text>
+        <text x="366" y="726" class="s">engine</text>
+        <rect x="680" y="620" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="696" y="650" class="t">Defaults too</text>
+        <text x="696" y="678" class="s">out-of-the-box results</text>
+        <text x="696" y="702" class="s">are shown next to the</text>
+        <text x="696" y="726" class="s">tuned ones</text>
+        <text x="500" y="784" class="t c">On RAG</text>
+        <text x="240" y="827" class="s r">defaults</text>
+        <rect x="260" y="800" width="400" height="40" rx="6" class="f-pink"/>
+        <text x="680" y="827" class="s">engines 20% apart</text>
+        <text x="240" y="879" class="s r">tuned</text>
+        <rect x="260" y="852" width="220" height="40" rx="6" class="f-green"/>
+        <text x="500" y="879" class="s">about 11% apart</text>
+        <text x="500" y="930" class="s c red">and every engine gained at least 35% over its own defaults</text>
+        <text x="500" y="962" class="s c">the chosen setting is rerun from scratch with new seeds, and only that is reported</text>
+        <text x="500" y="988" class="s c">the budget counts GPU-hours too, since one engine's trials can be slower</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The public benchmark used an 8B model, short prompts and no shared prefixes. Our three busiest workloads had nothing in common with it, and engines ranked differently on each. So every comparison runs our own shapes: chat, RAG with 6,000-token prompts, and agent sessions that share an 8,000-token prefix, plus batch scored on cost. Results are combined by each workload's share of traffic, here chat 45%, RAG 25% and agentic 30%. One load generator drives every engine, so the client can't differ.</p>
+  <p>Every comparison anyone had seen was a tuned engine against a default one. Now each engine gets 40 trials per workload, judged by the same objective: goodput at that workload's SLO. Defaults are reported too, for teams that won't tune. On RAG, defaults put the engines 20% apart. After tuning, the spread shrank to about 11%, and every engine gained at least 35% over its defaults. The winning setting is rerun with new seeds before it's reported, because the best of 40 noisy trials is optimistic.</p>
+  {{step3}}
+</section>
+<section class="ill-sec" id="ill-goodput">
+  <h2 class="ill-h">Read the result at the SLO, and inside the noise</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1050" role="img" aria-labelledby="r4t">
+      <title id="r4t">Read the result at the SLO, not at the peak. One engine had the highest peak throughput and the worst p95 TTFT above 60% load, and the comparison table reported peak throughput, so it won. Goodput is the highest request rate at which p95 TTFT and p95 TPOT both meet the SLO, per GPU. In the page's example sweep, 2 req/s gives TTFT 610 ms and TPOT 31 ms, 4 req/s 820 and 38, 6 req/s 970 and 46, and 8 req/s 2,400 and 61. With an SLO of 1,000 ms TTFT and 50 ms TPOT, goodput is 6 req/s, not 8. Cost per million tokens is the GPU-hour price divided by the tokens served per hour at that rate, the number the product team pays. Weighted by the traffic mix, engine B has the lowest cost per request, helped by a 19% lead on the agentic workload from prefix reuse; engine A, ahead on chat and RAG by a few percent, is 2.7% higher, inside the noise; engine C is about 10% higher. Repeat, interleave, and call small gaps a tie. Engine B won on Monday and engine A on Tuesday, because each had run once, on different nodes, one after the other, while another team's job shared the network. Repeats run in rotated order: A B C, B C A, C A B. All engines run on the same reserved nodes, one at a time, with clocks, temperature and power recorded. Each run starts a fresh pod with a fixed warm-up. Five repeats per engine and workload; run-to-run noise is about ±3%, so anything inside that is a tie. Engine A's chat goodput was 3.1% above engine B's with an interval from 0 to 5.5%, reported as a tie.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">Read the result at the SLO, not at the peak</text>
+        <text x="500" y="106" class="s c red">one engine had the highest peak throughput and the worst p95 TTFT above 60% load;</text>
+        <text x="500" y="132" class="s c red">the table reported peak throughput, so it won</text>
+        <text x="500" y="180" class="t c">Goodput: the highest rate that still meets the SLO</text>
+        <text x="500" y="208" class="s c">p95 TTFT and p95 TPOT both inside their limits, per GPU (the page's example sweep)</text>
+        <rect x="20" y="228" width="225" height="110" rx="10" class="f-green"/>
+        <text x="36" y="258" class="t">2 req/s</text>
+        <text x="36" y="288" class="s">TTFT 610 ms</text>
+        <text x="36" y="312" class="s">TPOT 31 ms</text>
+        <rect x="265" y="228" width="225" height="110" rx="10" class="f-green"/>
+        <text x="281" y="258" class="t">4 req/s</text>
+        <text x="281" y="288" class="s">TTFT 820 ms</text>
+        <text x="281" y="312" class="s">TPOT 38 ms</text>
+        <rect x="510" y="228" width="225" height="110" rx="10" class="f-green"/>
+        <text x="526" y="258" class="t">6 req/s</text>
+        <text x="526" y="288" class="s">TTFT 970 ms</text>
+        <text x="526" y="312" class="s">TPOT 46 ms</text>
+        <rect x="755" y="228" width="225" height="110" rx="10" class="f-pink"/>
+        <text x="771" y="258" class="t">8 req/s</text>
+        <text x="771" y="288" class="s">TTFT 2,400 ms</text>
+        <text x="771" y="312" class="s">TPOT 61 ms</text>
+        <text x="500" y="374" class="s c">SLO: TTFT p95 ≤ 1,000 ms and TPOT p95 ≤ 50 ms, so goodput is 6 req/s, not 8</text>
+        <rect x="20" y="394" width="960" height="100" rx="10" class="f-yellow"/>
+        <text x="36" y="424" class="t">Cost per million tokens</text>
+        <text x="36" y="452" class="s">the GPU-hour price divided by the tokens served per hour at that rate:</text>
+        <text x="36" y="476" class="s">the number the product team pays</text>
+        <text x="500" y="530" class="t c">Weighted by our traffic mix</text>
+        <rect x="20" y="546" width="300" height="122" rx="10" class="f-green"/>
+        <text x="36" y="576" class="t">Engine B</text>
+        <text x="36" y="604" class="s">lowest cost per request;</text>
+        <text x="36" y="628" class="s">19% ahead on agentic,</text>
+        <text x="36" y="652" class="s">from prefix reuse</text>
+        <rect x="350" y="546" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="366" y="576" class="t">Engine A</text>
+        <text x="366" y="604" class="s">ahead on chat and RAG by</text>
+        <text x="366" y="628" class="s">a few percent; 2.7% higher</text>
+        <text x="366" y="652" class="s">cost, inside the noise</text>
+        <rect x="680" y="546" width="300" height="122" rx="10" class="f-orange"/>
+        <text x="696" y="576" class="t">Engine C</text>
+        <text x="696" y="604" class="s">about 10% higher</text>
+        <text x="696" y="628" class="s">cost per request</text>
+        <text x="500" y="726" class="t c">Repeat, interleave, and call small gaps a tie</text>
+        <text x="500" y="756" class="s c red">B won on Monday and A on Tuesday: one run each, on different nodes,</text>
+        <text x="500" y="782" class="s c red">one after the other, while another team's job shared the network</text>
+        <text x="20" y="833" class="t">Rotated order</text>
+        <rect x="230" y="806" width="40" height="40" rx="6" class="f-blue"/><text x="250" y="833" class="s c">A</text>
+        <rect x="274" y="806" width="40" height="40" rx="6" class="f-green"/><text x="294" y="833" class="s c">B</text>
+        <rect x="318" y="806" width="40" height="40" rx="6" class="f-orange"/><text x="338" y="833" class="s c">C</text>
+        <rect x="410" y="806" width="40" height="40" rx="6" class="f-green"/><text x="430" y="833" class="s c">B</text>
+        <rect x="454" y="806" width="40" height="40" rx="6" class="f-orange"/><text x="474" y="833" class="s c">C</text>
+        <rect x="498" y="806" width="40" height="40" rx="6" class="f-blue"/><text x="518" y="833" class="s c">A</text>
+        <rect x="590" y="806" width="40" height="40" rx="6" class="f-orange"/><text x="610" y="833" class="s c">C</text>
+        <rect x="634" y="806" width="40" height="40" rx="6" class="f-blue"/><text x="654" y="833" class="s c">A</text>
+        <rect x="678" y="806" width="40" height="40" rx="6" class="f-green"/><text x="698" y="833" class="s c">B</text>
+        <text x="770" y="833" class="t">…</text>
+        <rect x="20" y="866" width="300" height="122" rx="10" class="f-blue"/>
+        <text x="36" y="896" class="t">Same nodes</text>
+        <text x="36" y="924" class="s">reserved, one engine at a</text>
+        <text x="36" y="948" class="s">time; clocks, temperature</text>
+        <text x="36" y="972" class="s">and power recorded</text>
+        <rect x="350" y="866" width="300" height="122" rx="10" class="f-green"/>
+        <text x="366" y="896" class="t">Fresh start</text>
+        <text x="366" y="924" class="s">a new pod per run and a</text>
+        <text x="366" y="948" class="s">fixed warm-up; no caches</text>
+        <text x="366" y="972" class="s">from the engine before</text>
+        <rect x="680" y="866" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="696" y="896" class="t">Five repeats</text>
+        <text x="696" y="924" class="s">noise is about ±3%, so</text>
+        <text x="696" y="948" class="s">a gap inside that is</text>
+        <text x="696" y="972" class="s">reported as a tie</text>
+        <text x="500" y="1026" class="s c red">A's chat goodput 3.1% above B's, interval 0 to 5.5%: reported as a tie</text>
+      </g>
+    </svg>
+  </figure>
+  <p>One engine had the highest peak throughput and the worst p95 TTFT above 60% load. The comparison table reported peak throughput, so it won. Results are now read at the SLO instead. Goodput is the highest request rate at which both p95 TTFT and p95 TPOT stay inside the workload's limits, per GPU. Cost per million tokens follows from it, and weighting by the traffic mix gives one cost per model and engine. In the example, engine B has the lowest cost per request, and it leads the agentic workload by 19%.</p>
+  <p>Engine B won on Monday and engine A on Tuesday. Each had run once, on different nodes, while another team's job shared the network. Now repeats run in rotated order on the same reserved nodes, each from a fresh pod with the same warm-up. Every engine and workload gets five repeats, and differences come with an interval. Run-to-run noise is about ±3%, so engine A's 3.1% lead on chat, with an interval from 0 to 5.5%, is reported as a tie.</p>
+  {{step4}}
+</section>
+<section class="ill-sec" id="ill-decide">
+  <h2 class="ill-h">Beyond speed: the scorecard, the platform and the decision</h2>
+  <figure class="ill-fig">
+    <svg viewBox="0 0 1000 1100" role="img" aria-labelledby="r5t">
+      <title id="r5t">What operators live with, next to performance. The goodput winner needed 14 minutes to build its engine for each new model version and parallelism setting, so scaling from zero would have taken a quarter of an hour. The scorecard covers cold start from pod start to first token, with and without cached artifacts; memory headroom, how many long contexts fit before preemption; overload, a two-hour soak at 120% of goodput; features such as structured outputs, tool calls, LoRA, speculative decoding and disaggregated serving; project health, including that TGI has been in maintenance mode since December 2025; and weights per product, since a batch pipeline doesn't care about cold start and an autoscaled API does. Hard requirements come first: a missing feature disqualifies, and scoring only ranks what's left. Cached artifacts can turn a 14-minute cold start into two minutes. A comparison as one declared, repeatable run. Each comparison used to take a week of one engineer's time, and nobody could rerun last quarter's because nobody knew exactly what had been run. A ComparisonRun names the profile, engines, workloads, tuning budget, repeats and nodes. An orchestrator deploys each engine in rotated order, runs the gates, tunes, runs the workloads and tears it down. A results store keeps every run with its fingerprint, and old comparisons rerun with one command. Runs use reserved nodes admitted through Kueue and a shared model cache. Deciding, switching and staying current. A model moved to engine B; three months later engine A's release closed the gap, and the team stayed because the gap was inside the noise and switching cost two weeks. Each model gets its own recommendation and decision record. A new engine gets mirrored traffic, then a small share of real traffic. A switch needs a weighted cost advantage above 10% or a required feature, and comparisons rerun on releases. The rollout has four phases over 16 weeks, and a full three-engine comparison on a 32B model takes about 200 GPU-hours.</title>
+      <g class="ink">
+        <rect x="20" y="20" width="960" height="56" rx="10" class="f-yellow"/>
+        <text x="500" y="56" class="t c">What operators live with, next to performance</text>
+        <text x="500" y="106" class="s c red">the goodput winner needed 14 minutes to build its engine for each model version</text>
+        <text x="500" y="132" class="s c red">and parallelism: scaling from zero would have taken a quarter of an hour</text>
+        <rect x="20" y="156" width="300" height="122" rx="10" class="f-blue"/>
+        <text x="36" y="186" class="t">Cold start</text>
+        <text x="36" y="214" class="s">pod start to first token,</text>
+        <text x="36" y="238" class="s">with and without cached</text>
+        <text x="36" y="262" class="s">artifacts</text>
+        <rect x="350" y="156" width="300" height="122" rx="10" class="f-green"/>
+        <text x="366" y="186" class="t">Memory headroom</text>
+        <text x="366" y="214" class="s">how many long contexts</text>
+        <text x="366" y="238" class="s">fit before preemption</text>
+        <rect x="680" y="156" width="300" height="122" rx="10" class="f-orange"/>
+        <text x="696" y="186" class="t">Overload</text>
+        <text x="696" y="214" class="s">a two-hour soak at 120%</text>
+        <text x="696" y="238" class="s">of goodput: does it degrade</text>
+        <text x="696" y="262" class="s">smoothly and recover?</text>
+        <rect x="20" y="294" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="36" y="324" class="t">Features</text>
+        <text x="36" y="352" class="s">structured outputs, tool</text>
+        <text x="36" y="376" class="s">calls, LoRA, speculative</text>
+        <text x="36" y="400" class="s">decoding, disaggregation</text>
+        <rect x="350" y="294" width="300" height="122" rx="10" class="f-pink"/>
+        <text x="366" y="324" class="t">Project health</text>
+        <text x="366" y="352" class="s">release cadence, critical</text>
+        <text x="366" y="376" class="s">bugs; TGI in maintenance</text>
+        <text x="366" y="400" class="s">mode since December 2025</text>
+        <rect x="680" y="294" width="300" height="122" rx="10" class="f-paper"/>
+        <text x="696" y="324" class="t">Weights per product</text>
+        <text x="696" y="352" class="s">a batch pipeline ignores</text>
+        <text x="696" y="376" class="s">cold start; an autoscaled</text>
+        <text x="696" y="400" class="s">API cares about it</text>
+        <text x="500" y="452" class="s c">hard requirements first: a missing feature disqualifies, and scoring ranks what's left</text>
+        <text x="500" y="478" class="s c">cached compiled artifacts can turn a 14-minute cold start into two minutes</text>
+        <text x="500" y="538" class="t c">A comparison as one declared, repeatable run</text>
+        <text x="500" y="568" class="s c red">before: a week of one engineer's time per comparison, and nobody could rerun</text>
+        <text x="500" y="594" class="s c red">last quarter's, because nobody knew exactly what had been run</text>
+        <rect x="20" y="614" width="280" height="100" rx="10" class="f-yellow"/>
+        <text x="36" y="644" class="t">ComparisonRun</text>
+        <text x="36" y="672" class="s">profile, engines, workloads,</text>
+        <text x="36" y="696" class="s">budget, repeats, nodes</text>
+        <path d="M300 664 L360 664" class="arrow"/>
+        <rect x="360" y="614" width="280" height="100" rx="10" class="f-blue"/>
+        <text x="376" y="644" class="t">Orchestrator</text>
+        <text x="376" y="672" class="s">each engine in turn: deploy,</text>
+        <text x="376" y="696" class="s">gates, tune, run, tear down</text>
+        <path d="M640 664 L700 664" class="arrow"/>
+        <rect x="700" y="614" width="280" height="100" rx="10" class="f-green"/>
+        <text x="716" y="644" class="t">Results store</text>
+        <text x="716" y="672" class="s">every run's fingerprint;</text>
+        <text x="716" y="696" class="s">rerun with one command</text>
+        <text x="500" y="750" class="s c">on reserved nodes admitted through Kueue, with weights on a shared model cache</text>
+        <text x="500" y="810" class="t c">Deciding, switching and staying current</text>
+        <text x="500" y="840" class="s c red">a model moved to engine B; three months later engine A's release closed the gap</text>
+        <text x="500" y="866" class="s c red">the team stayed: the gap was inside the noise, and switching cost two weeks</text>
+        <rect x="20" y="886" width="300" height="122" rx="10" class="f-blue"/>
+        <text x="36" y="916" class="t">Per model</text>
+        <text x="36" y="944" class="s">each model gets its own</text>
+        <text x="36" y="968" class="s">recommendation and a</text>
+        <text x="36" y="992" class="s">decision record</text>
+        <rect x="350" y="886" width="300" height="122" rx="10" class="f-yellow"/>
+        <text x="366" y="916" class="t">Shadow, then canary</text>
+        <text x="366" y="944" class="s">mirrored traffic, then a</text>
+        <text x="366" y="968" class="s">small share of real traffic</text>
+        <text x="366" y="992" class="s">must confirm the result</text>
+        <rect x="680" y="886" width="300" height="122" rx="10" class="f-green"/>
+        <text x="696" y="916" class="t">Switch for a margin</text>
+        <text x="696" y="944" class="s">above 10% weighted cost,</text>
+        <text x="696" y="968" class="s">or a required feature;</text>
+        <text x="696" y="992" class="s">reruns on each release</text>
+        <text x="500" y="1046" class="s c">rollout: four phases over 16 weeks</text>
+        <text x="500" y="1072" class="s c">a full three-engine comparison on a 32B model takes about 200 GPU-hours</text>
+      </g>
+    </svg>
+  </figure>
+  <p>The engine that won on goodput needed 14 minutes to build its engine for each new model version and parallelism setting. One product scaled from zero, and would have waited a quarter of an hour. So a scorecard puts cold start, memory headroom, behavior under overload, features and project health next to performance. Each product weights it differently, and a missing feature that a product needs disqualifies the engine outright. Comparisons themselves become declared runs on reserved nodes, stored with their fingerprints so they can be rerun.</p>
+  <p>After one comparison, a model moved to engine B. Three months later engine A's new release closed the gap, and the monthly rerun showed it. The team stayed with B, because the remaining difference was inside the noise and switching cost two weeks. Each model gets its own decision record, and a new engine sees mirrored and then a small share of real traffic before it takes over. A switch needs a weighted cost advantage above 10%, or a feature that's required.</p>
+  {{step5}}
+</section>
+<section class="ill-note ill-blue" aria-label="New words">
+  <p class="ill-note-title">New words</p>
+  <dl>
+    <dt>Model profile</dt><dd>The deployment contract: weights by digest, precision, parallelism, context length, KV cache memory share, prefix caching and the served name.</dd>
+    <dt>Adapter</dt><dd>Code that turns the model profile into one engine's launch flags or configuration file, versioned with the engine.</dd>
+    <dt>Token parity</dt><dd>The check that every engine turns the same conversations into exactly the same number of prompt tokens.</dd>
+    <dt>Matched and best-effort</dt><dd>A matched comparison uses identical settings everywhere. A best-effort one lets each engine use its best parallelism and features.</dd>
+    <dt>McNemar test</dt><dd>A paired test that looks only at the items one engine gets right and the other wrong, to say whether a quality difference is real.</dd>
+    <dt>Tuning budget</dt><dd>The same number of tuning trials and GPU-hours for every engine and workload, here 40 trials.</dd>
+    <dt>Goodput</dt><dd>The highest request rate at which p95 TTFT and p95 TPOT both meet the workload's SLO, per GPU.</dd>
+    <dt>Rotated order</dt><dd>Running repeats as A B C, then B C A, then C A B, so slow drifts and time of day spread across engines.</dd>
+    <dt>Scorecard</dt><dd>Performance next to cold start, memory headroom, overload behavior, features and project health, weighted per product.</dd>
+    <dt>ComparisonRun</dt><dd>A Kubernetes resource that declares a whole comparison, so it can be run, recorded and rerun.</dd>
+  </dl>
+</section>
+<section class="ill-note ill-green" aria-label="Summary">
+  <p class="ill-note-title">Summary</p>
+  <ul>
+    <li>One model profile, rendered by adapters, puts every engine behind the same API, gateway and metrics.</li>
+    <li>Engines must serve the same tokens, templates and quality before any speed number counts.</li>
+    <li>Compare on our own traffic shapes, with the same tuning budget for every engine.</li>
+    <li>Read results as goodput and cost at the SLO, from interleaved repeats, and call gaps inside the noise a tie.</li>
+    <li>Weigh operations next to speed, run comparisons as declared runs, and switch only for a real margin.</li>
+  </ul>
+</section>

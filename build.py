@@ -570,6 +570,13 @@ GUIDES = {
         ("How does the model keep finding solutions, and how do you know a success is real?", 2),
         ("How do you handle long contexts, run the services, measure progress and roll it out?", 4),
     ],
+    "design-engine-comparison": [
+        ("Why did two comparisons disagree, and how does one profile run every engine?", 2),
+        ("How do you know the engines serve the same model, with the same quality?", 2),
+        ("Which traffic is each engine tested on, and how much tuning does each get?", 2),
+        ("How do you read results at the SLO, and tell a real win from noise?", 2),
+        ("What counts besides speed, and how does a result become a decision?", 4),
+    ],
 }
 STONE_COLOURS = ["#dbe6fd", "#fdf0dc", "#d7f0ec", "#fbe1e6", "#ece4fb", "#e4f3d8"]
 _NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
